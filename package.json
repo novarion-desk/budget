@@ -1,0 +1,8 @@
+{
+  "name": "budget",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Budget – Umschlag-Budgetierung als PWA (Phase 1)",
+  "scripts": { "test": "node --test tests/*.test.js" }
+}

@@ -1,0 +1,83 @@
+// Zentraler Zustand: Laden, Ändern (mutate), Speichern (entprellt), Abonnenten.
+import { dbGet, dbSet } from './db.js';
+import { emptyState, migrate, validateDocument, SCHEMA_VERSION } from './model.js';
+
+let state = emptyState();
+const subs = new Set();
+const changeSubs = new Set();
+let saveTimer = 0, lastStamp = '';
+
+export const get = () => state;
+export const subscribe = (fn) => { subs.add(fn); return () => subs.delete(fn); };
+/** Wird nur bei echten Datenänderungen aufgerufen (nicht beim Laden), z. B. für die Drive-Sicherung. */
+export const onChange = (fn) => { changeSubs.add(fn); };
+
+function stamp() {
+  let t = new Date().toISOString();
+  if (t <= lastStamp) t = new Date(new Date(lastStamp).getTime() + 1).toISOString();
+  lastStamp = t;
+  return t;
+}
+
+export async function init() {
+  const saved = await dbGet('state');
+  state = saved ? migrate(saved) : emptyState();
+  lastStamp = state.updatedAt || '';
+  return state;
+}
+
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 200);
+}
+export async function flush() {
+  clearTimeout(saveTimer); saveTimer = 0;
+  try { await dbSet('state', state); } catch (e) { console.error('Speichern fehlgeschlagen', e); }
+}
+
+/** Daten ändern. fn bekommt den Zustand und ändert ihn direkt; Fehler (Eingabeprüfung) werden weitergereicht, ohne zu speichern. */
+export function mutate(fn) {
+  const backup = JSON.stringify(state);
+  try { fn(state); }
+  catch (e) { state = migrate(JSON.parse(backup)); throw e; }
+  state.updatedAt = stamp();
+  persist();
+  subs.forEach((f) => f());
+  changeSubs.forEach((f) => f());
+}
+
+export function isEmpty() { return state.accounts.length === 0 && state.transactions.length === 0; }
+
+/** Vorherigen Stand sichern (für «Rückgängig» nach Import / Laden aus Drive). */
+async function snapshot(reason) {
+  if (isEmpty()) return;
+  await dbSet('previous', { savedAt: new Date().toISOString(), reason, data: state });
+}
+export async function getSnapshot() { return dbGet('previous'); }
+
+/** Ganzen Zustand ersetzen (Import, Drive laden, Wiederherstellen). Der alte Stand wird vorher als «previous» abgelegt. */
+export async function replaceState(newData, { reason = 'Ersetzt', keepStamp = false } = {}) {
+  await snapshot(reason);
+  state = migrate(JSON.parse(JSON.stringify(newData)));
+  if (!keepStamp) state.updatedAt = stamp(); else lastStamp = state.updatedAt;
+  await flush();
+  subs.forEach((f) => f());
+  if (!keepStamp) changeSubs.forEach((f) => f());
+}
+
+// ---- Sicherungsdatei (Export / Drive) ----
+export function deviceId() {
+  let id = localStorage.getItem('budget.device');
+  if (!id) { id = Math.random().toString(36).slice(2, 10); localStorage.setItem('budget.device', id); }
+  return id;
+}
+export function makeDocument() {
+  return { app: 'budget', schema: SCHEMA_VERSION, updatedAt: state.updatedAt, savedAt: new Date().toISOString(), device: deviceId(), data: state };
+}
+/** Liest eine Sicherungsdatei (Text) und gibt {doc} oder {error} zurück. */
+export function parseDocument(text) {
+  let doc;
+  try { doc = JSON.parse(text); } catch { return { error: 'Die Datei ist kein gültiges JSON.' }; }
+  const err = validateDocument(doc);
+  return err ? { error: err } : { doc };
+}

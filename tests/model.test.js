@@ -1,0 +1,257 @@
+// Prüfungen der Berechnungen. Ausführen: node --test tests/*.test.js   (oder: npm test)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  emptyState, addAccount, addGroup, addCategory, addTransaction, addTransfer, addStartBalance, updateTransaction,
+  deleteTransaction, setAssigned, moveMoney, computeBudget, monthView, budgetAccountsTotal, accountBalance,
+  validateDocument, migrate, INCOME, deleteCategory
+} from '../js/model.js';
+import { parseAmount, formatAmount, parseDate, formatDate, addMonths, formatMonth } from '../js/format.js';
+import { decideSync } from '../js/syncdecision.js';
+import { demoState } from '../js/seed.js';
+
+function setup() {
+  const s = emptyState();
+  const giro = addAccount(s, { name: 'Privat', type: 'checking' });
+  const spar = addAccount(s, { name: 'Sparen', type: 'savings' });
+  const bar = addAccount(s, { name: 'Bargeld', type: 'cash' });
+  const g = addGroup(s, 'Alltag');
+  const food = addCategory(s, g.id, 'Essen');
+  const rent = addCategory(s, g.id, 'Miete');
+  const fun = addCategory(s, g.id, 'Freizeit');
+  return { s, giro, spar, bar, food, rent, fun };
+}
+/** Kontrolle: Konten = Zu verteilen + Summe Verfügbar (alles, was auf Budget-Konten liegt, ist verplant oder frei). */
+function assertInvariant(s, month) {
+  const v = monthView(s, month);
+  const sumAvail = Object.values(v.available).reduce((a, b) => a + b, 0);
+  assert.equal(budgetAccountsTotal(s), v.toAssign + sumAvail, 'Konten = Zu verteilen + Verfügbar');
+}
+
+test('Betrag lesen und anzeigen (Rappen, Apostroph)', () => {
+  assert.equal(parseAmount("1'234.50"), 123450);
+  assert.equal(parseAmount('1234,5'), 123450);
+  assert.equal(parseAmount('-12'), -1200);
+  assert.equal(parseAmount('5.-'), 500);
+  assert.equal(parseAmount('CHF 0.05'), 5);
+  assert.equal(parseAmount('1.234'), null);       // 3 Nachkommastellen: ungültig
+  assert.equal(parseAmount('abc'), null);
+  assert.equal(parseAmount(''), null);
+  assert.equal(formatAmount(123450), "1'234.50");
+  assert.equal(formatAmount(-5), '−0.05');
+  assert.equal(formatAmount(100000000), "1'000'000.00");
+  assert.equal(parseAmount(String(0.1 + 0.2)), null);   // Fliesskomma-Rest wird nicht still gerundet
+});
+
+test('Datum lesen und anzeigen', () => {
+  assert.equal(parseDate('05.03.2026'), '2026-03-05');
+  assert.equal(parseDate('5.3.26'), '2026-03-05');
+  assert.equal(parseDate('31.02.2026'), null);
+  assert.equal(parseDate('2026-12-01'), '2026-12-01');
+  assert.equal(formatDate('2026-03-05'), '05.03.2026');
+  assert.equal(addMonths('2026-12', 1), '2027-01');
+  assert.equal(addMonths('2026-01', -1), '2025-12');
+  assert.equal(formatMonth('2026-03'), 'März 2026');
+});
+
+test('Zu verteilen: Einnahmen minus Zuweisungen', () => {
+  const { s, giro, food } = setup();
+  addTransaction(s, { accountId: giro.id, date: '2026-03-01', payee: 'Lohn', categoryId: INCOME, amount: 500000 });
+  assert.equal(monthView(s, '2026-03').toAssign, 500000);
+  setAssigned(s, '2026-03', food.id, 120000);
+  assert.equal(monthView(s, '2026-03').toAssign, 380000);
+  assertInvariant(s, '2026-03');
+});
+
+test('Einnahme zählt im Monat der Buchung (nicht davor), Zu verteilen wird mitgenommen', () => {
+  const { s, giro } = setup();
+  addTransaction(s, { accountId: giro.id, date: '2026-04-10', categoryId: INCOME, amount: 100000 });
+  assert.equal(monthView(s, '2026-03').toAssign, 0);
+  assert.equal(monthView(s, '2026-04').toAssign, 100000);
+  assert.equal(monthView(s, '2026-06').toAssign, 100000);
+});
+
+test('Verfügbar = Vormonat + Zugewiesen + Aktivität (Rollover)', () => {
+  const { s, giro, food } = setup();
+  addTransaction(s, { accountId: giro.id, date: '2026-01-01', categoryId: INCOME, amount: 1000000 });
+  setAssigned(s, '2026-01', food.id, 50000);
+  addTransaction(s, { accountId: giro.id, date: '2026-01-15', categoryId: food.id, amount: -20000 });
+  assert.equal(monthView(s, '2026-01').available[food.id], 30000);
+  setAssigned(s, '2026-02', food.id, 40000);
+  addTransaction(s, { accountId: giro.id, date: '2026-02-10', categoryId: food.id, amount: -10000 });
+  const feb = monthView(s, '2026-02');
+  assert.equal(feb.available[food.id], 60000);          // 30000 + 40000 - 10000
+  assert.equal(feb.activity[food.id], -10000);
+  assert.equal(feb.assigned[food.id], 40000);
+  // Monat ohne Aktivität: Rest läuft weiter
+  assert.equal(monthView(s, '2026-05').available[food.id], 60000);
+  assertInvariant(s, '2026-05');
+});
+
+test('Überzogen: Minus wird NICHT auf 0 gesetzt, sondern in den Folgemonat mitgenommen', () => {
+  const { s, giro, food, fun } = setup();
+  addTransaction(s, { accountId: giro.id, date: '2026-01-01', categoryId: INCOME, amount: 100000 });
+  setAssigned(s, '2026-01', fun.id, 20000);
+  addTransaction(s, { accountId: giro.id, date: '2026-01-20', categoryId: fun.id, amount: -35000 });
+  const jan = monthView(s, '2026-01');
+  assert.equal(jan.available[fun.id], -15000);
+  assert.equal(jan.toAssign, 80000);                     // Zu verteilen bleibt unverändert
+  const feb = monthView(s, '2026-02');
+  assert.equal(feb.available[fun.id], -15000);          // Minus startet den Folgemonat
+  assert.equal(feb.toAssign, 80000);
+  const mar = monthView(s, '2026-03');
+  assert.equal(mar.available[fun.id], -15000);          // auch über mehrere Monate
+  // Deckung durch Zuweisung im neuen Monat
+  setAssigned(s, '2026-03', fun.id, 25000);
+  assert.equal(monthView(s, '2026-03').available[fun.id], 10000);
+  assert.equal(monthView(s, '2026-03').toAssign, 55000);
+  assertInvariant(s, '2026-03');
+  assert.ok(food.id);
+});
+
+test('Geld verschieben: Von -x, Nach +x, Zu verteilen unverändert; deckt Minus', () => {
+  const { s, giro, food, fun } = setup();
+  addTransaction(s, { accountId: giro.id, date: '2026-01-01', categoryId: INCOME, amount: 100000 });
+  setAssigned(s, '2026-01', food.id, 60000);
+  setAssigned(s, '2026-01', fun.id, 10000);
+  addTransaction(s, { accountId: giro.id, date: '2026-01-05', categoryId: fun.id, amount: -15000 });
+  assert.equal(monthView(s, '2026-01').available[fun.id], -5000);
+  const before = monthView(s, '2026-01').toAssign;
+  moveMoney(s, '2026-01', food.id, fun.id, 5000);
+  const v = monthView(s, '2026-01');
+  assert.equal(v.available[fun.id], 0);
+  assert.equal(v.available[food.id], 55000);
+  assert.equal(v.toAssign, before);
+  assert.throws(() => moveMoney(s, '2026-01', food.id, food.id, 100));
+  assert.throws(() => moveMoney(s, '2026-01', food.id, fun.id, 0));
+  assertInvariant(s, '2026-01');
+});
+
+test('Überweisung zwischen Budget-Konten: Salden ändern sich, Budget nicht', () => {
+  const { s, giro, spar, food } = setup();
+  addStartBalance(s, giro.id, 300000, '2026-01-01');
+  addStartBalance(s, spar.id, 100000, '2026-01-01');
+  setAssigned(s, '2026-01', food.id, 50000);
+  const before = monthView(s, '2026-01');
+  const [a, b] = addTransfer(s, { fromAccountId: giro.id, toAccountId: spar.id, date: '2026-01-10', amount: 80000 });
+  assert.equal(accountBalance(s, giro.id), 220000);
+  assert.equal(accountBalance(s, spar.id), 180000);
+  assert.equal(a.transferTxnId, b.id);
+  assert.equal(a.categoryId, null);
+  const after = monthView(s, '2026-01');
+  assert.deepEqual(after.activity, before.activity);
+  assert.equal(after.toAssign, before.toAssign);
+  assert.equal(budgetAccountsTotal(s), 400000);
+  assertInvariant(s, '2026-01');
+});
+
+test('Überweisung bearbeiten und löschen führt Gegenbuchung mit', () => {
+  const { s, giro, spar } = setup();
+  const [a, b] = addTransfer(s, { fromAccountId: giro.id, toAccountId: spar.id, date: '2026-01-10', amount: 1000 });
+  updateTransaction(s, b.id, { amount: 2500, date: '2026-01-12' });
+  assert.equal(a.amount, -2500);
+  assert.equal(a.date, '2026-01-12');
+  deleteTransaction(s, a.id);
+  assert.equal(s.transactions.length, 0);
+  assert.throws(() => addTransfer(s, { fromAccountId: giro.id, toAccountId: giro.id, date: '2026-01-10', amount: 1 }));
+});
+
+test('Überweisung aus dem Budget heraus (ausserhalb-Konto) zählt als Ausgabe der Kategorie', () => {
+  const { s, giro, fun } = setup();
+  const depot = addAccount(s, { name: 'Depot', type: 'savings', onBudget: false });
+  addStartBalance(s, giro.id, 100000, '2026-01-01');
+  addStartBalance(s, depot.id, 5000, '2026-01-01');           // ausserhalb: kein Einfluss aufs Budget
+  assert.equal(monthView(s, '2026-01').toAssign, 100000);
+  assert.throws(() => addTransfer(s, { fromAccountId: giro.id, toAccountId: depot.id, date: '2026-01-05', amount: 20000 }), /Kategorie/);
+  setAssigned(s, '2026-01', fun.id, 30000);
+  addTransfer(s, { fromAccountId: giro.id, toAccountId: depot.id, date: '2026-01-05', amount: 20000, categoryId: fun.id });
+  const v = monthView(s, '2026-01');
+  assert.equal(v.activity[fun.id], -20000);
+  assert.equal(v.available[fun.id], 10000);
+  assertInvariant(s, '2026-01');
+});
+
+test('Startsaldo landet in Zu verteilen; ausserhalb des Budgets nicht', () => {
+  const { s, giro } = setup();
+  const aus = addAccount(s, { name: 'Säule 3a', type: 'savings', onBudget: false });
+  addStartBalance(s, giro.id, 250000, '2026-02-01');
+  addStartBalance(s, aus.id, 900000, '2026-02-01');
+  assert.equal(monthView(s, '2026-02').toAssign, 250000);
+  assert.equal(accountBalance(s, aus.id), 900000);
+  assert.equal(budgetAccountsTotal(s), 250000);
+});
+
+test('Split: Beträge werden auf Kategorien verteilt, Summe muss stimmen', () => {
+  const { s, giro, food, fun } = setup();
+  addTransaction(s, { accountId: giro.id, date: '2026-01-01', categoryId: INCOME, amount: 100000 });
+  setAssigned(s, '2026-01', food.id, 20000);
+  setAssigned(s, '2026-01', fun.id, 20000);
+  const t = addTransaction(s, { accountId: giro.id, date: '2026-01-09', payee: 'Migros', amount: -9000,
+    splits: [{ categoryId: food.id, amount: -6000 }, { categoryId: fun.id, amount: -3000 }] });
+  assert.equal(t.categoryId, null);
+  const v = monthView(s, '2026-01');
+  assert.equal(v.activity[food.id], -6000);
+  assert.equal(v.activity[fun.id], -3000);
+  assert.throws(() => addTransaction(s, { accountId: giro.id, date: '2026-01-09', amount: -9000,
+    splits: [{ categoryId: food.id, amount: -6000 }, { categoryId: fun.id, amount: -2000 }] }), /Split/);
+  assert.throws(() => addTransaction(s, { accountId: giro.id, date: '2026-01-09', amount: -9000, splits: [{ categoryId: food.id, amount: -9000 }] }));
+  assertInvariant(s, '2026-01');
+});
+
+test('Buchungen: Pflichtfelder werden geprüft', () => {
+  const { s, giro, food } = setup();
+  assert.throws(() => addTransaction(s, { accountId: giro.id, date: '2026-01-01', amount: -100 }), /Kategorie/);
+  assert.throws(() => addTransaction(s, { accountId: giro.id, date: 'morgen', categoryId: food.id, amount: -100 }), /Datum/);
+  assert.throws(() => addTransaction(s, { accountId: giro.id, date: '2026-01-01', categoryId: food.id, amount: 0 }), /Betrag/);
+  assert.throws(() => addTransaction(s, { accountId: giro.id, date: '2026-01-01', categoryId: food.id, amount: 1.5 }), /Betrag/);
+  assert.throws(() => addTransaction(s, { accountId: 'x', date: '2026-01-01', categoryId: food.id, amount: 100 }), /Konto/);
+});
+
+test('Buchung ändern verschiebt die Aktivität in den richtigen Monat', () => {
+  const { s, giro, food } = setup();
+  const t = addTransaction(s, { accountId: giro.id, date: '2026-01-31', categoryId: food.id, amount: -1000 });
+  assert.equal(monthView(s, '2026-01').activity[food.id], -1000);
+  updateTransaction(s, t.id, { date: '2026-02-01' });
+  assert.equal(monthView(s, '2026-01').activity[food.id] || 0, 0);
+  assert.equal(monthView(s, '2026-02').activity[food.id], -1000);
+});
+
+test('Schlüssel-Invariante bleibt bei gemischten Daten und Monaten erhalten', () => {
+  const s = demoState('2026-06-15');
+  for (const m of ['2026-06', '2026-08', '2027-02']) assertInvariant(s, m);
+});
+
+test('Kategorie mit Daten kann nicht gelöscht werden', () => {
+  const { s, giro, food, fun } = setup();
+  addTransaction(s, { accountId: giro.id, date: '2026-01-01', categoryId: food.id, amount: -100 });
+  assert.throws(() => deleteCategory(s, food.id), /ausgeblendet/);
+  deleteCategory(s, fun.id);
+  assert.equal(s.categories.some((c) => c.id === fun.id), false);
+});
+
+test('Sicherungsdatei: Prüfung und Migration', () => {
+  const s = demoState('2026-06-15');
+  const doc = JSON.parse(JSON.stringify({ app: 'budget', schema: 1, updatedAt: 'x', data: s }));
+  assert.equal(validateDocument(doc), null);
+  assert.match(validateDocument({ app: 'andere', data: s }), /keine Sicherung/);
+  assert.match(validateDocument({ foo: 1 }), /Format/);
+  const bad = JSON.parse(JSON.stringify(doc)); bad.data.transactions[0].amount = 1.5;
+  assert.match(validateDocument(bad), /Betrag/);
+  const future = JSON.parse(JSON.stringify(doc)); future.schema = 99;
+  assert.match(validateDocument(future), /neuere/);
+  const old = migrate({ accounts: [], groups: [], categories: [{ id: 'c', name: 'x', groupId: 'g' }], transactions: [] });
+  assert.equal(old.categories[0].goal, null);
+  assert.deepEqual(old.scheduled, []);
+});
+
+test('Sync-Entscheidung: nie still überschreiben', () => {
+  const A = '2026-01-01T10:00:00.000Z', B = '2026-01-02T10:00:00.000Z', C = '2026-01-03T10:00:00.000Z';
+  assert.equal(decideSync({ local: A, lastRemote: A, remote: A, localEmpty: false }), 'none');
+  assert.equal(decideSync({ local: B, lastRemote: A, remote: A, localEmpty: false }), 'upload');          // nur lokal geändert
+  assert.equal(decideSync({ local: A, lastRemote: A, remote: B, localEmpty: false }), 'ask-download');    // nur Drive geändert
+  assert.equal(decideSync({ local: B, lastRemote: A, remote: C, localEmpty: false }), 'conflict');        // beide geändert
+  assert.equal(decideSync({ local: B, lastRemote: '', remote: C, localEmpty: false }), 'conflict');       // nie abgeglichen, lokal Daten
+  assert.equal(decideSync({ local: A, lastRemote: '', remote: C, localEmpty: true }), 'ask-download');    // neues Gerät
+  assert.equal(decideSync({ local: B, lastRemote: '', remote: null, localEmpty: false }), 'upload');      // noch keine Drive-Datei
+  assert.equal(decideSync({ local: A, lastRemote: '', remote: null, localEmpty: true }), 'none');
+});

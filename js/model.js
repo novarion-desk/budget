@@ -1,0 +1,385 @@
+// Datenmodell und Berechnungen. Reines JavaScript ohne Browser-Abhängigkeiten (läuft auch in Node für die Tests).
+// Alle Beträge sind ganze Rappen. Verfügbar, Zu verteilen usw. werden IMMER aus den Rohdaten berechnet, nie gespeichert.
+import { monthOf, monthRange, addMonths } from './format.js';
+
+export const SCHEMA_VERSION = 1;
+/** Pseudo-Kategorie für Einnahmen: erhöht «Zu verteilen» im Monat der Buchung. */
+export const INCOME = 'income';
+export const ACCOUNT_TYPES = { checking: 'Girokonto', savings: 'Sparkonto', cash: 'Bargeld' };
+
+let counter = 0;
+export function uid() {
+  const c = globalThis.crypto;
+  if (c && c.randomUUID) return c.randomUUID();
+  return 'id' + Date.now().toString(36) + (counter++).toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+export function emptyState() {
+  return {
+    schema: SCHEMA_VERSION,
+    updatedAt: new Date(0).toISOString(),
+    accounts: [],            // {id, name, type, onBudget, closed}
+    groups: [],              // {id, name, sort, hidden}
+    categories: [],          // {id, name, groupId, sort, hidden, goal: null}   (goal: für Phase 2 reserviert)
+    transactions: [],        // {id, accountId, date, payee, categoryId, memo, amount, splits, transferAccountId, transferTxnId, kind}
+    budgets: {},             // {'YYYY-MM': {categoryId: Rappen zugewiesen}}
+    scheduled: [],           // Phase 2 (geplante Transaktionen), jetzt leer
+    settings: { wizardDone: false }
+  };
+}
+
+/** Schema-Migration für gespeicherte Daten und Sicherungen. Fügt fehlende Felder hinzu. */
+export function migrate(doc) {
+  const s = Object.assign(emptyState(), doc);
+  s.settings = Object.assign({ wizardDone: false }, s.settings || {});
+  s.scheduled = s.scheduled || [];
+  s.budgets = s.budgets || {};
+  s.categories.forEach((c) => { if (!('goal' in c)) c.goal = null; });
+  s.transactions.forEach((t) => {
+    if (!t.splits) t.splits = null;
+    if (!('transferAccountId' in t)) t.transferAccountId = null;
+    if (!('transferTxnId' in t)) t.transferTxnId = null;
+    if (!t.kind) t.kind = 'normal';
+  });
+  s.schema = SCHEMA_VERSION;
+  return s;
+}
+
+// ---------------------------------------------------------------- Abfragen
+export const getAccount = (s, id) => s.accounts.find((a) => a.id === id);
+export const getCategory = (s, id) => s.categories.find((c) => c.id === id);
+export const getTxn = (s, id) => s.transactions.find((t) => t.id === id);
+
+export function categoryName(s, id) {
+  if (id === INCOME) return 'Einnahme';
+  const c = getCategory(s, id);
+  return c ? c.name : '';
+}
+
+// ---------------------------------------------------------------- Konten
+export function addAccount(s, { name, type = 'checking', onBudget = true }) {
+  name = String(name || '').trim();
+  if (!name) throw new Error('Bitte einen Namen eingeben.');
+  if (!ACCOUNT_TYPES[type]) throw new Error('Unbekannter Kontotyp.');
+  const a = { id: uid(), name, type, onBudget: !!onBudget, closed: false };
+  s.accounts.push(a);
+  return a;
+}
+export function updateAccount(s, id, patch) {
+  const a = getAccount(s, id);
+  if (!a) throw new Error('Konto nicht gefunden.');
+  if ('name' in patch) {
+    const n = String(patch.name || '').trim();
+    if (!n) throw new Error('Bitte einen Namen eingeben.');
+    a.name = n;
+  }
+  if ('type' in patch && ACCOUNT_TYPES[patch.type]) a.type = patch.type;
+  if ('closed' in patch) a.closed = !!patch.closed;
+  if ('onBudget' in patch && !!patch.onBudget !== a.onBudget) {
+    if (s.transactions.some((t) => t.accountId === id)) throw new Error('«Im Budget» lässt sich nur ändern, solange das Konto keine Buchungen hat.');
+    a.onBudget = !!patch.onBudget;
+  }
+  return a;
+}
+export function accountBalance(s, accountId) {
+  let sum = 0;
+  for (const t of s.transactions) if (t.accountId === accountId) sum += t.amount;
+  return sum;
+}
+
+// ---------------------------------------------------------------- Kategorien
+export function addGroup(s, name) {
+  name = String(name || '').trim();
+  if (!name) throw new Error('Bitte einen Namen eingeben.');
+  const g = { id: uid(), name, sort: s.groups.length, hidden: false };
+  s.groups.push(g);
+  return g;
+}
+export function addCategory(s, groupId, name) {
+  name = String(name || '').trim();
+  if (!name) throw new Error('Bitte einen Namen eingeben.');
+  if (!s.groups.some((g) => g.id === groupId)) throw new Error('Gruppe nicht gefunden.');
+  const sort = s.categories.filter((c) => c.groupId === groupId).length;
+  const c = { id: uid(), name, groupId, sort, hidden: false, goal: null };
+  s.categories.push(c);
+  return c;
+}
+export function renameGroup(s, id, name) {
+  const g = s.groups.find((x) => x.id === id);
+  name = String(name || '').trim();
+  if (!g || !name) throw new Error('Ungültiger Name.');
+  g.name = name;
+}
+export function renameCategory(s, id, name) {
+  const c = getCategory(s, id);
+  name = String(name || '').trim();
+  if (!c || !name) throw new Error('Ungültiger Name.');
+  c.name = name;
+}
+export function setHidden(s, kind, id, hidden) {
+  const o = (kind === 'group' ? s.groups : s.categories).find((x) => x.id === id);
+  if (o) o.hidden = !!hidden;
+}
+/** Eintrag in seiner Liste um eine Position verschieben (dir = -1 hoch, +1 runter). */
+export function moveSort(s, kind, id, dir) {
+  const list = kind === 'group' ? s.groups : s.categories.filter((c) => c.groupId === getCategory(s, id)?.groupId);
+  list.sort((a, b) => a.sort - b.sort);
+  const i = list.findIndex((x) => x.id === id), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  list.forEach((x, k) => { x.sort = k; });
+  const t = list[i].sort; list[i].sort = list[j].sort; list[j].sort = t;
+}
+/** Kategorie in andere Gruppe verschieben. */
+export function moveCategoryToGroup(s, id, groupId) {
+  const c = getCategory(s, id);
+  if (!c || !s.groups.some((g) => g.id === groupId)) return;
+  c.groupId = groupId;
+  c.sort = s.categories.filter((x) => x.groupId === groupId).length;
+}
+export function categoryUsed(s, id) {
+  return s.transactions.some((t) => t.categoryId === id || (t.splits || []).some((p) => p.categoryId === id)) ||
+    Object.values(s.budgets).some((m) => m[id]);
+}
+/** Löschen nur ohne Daten, sonst nur ausblenden. */
+export function deleteCategory(s, id) {
+  if (categoryUsed(s, id)) throw new Error('Die Kategorie hat Buchungen oder Zuweisungen und kann nur ausgeblendet werden.');
+  s.categories = s.categories.filter((c) => c.id !== id);
+}
+export function deleteGroup(s, id) {
+  if (s.categories.some((c) => c.groupId === id)) throw new Error('Die Gruppe enthält noch Kategorien.');
+  s.groups = s.groups.filter((g) => g.id !== id);
+}
+
+// ---------------------------------------------------------------- Buchungen
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function checkSplits(s, account, amount, splits) {
+  if (!splits) return null;
+  if (!Array.isArray(splits) || splits.length < 2) throw new Error('Ein Split braucht mindestens zwei Zeilen.');
+  let sum = 0;
+  const out = splits.map((p) => {
+    if (!Number.isInteger(p.amount)) throw new Error('Ungültiger Betrag im Split.');
+    if (account.onBudget && !p.categoryId) throw new Error('Jede Split-Zeile braucht eine Kategorie.');
+    if (p.categoryId && p.categoryId !== INCOME && !getCategory(s, p.categoryId)) throw new Error('Kategorie im Split nicht gefunden.');
+    sum += p.amount;
+    return { categoryId: p.categoryId || null, amount: p.amount, memo: p.memo || '' };
+  });
+  if (sum !== amount) throw new Error('Die Split-Beträge ergeben nicht den Gesamtbetrag.');
+  return out;
+}
+
+function checkTxnBasics(s, { accountId, date, amount }) {
+  const account = getAccount(s, accountId);
+  if (!account) throw new Error('Bitte ein Konto wählen.');
+  if (!DATE_RE.test(date || '')) throw new Error('Ungültiges Datum.');
+  if (!Number.isInteger(amount)) throw new Error('Ungültiger Betrag.');
+  if (amount === 0) throw new Error('Der Betrag darf nicht 0 sein.');
+  return account;
+}
+
+/** Normale Buchung (Ausgabe negativ, Einnahme positiv). Auf Budget-Konten ist eine Kategorie Pflicht (oder Split). */
+export function addTransaction(s, { accountId, date, payee = '', categoryId = null, memo = '', amount, splits = null, kind = 'normal' }) {
+  const account = checkTxnBasics(s, { accountId, date, amount });
+  const sp = checkSplits(s, account, amount, splits);
+  if (account.onBudget && !sp) {
+    if (!categoryId) throw new Error('Bitte eine Kategorie wählen.');
+    if (categoryId !== INCOME && !getCategory(s, categoryId)) throw new Error('Kategorie nicht gefunden.');
+  }
+  const t = {
+    id: uid(), accountId, date, payee: String(payee || '').trim(),
+    categoryId: account.onBudget && !sp ? categoryId : null,
+    memo: String(memo || '').trim(), amount, splits: sp,
+    transferAccountId: null, transferTxnId: null, kind
+  };
+  s.transactions.push(t);
+  return t;
+}
+
+/** Startsaldo eines Kontos (Einnahme, wenn das Konto im Budget ist). */
+export function addStartBalance(s, accountId, amount, date) {
+  if (!amount) return null;
+  const account = getAccount(s, accountId);
+  return addTransaction(s, { accountId, date, payee: 'Startsaldo', categoryId: account.onBudget ? INCOME : null, amount, kind: 'start' });
+}
+
+/**
+ * Überweisung: zwei verknüpfte Buchungen. Sind beide Konten im Budget, gibt es keine Kategorie.
+ * Liegt ein Konto ausserhalb des Budgets, braucht die Budget-Seite eine Kategorie (wie bei YNAB: das Geld verlässt das Budget).
+ */
+export function addTransfer(s, { fromAccountId, toAccountId, date, amount, memo = '', categoryId = null }) {
+  if (fromAccountId === toAccountId) throw new Error('Von und Nach müssen verschiedene Konten sein.');
+  if (!Number.isInteger(amount) || amount <= 0) throw new Error('Bitte einen Betrag grösser als 0 eingeben.');
+  const from = getAccount(s, fromAccountId), to = getAccount(s, toAccountId);
+  if (!from || !to) throw new Error('Konto nicht gefunden.');
+  if (!DATE_RE.test(date || '')) throw new Error('Ungültiges Datum.');
+  const cross = from.onBudget !== to.onBudget;
+  if (cross) {
+    if (!categoryId) throw new Error('Bei einer Überweisung aus dem oder ins Budget braucht es eine Kategorie.');
+    if (categoryId !== INCOME && !getCategory(s, categoryId)) throw new Error('Kategorie nicht gefunden.');
+  }
+  const mk = (account, other, amt, cat) => ({
+    id: uid(), accountId: account.id, date, payee: 'Überweisung: ' + other.name,
+    categoryId: cross && account.onBudget ? cat : null, memo: String(memo || '').trim(), amount: amt, splits: null,
+    transferAccountId: other.id, transferTxnId: null, kind: 'normal'
+  });
+  const a = mk(from, to, -amount, categoryId), b = mk(to, from, amount, categoryId);
+  a.transferTxnId = b.id; b.transferTxnId = a.id;
+  s.transactions.push(a, b);
+  return [a, b];
+}
+
+/** Buchung ändern. Bei Überweisungen wird die Gegenbuchung mitgeführt. patch: date, payee, categoryId, memo, amount, splits, accountId. */
+export function updateTransaction(s, id, patch) {
+  const t = getTxn(s, id);
+  if (!t) throw new Error('Buchung nicht gefunden.');
+  if (t.transferTxnId) {
+    const o = getTxn(s, t.transferTxnId);
+    const next = {
+      date: patch.date ?? t.date, amount: patch.amount ?? t.amount, memo: patch.memo ?? t.memo,
+      accountId: patch.accountId ?? t.accountId
+    };
+    if (!DATE_RE.test(next.date)) throw new Error('Ungültiges Datum.');
+    if (!Number.isInteger(next.amount) || next.amount === 0) throw new Error('Ungültiger Betrag.');
+    if (next.accountId === o.accountId) throw new Error('Von und Nach müssen verschiedene Konten sein.');
+    const acc = getAccount(s, next.accountId), oacc = getAccount(s, o.accountId);
+    if (!acc) throw new Error('Konto nicht gefunden.');
+    const cross = acc.onBudget !== oacc.onBudget;
+    const cat = cross ? ('categoryId' in patch ? patch.categoryId : (t.categoryId || o.categoryId)) : null;
+    if (cross && !cat) throw new Error('Bei einer Überweisung aus dem oder ins Budget braucht es eine Kategorie.');
+    t.date = o.date = next.date; t.memo = o.memo = next.memo;
+    t.amount = next.amount; o.amount = -next.amount;
+    t.accountId = next.accountId;
+    t.transferAccountId = oacc.id; o.transferAccountId = acc.id;
+    t.payee = 'Überweisung: ' + oacc.name; o.payee = 'Überweisung: ' + acc.name;
+    t.categoryId = acc.onBudget && cross ? cat : null;
+    o.categoryId = oacc.onBudget && cross ? cat : null;
+    return t;
+  }
+  const next = {
+    accountId: patch.accountId ?? t.accountId, date: patch.date ?? t.date, amount: patch.amount ?? t.amount,
+    splits: 'splits' in patch ? patch.splits : t.splits, categoryId: 'categoryId' in patch ? patch.categoryId : t.categoryId
+  };
+  const account = checkTxnBasics(s, next);
+  const sp = checkSplits(s, account, next.amount, next.splits);
+  if (account.onBudget && !sp) {
+    if (!next.categoryId) throw new Error('Bitte eine Kategorie wählen.');
+    if (next.categoryId !== INCOME && !getCategory(s, next.categoryId)) throw new Error('Kategorie nicht gefunden.');
+  }
+  t.accountId = next.accountId; t.date = next.date; t.amount = next.amount; t.splits = sp;
+  t.categoryId = account.onBudget && !sp ? next.categoryId : null;
+  if ('payee' in patch) t.payee = String(patch.payee || '').trim();
+  if ('memo' in patch) t.memo = String(patch.memo || '').trim();
+  return t;
+}
+
+/** Löscht die Buchung (bei Überweisungen beide Seiten). */
+export function deleteTransaction(s, id) {
+  const t = getTxn(s, id);
+  if (!t) return;
+  const ids = new Set([id]);
+  if (t.transferTxnId) ids.add(t.transferTxnId);
+  s.transactions = s.transactions.filter((x) => !ids.has(x.id));
+}
+
+// ---------------------------------------------------------------- Budget (Zuweisungen)
+export function getAssigned(s, month, catId) { return (s.budgets[month] && s.budgets[month][catId]) || 0; }
+export function setAssigned(s, month, catId, cents) {
+  if (!Number.isInteger(cents)) throw new Error('Ungültiger Betrag.');
+  if (!getCategory(s, catId)) throw new Error('Kategorie nicht gefunden.');
+  const m = s.budgets[month] || (s.budgets[month] = {});
+  if (cents === 0) delete m[catId]; else m[catId] = cents;
+  if (!Object.keys(m).length) delete s.budgets[month];
+}
+/** Geld von Kategorie A nach B verschieben (Zuweisungen im Monat anpassen). «Zu verteilen» bleibt unverändert. */
+export function moveMoney(s, month, fromId, toId, cents) {
+  if (!Number.isInteger(cents) || cents <= 0) throw new Error('Bitte einen Betrag grösser als 0 eingeben.');
+  if (fromId === toId) throw new Error('Von und Nach müssen verschieden sein.');
+  setAssigned(s, month, fromId, getAssigned(s, month, fromId) - cents);
+  setAssigned(s, month, toId, getAssigned(s, month, toId) + cents);
+}
+
+// ---------------------------------------------------------------- Berechnung
+/**
+ * Berechnet für alle Monate bis und mit `upTo` (aus Rohdaten):
+ *   assigned, activity, available (je Kategorie), income, toAssign (Zu verteilen, kumuliert).
+ * Verfügbar = Verfügbar Vormonat + Zugewiesen + Aktivität. Ein Minus wird NICHT auf 0 gesetzt, sondern mitgenommen.
+ * Zu verteilen = alle Einnahmen (bis und mit Monat) minus alle Zuweisungen (bis und mit Monat).
+ */
+export function computeBudget(s, upTo) {
+  const onBudget = new Set(s.accounts.filter((a) => a.onBudget).map((a) => a.id));
+  const activity = {}, income = {};
+  let first = upTo;
+  const note = (m) => { if (m < first) first = m; };
+  for (const t of s.transactions) {
+    if (!onBudget.has(t.accountId)) continue;
+    const m = monthOf(t.date);
+    note(m);
+    const lines = t.splits ? t.splits : [{ categoryId: t.categoryId, amount: t.amount }];
+    for (const p of lines) {
+      if (!p.categoryId) continue;                       // Überweisung zwischen Budget-Konten
+      if (p.categoryId === INCOME) income[m] = (income[m] || 0) + p.amount;
+      else { const a = activity[m] || (activity[m] = {}); a[p.categoryId] = (a[p.categoryId] || 0) + p.amount; }
+    }
+  }
+  for (const m of Object.keys(s.budgets)) note(m);
+  const result = {};
+  const avail = {};
+  let cumIncome = 0, cumAssigned = 0;
+  for (const m of monthRange(first, upTo)) {
+    const assigned = s.budgets[m] || {};
+    const act = activity[m] || {};
+    const ids = new Set([...Object.keys(avail), ...Object.keys(assigned), ...Object.keys(act)]);
+    const available = {};
+    for (const id of ids) available[id] = (avail[id] || 0) + (assigned[id] || 0) + (act[id] || 0);
+    Object.assign(avail, available);
+    const inc = income[m] || 0;
+    let asg = 0; for (const id in assigned) asg += assigned[id];
+    cumIncome += inc; cumAssigned += asg;
+    result[m] = { assigned: { ...assigned }, activity: { ...act }, available, income: inc, totalAssigned: asg, toAssign: cumIncome - cumAssigned };
+  }
+  const assignedLater = Object.keys(s.budgets).filter((m) => m > upTo).reduce((n, m) => n + Object.values(s.budgets[m]).reduce((a, b) => a + b, 0), 0);
+  return { months: result, first, assignedLater };
+}
+
+/** Ein Monat auf einen Blick, auch wenn es vor dem ersten Monat mit Daten liegt (alles 0). */
+export function monthView(s, month) {
+  const r = computeBudget(s, month);
+  const m = r.months[month] || { assigned: {}, activity: {}, available: {}, income: 0, totalAssigned: 0, toAssign: 0 };
+  return { ...m, assignedLater: r.assignedLater, first: r.first };
+}
+
+/** Summe aller Kontosalden von Budget-Konten (zur Kontrolle: = Zu verteilen + Summe Verfügbar). */
+export function budgetAccountsTotal(s) {
+  const ids = new Set(s.accounts.filter((a) => a.onBudget).map((a) => a.id));
+  return s.transactions.filter((t) => ids.has(t.accountId)).reduce((n, t) => n + t.amount, 0);
+}
+
+/** Frühester Monat mit Daten (oder aktueller Monat). */
+export function firstMonth(s, fallback) {
+  let f = fallback;
+  for (const t of s.transactions) { const m = monthOf(t.date); if (m < f) f = m; }
+  for (const m of Object.keys(s.budgets)) if (m < f) f = m;
+  return f;
+}
+
+// ---------------------------------------------------------------- Prüfung beim Import
+/** Prüft ein importiertes Dokument und gibt Fehler (Text) zurück oder null. */
+export function validateDocument(doc) {
+  if (!doc || typeof doc !== 'object') return 'Keine gültige Datei.';
+  const d = doc.data || doc;
+  if (doc.app && doc.app !== 'budget') return 'Das ist keine Sicherung dieser Budget-App.';
+  if (!Array.isArray(d.accounts) || !Array.isArray(d.categories) || !Array.isArray(d.transactions) || !Array.isArray(d.groups)) return 'Die Datei hat nicht das erwartete Format.';
+  if ((doc.schema || d.schema || 1) > SCHEMA_VERSION) return 'Die Datei stammt von einer neueren Version der App. Bitte die App aktualisieren.';
+  const ids = new Set(d.transactions.map((t) => t.id));
+  for (const t of d.transactions) {
+    if (!Number.isInteger(t.amount)) return 'Ungültiger Betrag in einer Buchung.';
+    if (!DATE_RE.test(t.date || '')) return 'Ungültiges Datum in einer Buchung.';
+    if (!d.accounts.some((a) => a.id === t.accountId)) return 'Eine Buchung verweist auf ein unbekanntes Konto.';
+    if (t.transferTxnId && !ids.has(t.transferTxnId)) return 'Eine Überweisung hat keine Gegenbuchung.';
+    if (t.splits && t.splits.reduce((n, p) => n + p.amount, 0) !== t.amount) return 'Ein Split stimmt nicht mit dem Betrag überein.';
+  }
+  for (const m of Object.values(d.budgets || {})) for (const v of Object.values(m)) if (!Number.isInteger(v)) return 'Ungültige Zuweisung im Budget.';
+  return null;
+}
+
+export { addMonths };

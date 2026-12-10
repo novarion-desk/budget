@@ -1,0 +1,251 @@
+// Buchungen: Liste mit Filter und Erfassungsdialog (Ausgabe, Einnahme, Überweisung, Split).
+import { esc, modal, toast, confirmDialog, $, $$ } from './dom.js';
+import * as store from './store.js';
+import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, INCOME } from './model.js';
+import { parseAmount, amountToInput, formatDate, formatMonth, todayISO, parseDate, monthOf } from './format.js';
+import { actions, money, moneyCls, categoryOptions, accountOptions } from './ui-common.js';
+
+// ---------------------------------------------------------------- Liste
+export const filter = { q: '', month: '', categoryId: '', accountId: '', limit: 100 };
+
+export function filterTxns(s, f) {
+  const q = (f.q || '').trim().toLowerCase();
+  const list = s.transactions.filter((t) => {
+    if (f.accountId && t.accountId !== f.accountId) return false;
+    if (f.month && monthOf(t.date) !== f.month) return false;
+    if (f.categoryId && !(t.categoryId === f.categoryId || (t.splits || []).some((p) => p.categoryId === f.categoryId))) return false;
+    if (q) {
+      const hay = (t.payee + ' ' + t.memo + ' ' + categoryName(s, t.categoryId)).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  const idx = new Map(s.transactions.map((t, i) => [t.id, i]));
+  return list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : idx.get(b.id) - idx.get(a.id)));
+}
+
+function catLabel(s, t) {
+  if (t.splits) return 'Split (' + t.splits.length + ')';
+  if (t.transferTxnId && !t.categoryId) return 'Überweisung';
+  return categoryName(s, t.categoryId) || (getAccount(s, t.accountId)?.onBudget ? '–' : '');
+}
+
+export function txListHtml(s, f, { showAccount = true, compact = false } = {}) {
+  const all = filterTxns(s, f);
+  if (!all.length) return `<div class="empty small"><p>${s.transactions.length ? 'Keine Buchungen für diesen Filter.' : 'Noch keine Buchungen. Mit «Neu» die erste erfassen.'}</p></div>`;
+  const rows = all.slice(0, f.limit || 100).map((t) => {
+    const acc = showAccount ? (getAccount(s, t.accountId)?.name || '') : '';
+    return `<button class="txrow" data-act="edit-tx" data-id="${t.id}">
+      <span class="d">${formatDate(t.date).slice(0, compact ? 5 : 10)}</span>
+      <span class="p"><b>${esc(t.payee || (t.kind === 'start' ? 'Startsaldo' : '–'))}</b>${t.memo ? `<small>${esc(t.memo)}</small>` : ''}</span>
+      <span class="c">${esc(catLabel(s, t))}${acc ? `<small>${esc(acc)}</small>` : ''}</span>
+      <span class="a ${moneyCls(t.amount)}">${money(t.amount)}</span></button>`;
+  }).join('');
+  const more = all.length > (f.limit || 100) ? `<button class="btn" data-act="more-tx">Weitere ${all.length - (f.limit || 100)} anzeigen</button>` : '';
+  return `<div class="txlist">${rows}</div>${more}`;
+}
+
+/** Filterleiste + Liste. opts.fixedAccount: Konto ist vorgegeben. */
+export function txBrowserHtml(s, { fixedAccount = '' } = {}) {
+  const months = [...new Set(s.transactions.filter((t) => !fixedAccount || t.accountId === fixedAccount).map((t) => monthOf(t.date)))].sort().reverse();
+  const catOpts = categoryOptions(s, filter.categoryId, { extra: [{ value: '', label: 'Alle Kategorien' }], showHidden: true });
+  return `<div class="filters">
+    <input type="search" id="f-q" placeholder="Suchen (Empfänger, Notiz)" value="${esc(filter.q)}" aria-label="Suchen">
+    <select id="f-month" aria-label="Monat"><option value="">Alle Monate</option>${months.map((m) => `<option value="${m}"${m === filter.month ? ' selected' : ''}>${formatMonth(m)}</option>`).join('')}</select>
+    <select id="f-cat" aria-label="Kategorie">${catOpts}</select>
+    ${fixedAccount ? '' : `<select id="f-acc" aria-label="Konto"><option value="">Alle Konten</option>${accountOptions(s, filter.accountId, { includeClosed: true })}</select>`}
+  </div><div id="txlist">${txListHtml(s, { ...filter, accountId: fixedAccount || filter.accountId }, { showAccount: !fixedAccount })}</div>`;
+}
+export function bindTxBrowser(root, { fixedAccount = '' } = {}) {
+  const upd = () => { $('#txlist', root).innerHTML = txListHtml(store.get(), { ...filter, accountId: fixedAccount || filter.accountId }, { showAccount: !fixedAccount }); };
+  const on = (id, key, ev = 'input') => { const el = $(id, root); if (el) el.addEventListener(ev, () => { filter[key] = el.value; filter.limit = 100; upd(); }); };
+  on('#f-q', 'q'); on('#f-month', 'month', 'change'); on('#f-cat', 'categoryId', 'change'); on('#f-acc', 'accountId', 'change');
+  root._updateList = upd;
+}
+actions['more-tx'] = (el) => { filter.limit += 200; const r = el.closest('#view'); if (r && r._updateList) r._updateList(); };
+actions['edit-tx'] = (el) => openTxDialog({ txnId: el.dataset.id });
+
+// ---------------------------------------------------------------- Dialog
+function lastCategoryByPayee(s) {
+  const m = new Map();
+  for (const t of s.transactions) if (t.payee && t.categoryId && t.categoryId !== INCOME && !t.transferTxnId) m.set(t.payee.toLowerCase(), t.categoryId);
+  return m;
+}
+function payeeList(s) {
+  const set = new Set();
+  for (const t of s.transactions) if (t.payee && !t.transferTxnId && t.kind !== 'start') set.add(t.payee);
+  return [...set].sort((a, b) => a.localeCompare(b, 'de'));
+}
+
+/** opts: {txnId} zum Bearbeiten, sonst {accountId, type:'out'|'in'|'transfer'} für neue Buchung. Gibt true zurück, wenn gespeichert wurde. */
+export async function openTxDialog(opts = {}) {
+  const s = store.get();
+  if (!s.accounts.some((a) => !a.closed)) { toast('Bitte zuerst ein Konto anlegen (Konten → «Konto hinzufügen»).', 'err'); return false; }
+  const editing = opts.txnId ? getTxn(s, opts.txnId) : null;
+  // Ausgangswerte
+  let type = opts.type || 'out', accountId = opts.accountId || '', toId = '', date = todayISO(), payee = '', memo = '', cat = '', amount = 0, splits = null;
+  const openAccounts = s.accounts.filter((a) => !a.closed);
+  if (editing) {
+    memo = editing.memo; date = editing.date; payee = editing.payee; splits = editing.splits;
+    if (editing.transferTxnId) {
+      type = 'transfer';
+      const other = getTxn(s, editing.transferTxnId);
+      const from = editing.amount < 0 ? editing : other, to = editing.amount < 0 ? other : editing;
+      accountId = from.accountId; toId = to.accountId; amount = Math.abs(editing.amount);
+      cat = from.categoryId || to.categoryId || '';
+    } else {
+      type = editing.amount < 0 ? 'out' : 'in'; accountId = editing.accountId; amount = Math.abs(editing.amount); cat = editing.categoryId || '';
+    }
+  } else {
+    if (!accountId || !openAccounts.some((a) => a.id === accountId)) accountId = (openAccounts.find((a) => a.onBudget) || openAccounts[0]).id;
+    if (type === 'in') cat = INCOME;
+  }
+  toId = toId || (openAccounts.find((a) => a.id !== accountId) || {}).id || '';
+  const payeeCat = lastCategoryByPayee(s);
+
+  const html = `<form id="txf" autocomplete="off" novalidate>
+    <div class="seg" role="radiogroup" aria-label="Art">
+      <label><input type="radio" name="type" value="out"><span>Ausgabe</span></label>
+      <label><input type="radio" name="type" value="in"><span>Einnahme</span></label>
+      <label><input type="radio" name="type" value="transfer"><span>Überweisung</span></label>
+    </div>
+    <label class="f"><span id="l-acc">Konto</span><select name="account">${accountOptions(s, accountId)}</select></label>
+    <label class="f" data-show="transfer"><span>Nach</span><select name="to">${accountOptions(s, toId)}</select></label>
+    <label class="f"><span>Datum</span><input type="date" name="date" value="${esc(date)}" required></label>
+    <label class="f" data-hide="transfer"><span>Empfänger / Zahler</span><input name="payee" list="payees" value="${esc(payee)}" placeholder="z. B. Migros"><datalist id="payees">${payeeList(s).map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label>
+    <label class="f" id="cat-row"><span id="l-cat">Kategorie</span><select name="category"></select></label>
+    <label class="f"><span>Betrag (CHF)</span><input name="amount" inputmode="decimal" placeholder="0.00" value="${amount ? esc(amountToInput(amount)) : ''}" required></label>
+    <label class="chk" id="split-row" data-hide="transfer"><input type="checkbox" name="split"><span>Auf mehrere Kategorien aufteilen (Split)</span></label>
+    <div id="splits" class="splits" hidden></div>
+    <label class="f"><span>Notiz</span><input name="memo" value="${esc(memo)}"></label>
+    <p class="err" id="txerr" role="alert" hidden></p>
+    <div class="actions">${editing ? '<button type="button" class="btn danger" id="del">Löschen</button>' : ''}<span class="grow"></span>
+      ${editing ? '' : '<button type="button" class="btn" id="save-new">Speichern + neue</button>'}<button type="submit" class="btn primary">Speichern</button></div>
+  </form>`;
+
+  return modal(editing ? 'Buchung bearbeiten' : 'Neue Buchung', html, (d, close) => {
+    const f = d.querySelector('#txf');
+    const el = (n) => f.elements[n];
+    f.querySelector(`input[name=type][value=${type}]`).checked = true;
+    let splitRows = splits ? splits.map((p) => ({ categoryId: p.categoryId, amount: Math.abs(p.amount) })) : [{ categoryId: '', amount: 0 }, { categoryId: '', amount: 0 }];
+    el('split').checked = !!splits;
+    let userPickedCat = !!editing;
+
+    const curType = () => f.querySelector('input[name=type]:checked').value;
+    const acc = (id) => getAccount(s, id);
+    function cross() { return curType() === 'transfer' && acc(el('account').value)?.onBudget !== acc(el('to').value)?.onBudget; }
+    function needsCategory() {
+      const t = curType();
+      if (t === 'transfer') return cross();
+      return !!acc(el('account').value)?.onBudget;
+    }
+    function fillCategories() {
+      const t = curType();
+      const keep = el('category').value || cat;
+      el('category').innerHTML = '<option value="">Bitte wählen …</option>' + categoryOptions(s, keep, { income: t !== 'out' });
+      if (t === 'in' && !keep) el('category').value = INCOME;
+    }
+    function layout() {
+      const t = curType();
+      f.querySelectorAll('[data-show=transfer]').forEach((n) => { n.hidden = t !== 'transfer'; });
+      f.querySelectorAll('[data-hide=transfer]').forEach((n) => { n.hidden = t === 'transfer'; });
+      f.querySelector('#l-acc').textContent = t === 'transfer' ? 'Von Konto' : 'Konto';
+      const isSplit = el('split').checked && t !== 'transfer';
+      f.querySelector('#split-row').hidden = t === 'transfer' || !acc(el('account').value)?.onBudget;
+      const showCat = needsCategory() && !isSplit;
+      f.querySelector('#cat-row').hidden = !showCat;
+      f.querySelector('#l-cat').textContent = t === 'transfer' ? 'Kategorie (Geld verlässt / kommt ins Budget)' : 'Kategorie';
+      const sp = f.querySelector('#splits');
+      sp.hidden = !(isSplit && needsCategory());
+      if (!sp.hidden) renderSplits();
+    }
+    function renderSplits() {
+      const t = curType();
+      const sp = f.querySelector('#splits');
+      sp.innerHTML = splitRows.map((r, i) => `<div class="srow"><select data-i="${i}" data-k="c"><option value="">Kategorie …</option>${categoryOptions(s, r.categoryId, { income: t !== 'out' })}</select>
+        <input data-i="${i}" data-k="a" inputmode="decimal" placeholder="0.00" value="${r.amount ? esc(amountToInput(r.amount)) : ''}" aria-label="Betrag Zeile ${i + 1}">
+        <button type="button" class="icon" data-rm="${i}" aria-label="Zeile entfernen"${splitRows.length <= 2 ? ' disabled' : ''}>✕</button></div>`).join('') +
+        `<div class="srow foot"><button type="button" class="btn small" id="add-split">+ Zeile</button><span id="split-rest"></span></div>`;
+      updateRest();
+    }
+    function updateRest() {
+      const total = parseAmount(el('amount').value);
+      const used = splitRows.reduce((n, r) => n + (r.amount || 0), 0);
+      const out = f.querySelector('#split-rest');
+      if (out) out.textContent = total == null ? '' : 'Rest: ' + money(Math.abs(total) - used);
+    }
+    f.addEventListener('input', (e) => {
+      const i = e.target.dataset.i;
+      if (i !== undefined) { const r = splitRows[+i]; if (e.target.dataset.k === 'a') { const v = parseAmount(e.target.value); r.amount = v == null ? 0 : Math.abs(v); updateRest(); } else r.categoryId = e.target.value; return; }
+      if (e.target.name === 'amount') updateRest();
+      if (e.target.name === 'payee' && !userPickedCat && curType() === 'out') {
+        const c = payeeCat.get(e.target.value.trim().toLowerCase());
+        if (c && el('category').querySelector(`option[value="${c}"]`)) el('category').value = c;
+      }
+    });
+    f.addEventListener('change', (e) => {
+      if (e.target.name === 'category') userPickedCat = true;
+      if (e.target.name === 'type' || e.target.name === 'account' || e.target.name === 'to' || e.target.name === 'split') {
+        if (e.target.name === 'type') { el('category').value = ''; }
+        if (e.target.name === 'to' || e.target.name === 'account') { if (el('to').value === el('account').value) { const o = openAccounts.find((a) => a.id !== el('account').value); if (o) el('to').value = o.id; } }
+        fillCategories(); layout();
+      }
+      if (e.target.dataset && e.target.dataset.k === 'c') splitRows[+e.target.dataset.i].categoryId = e.target.value;
+    });
+    f.addEventListener('click', (e) => {
+      if (e.target.id === 'add-split') { splitRows.push({ categoryId: '', amount: 0 }); renderSplits(); }
+      const rm = e.target.closest('[data-rm]'); if (rm) { splitRows.splice(+rm.dataset.rm, 1); renderSplits(); }
+    });
+    fillCategories();
+    if (cat && el('category').querySelector(`option[value="${cat}"]`)) el('category').value = cat;
+    layout();
+
+    function fail(msg) { const p = f.querySelector('#txerr'); p.textContent = msg; p.hidden = false; }
+    function save(again) {
+      f.querySelector('#txerr').hidden = true;
+      const t = curType();
+      const amt = parseAmount(el('amount').value);
+      const dt = parseDate(el('date').value);
+      if (amt == null || amt === 0) return fail('Bitte einen gültigen Betrag eingeben (z. B. 12.50).');
+      if (!dt) return fail('Bitte ein gültiges Datum wählen.');
+      const abs = Math.abs(amt);
+      const accId = el('account').value;
+      const memoV = el('memo').value, payeeV = el('payee').value;
+      try {
+        store.mutate((st) => {
+          if (t === 'transfer') {
+            if (editing) deleteTransaction(st, editing.id);
+            addTransfer(st, { fromAccountId: accId, toAccountId: el('to').value, date: dt, amount: abs, memo: memoV, categoryId: cross() ? (el('category').value || null) : null });
+            return;
+          }
+          const signed = t === 'out' ? -abs : abs;
+          let sp = null, category = el('category').value || null;
+          if (el('split').checked && acc(accId)?.onBudget) {
+            sp = splitRows.filter((r) => r.amount || r.categoryId).map((r) => ({ categoryId: r.categoryId || null, amount: t === 'out' ? -r.amount : r.amount }));
+            category = null;
+          }
+          if (!acc(accId)?.onBudget) category = null;
+          if (editing && !editing.transferTxnId) updateTransaction(st, editing.id, { accountId: accId, date: dt, payee: payeeV, memo: memoV, amount: signed, categoryId: category, splits: sp });
+          else {
+            if (editing) deleteTransaction(st, editing.id);
+            addTransaction(st, { accountId: accId, date: dt, payee: payeeV, memo: memoV, amount: signed, categoryId: category, splits: sp });
+          }
+        });
+      } catch (err) { return fail(err.message); }
+      toast(editing ? 'Gespeichert.' : 'Buchung gespeichert.');
+      if (again) {
+        el('amount').value = ''; el('payee').value = ''; el('memo').value = ''; splitRows = [{ categoryId: '', amount: 0 }, { categoryId: '', amount: 0 }];
+        el('split').checked = false; userPickedCat = false; layout(); (el('payee').hidden ? el('amount') : el('payee')).focus();
+      } else close(true);
+    }
+    f.addEventListener('submit', (e) => { e.preventDefault(); save(false); });
+    const sn = d.querySelector('#save-new'); if (sn) sn.addEventListener('click', () => save(true));
+    const del = d.querySelector('#del');
+    if (del) del.addEventListener('click', async () => {
+      const isT = !!editing.transferTxnId;
+      if (!await confirmDialog(isT ? 'Diese Überweisung (beide Seiten) löschen?' : 'Diese Buchung löschen?', 'Löschen', { danger: true, title: 'Löschen' })) return;
+      store.mutate((st) => deleteTransaction(st, editing.id));
+      toast('Gelöscht.'); close(true);
+    });
+  }, { wide: false });
+}
