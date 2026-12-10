@@ -1,0 +1,114 @@
+// «Mehr»: Sicherung, Export/Import, Kategorienverwaltung, Demo-Daten.
+import { esc, modal, toast, confirmDialog, choiceDialog, promptDialog, download, pickTextFile } from './dom.js';
+import * as store from './store.js';
+import * as sync from './sync.js';
+import * as drive from './drive.js';
+import { addGroup, addCategory, renameGroup, renameCategory, setHidden, moveSort, moveCategoryToGroup, deleteCategory, deleteGroup, categoryUsed, emptyState } from './model.js';
+import { addDefaultCategories, demoState } from './seed.js';
+import { todayISO } from './format.js';
+import { actions, nav, rerender, emptyHint } from './ui-common.js';
+
+const fmtTime = (iso) => { if (!iso) return 'noch nie'; const d = new Date(iso); return d.toLocaleDateString('de-CH') + ' ' + d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }); };
+
+export function driveStatusText() {
+  const st = sync.status;
+  switch (st.state) {
+    case 'off': return 'Nicht verbunden.';
+    case 'syncing': return 'Gleiche ab …';
+    case 'needsLogin': return 'Verbunden, aber nicht angemeldet. Auf «Mit Drive abgleichen» tippen.';
+    case 'attention': return '⚠ ' + st.message;
+    case 'error': return '⚠ ' + st.message;
+    default: return 'Verbunden. Zuletzt gesichert: ' + fmtTime(sync.lastBackup());
+  }
+}
+
+export function renderMore(root) {
+  const s = store.get();
+  const connected = drive.wasConnected();
+  root.innerHTML = `<div class="page"><header class="phdr"><h1>Mehr</h1></header>
+    <div class="card menu">
+      <button data-act="goto-categories"><b>Kategorien</b><small>Gruppen und Kategorien anlegen, umbenennen, sortieren, ausblenden</small></button>
+      <button data-act="goto-accounts"><b>Konten</b><small>Konten verwalten und Überweisungen</small></button>
+      <button data-act="wizard"><b>Einrichtungsassistent</b><small>Konten, Startsalden und Verteilung (erneut) durchgehen</small></button>
+    </div>
+    <h2 class="sec">Sicherung in Google Drive</h2>
+    <div class="card" id="drivecard"><p id="drivestatus">${esc(driveStatusText())}</p>
+      <p class="muted">Eine unverschlüsselte JSON-Datei «budget-backup.json» im Drive-Ordner «${esc(drive.folderName)}». Handy und Laptop nutzen dieselbe Datei. Bei einem neueren Stand fragt die App, bevor sie etwas überschreibt.</p>
+      <div class="actions wrap"><button class="btn primary" data-act="drive-sync">${connected ? 'Jetzt mit Drive abgleichen' : 'Mit Google Drive verbinden'}</button>${connected ? '<button class="btn" data-act="drive-off">Trennen</button>' : ''}</div></div>
+    <h2 class="sec">Datei-Export und -Import</h2>
+    <div class="card"><div class="actions wrap"><button class="btn" data-act="export">Als JSON exportieren</button><button class="btn" data-act="import">JSON importieren …</button><button class="btn" data-act="restore" id="restore-btn" hidden>Vorherigen Stand wiederherstellen</button></div>
+      <p class="muted">Der Import ersetzt alle Daten auf diesem Gerät, vorher wird der aktuelle Stand zur Sicherheit zwischengespeichert.</p></div>
+    <h2 class="sec">Daten</h2>
+    <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
+    <p class="muted center">Budget · Version 1.0 (Phase 1) · ${s.transactions.length} Buchungen</p></div>`;
+  store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });
+}
+
+actions['goto-categories'] = () => nav.go('#kategorien');
+actions['drive-sync'] = async (el) => { el.disabled = true; await sync.connect(); el.disabled = false; rerender.fn(); if (sync.status.state === 'idle') toast('Mit Drive abgeglichen.'); else if (sync.status.state === 'error') toast(sync.status.message, 'err'); };
+actions['drive-off'] = async () => { if (await confirmDialog('Die Verbindung zu Drive trennen? Die Datei in Drive bleibt erhalten.', 'Trennen')) { sync.disconnect(); rerender.fn(); } };
+actions.export = () => { download('budget-' + todayISO() + '.json', JSON.stringify(store.makeDocument(), null, 1)); toast('Exportiert.'); };
+actions.import = async () => {
+  const f = await pickTextFile(); if (!f) return;
+  const { doc, error } = store.parseDocument(f.text);
+  if (error) return toast(error, 'err');
+  const d = doc.data;
+  if (!await confirmDialog(`Datei «${f.name}» enthält ${d.accounts.length} Konten und ${d.transactions.length} Buchungen.\nAlle aktuellen Daten auf diesem Gerät werden ersetzt (der jetzige Stand wird zwischengespeichert).`, 'Importieren', { danger: true, title: 'Import' })) return;
+  await store.replaceState(d, { reason: 'Vor dem Import' }); toast('Importiert.'); rerender.fn();
+};
+actions.restore = async () => {
+  const p = await store.getSnapshot(); if (!p) return;
+  if (!await confirmDialog(`Den Stand vom ${fmtTime(p.savedAt)} (${p.reason}) wiederherstellen? Der jetzige Stand wird dabei selbst zwischengespeichert.`, 'Wiederherstellen')) return;
+  await store.replaceState(p.data, { reason: 'Vor dem Wiederherstellen' }); toast('Wiederhergestellt.'); rerender.fn();
+};
+actions.demo = async () => {
+  if (!await confirmDialog('Demo-Daten laden? Alle aktuellen Daten werden ersetzt (der jetzige Stand wird zwischengespeichert und lässt sich wiederherstellen).', 'Demo laden', { danger: !store.isEmpty() })) return;
+  await store.replaceState(demoState(todayISO()), { reason: 'Vor den Demo-Daten' }); toast('Demo-Daten geladen.'); nav.go('#budget'); rerender.fn();
+};
+actions.wipe = async () => {
+  if (!await confirmDialog('Wirklich ALLE Daten auf diesem Gerät löschen? Der jetzige Stand wird zwischengespeichert. Die Datei in Drive bleibt unverändert, solange du nicht erneut sicherst.', 'Alles löschen', { danger: true, title: 'Alle Daten löschen' })) return;
+  await store.replaceState(emptyState(), { reason: 'Vor dem Löschen' }); toast('Alle Daten gelöscht.'); nav.go('#budget'); rerender.fn();
+};
+
+// ---------------------------------------------------------------- Kategorien verwalten
+export function renderCategories(root) {
+  const s = store.get();
+  const groups = [...s.groups].sort((a, b) => a.sort - b.sort);
+  root.innerHTML = `<div class="page"><header class="phdr"><button class="icon" data-act="goto-more" aria-label="Zurück">‹</button><h1>Kategorien</h1><button class="btn primary" data-act="add-group">+ Gruppe</button></header>
+    ${!groups.length ? emptyHint('Noch keine Kategorien', 'Übernimm die Schweizer Standardliste oder lege Gruppen von Hand an.', 'Standardkategorien übernehmen', 'defaults') : ''}
+    ${groups.map((g, gi) => {
+      const cats = s.categories.filter((c) => c.groupId === g.id).sort((a, b) => a.sort - b.sort);
+      return `<div class="card cat-group${g.hidden ? ' dim' : ''}"><div class="gh"><b>${esc(g.name)}${g.hidden ? ' <small>(ausgeblendet)</small>' : ''}</b>
+        <span class="tools"><button class="icon" data-act="g-up" data-id="${g.id}" ${gi === 0 ? 'disabled' : ''} aria-label="Nach oben">↑</button><button class="icon" data-act="g-down" data-id="${g.id}" ${gi === groups.length - 1 ? 'disabled' : ''} aria-label="Nach unten">↓</button>
+        <button class="icon" data-act="g-rename" data-id="${g.id}" aria-label="Umbenennen">✎</button><button class="icon" data-act="g-hide" data-id="${g.id}" aria-label="Ein-/Ausblenden">${g.hidden ? '👁' : '🚫'}</button>
+        ${cats.length ? '' : `<button class="icon" data-act="g-del" data-id="${g.id}" aria-label="Löschen">🗑</button>`}</span></div>
+        ${cats.map((c, ci) => `<div class="cr${c.hidden ? ' dim' : ''}"><span>${esc(c.name)}${c.hidden ? ' <small>(ausgeblendet)</small>' : ''}</span><span class="tools">
+          <button class="icon" data-act="c-up" data-id="${c.id}" ${ci === 0 ? 'disabled' : ''} aria-label="Nach oben">↑</button><button class="icon" data-act="c-down" data-id="${c.id}" ${ci === cats.length - 1 ? 'disabled' : ''} aria-label="Nach unten">↓</button>
+          <button class="icon" data-act="c-rename" data-id="${c.id}" aria-label="Umbenennen">✎</button><button class="icon" data-act="c-group" data-id="${c.id}" aria-label="In andere Gruppe">⇄</button>
+          <button class="icon" data-act="c-hide" data-id="${c.id}" aria-label="Ein-/Ausblenden">${c.hidden ? '👁' : '🚫'}</button>
+          ${categoryUsed(s, c.id) ? '' : `<button class="icon" data-act="c-del" data-id="${c.id}" aria-label="Löschen">🗑</button>`}</span></div>`).join('')}
+        <button class="btn small" data-act="add-cat" data-id="${g.id}">+ Kategorie</button></div>`;
+    }).join('')}
+    ${groups.length ? '<p><button class="btn" data-act="defaults">Standardkategorien ergänzen</button></p>' : ''}</div>`;
+}
+const attempt = (fn) => { try { store.mutate(fn); } catch (e) { toast(e.message, 'err'); } };
+actions['goto-more'] = () => nav.go('#mehr');
+actions.defaults = () => { store.mutate((s) => addDefaultCategories(s)); toast('Standardkategorien ergänzt.'); };
+actions['add-group'] = async () => { const n = await promptDialog('Neue Gruppe', 'Name der Gruppe', '', 'Anlegen'); if (n) attempt((s) => addGroup(s, n)); };
+actions['add-cat'] = async (el) => { const n = await promptDialog('Neue Kategorie', 'Name der Kategorie', '', 'Anlegen'); if (n) attempt((s) => addCategory(s, el.dataset.id, n)); };
+actions['g-rename'] = async (el) => { const g = store.get().groups.find((x) => x.id === el.dataset.id); const n = await promptDialog('Gruppe umbenennen', 'Name', g.name); if (n) attempt((s) => renameGroup(s, g.id, n)); };
+actions['c-rename'] = async (el) => { const c = store.get().categories.find((x) => x.id === el.dataset.id); const n = await promptDialog('Kategorie umbenennen', 'Name', c.name); if (n) attempt((s) => renameCategory(s, c.id, n)); };
+actions['g-up'] = (el) => attempt((s) => moveSort(s, 'group', el.dataset.id, -1));
+actions['g-down'] = (el) => attempt((s) => moveSort(s, 'group', el.dataset.id, 1));
+actions['c-up'] = (el) => attempt((s) => moveSort(s, 'cat', el.dataset.id, -1));
+actions['c-down'] = (el) => attempt((s) => moveSort(s, 'cat', el.dataset.id, 1));
+actions['g-hide'] = (el) => { const g = store.get().groups.find((x) => x.id === el.dataset.id); attempt((s) => setHidden(s, 'group', g.id, !g.hidden)); };
+actions['c-hide'] = (el) => { const c = store.get().categories.find((x) => x.id === el.dataset.id); attempt((s) => setHidden(s, 'cat', c.id, !c.hidden)); };
+actions['g-del'] = async (el) => { if (await confirmDialog('Diese leere Gruppe löschen?', 'Löschen', { danger: true })) attempt((s) => deleteGroup(s, el.dataset.id)); };
+actions['c-del'] = async (el) => { if (await confirmDialog('Diese Kategorie löschen?', 'Löschen', { danger: true })) attempt((s) => deleteCategory(s, el.dataset.id)); };
+actions['c-group'] = async (el) => {
+  const s = store.get(), c = s.categories.find((x) => x.id === el.dataset.id);
+  const gid = await modal('In andere Gruppe verschieben', `<div class="actions col">${[...s.groups].sort((a, b) => a.sort - b.sort).filter((g) => g.id !== c.groupId).map((g) => `<button class="btn" data-v="${g.id}">${esc(g.name)}</button>`).join('')}</div>`,
+    (d, close) => d.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) close(b.dataset.v); }));
+  if (gid) attempt((st) => moveCategoryToGroup(st, c.id, gid));
+};

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Budget</title>
+<meta name="theme-color" content="#0f766e" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1b1a" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#view">Zum Inhalt</a>
+<aside id="side" aria-label="Navigation">
+  <div class="brand"><span class="logo">Budget</span><a class="syncbadge" href="#mehr" role="status">☁︎</a></div>
+  <nav>
+    <a href="#budget" data-nav="budget">Budget</a>
+    <a href="#konten" data-nav="konten">Konten</a>
+    <a href="#buchungen" data-nav="buchungen">Buchungen</a>
+    <a href="#mehr" data-nav="mehr">Mehr</a>
+  </nav>
+  <button class="btn primary newtx" data-act="new-tx-global">+ Neue Buchung <kbd>N</kbd></button>
+</aside>
+<main id="view" tabindex="-1"></main>
+<nav id="bottom" aria-label="Hauptnavigation">
+  <a href="#budget" data-nav="budget"><i>▤</i>Budget</a>
+  <a href="#konten" data-nav="konten"><i>◫</i>Konten</a>
+  <button class="fab" data-act="new-tx-global" aria-label="Neue Buchung">+</button>
+  <a href="#buchungen" data-nav="buchungen"><i>≣</i>Buchungen</a>
+  <a href="#mehr" data-nav="mehr"><i>⋯</i>Mehr</a>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>Diese App braucht JavaScript.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

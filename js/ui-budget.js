@@ -1,0 +1,130 @@
+// Budget-Ansicht: Zu verteilen, Monatstabelle (Zugewiesen / Aktivität / Verfügbar), Geld verschieben.
+import { esc, modal, toast, $, $$ } from './dom.js';
+import * as store from './store.js';
+import { monthView, setAssigned, moveMoney, getCategory } from './model.js';
+import { formatMonth, addMonths, currentMonth, parseAmount, amountToInput } from './format.js';
+import { actions, money, moneyCls, categoryOptions, emptyHint, focusNext, rerender, nav } from './ui-common.js';
+import { filter, txListHtml, openTxDialog } from './ui-tx.js';
+
+export const view = { month: currentMonth(), selected: '' };
+
+function rtaBox(v) {
+  const t = v.toAssign;
+  const cls = t === 0 ? 'ok' : t > 0 ? 'warn' : 'bad';
+  const msg = t === 0 ? 'Jeder Franken hat einen Job.' : t > 0 ? 'Noch Geld zu verteilen.' : 'Mehr zugewiesen als vorhanden. Bitte Zuweisungen senken.';
+  const later = v.assignedLater ? `<small>Davon in späteren Monaten bereits zugewiesen: CHF ${money(v.assignedLater)}</small>` : '';
+  return `<div class="rta ${cls}" role="status"><span class="l">Zu verteilen</span><b>CHF ${money(t)}</b><small>${msg}</small>${later}</div>`;
+}
+
+export function renderBudget(root) {
+  const s = store.get();
+  if (!s.accounts.length && !s.categories.length) {
+    root.innerHTML = `<div class="page">${emptyHint('Willkommen', 'Richte zuerst deine Konten und Startsalden ein. Danach verteilst du dein Geld auf Kategorien.', 'Einrichtung starten', 'wizard')}</div>`;
+    return;
+  }
+  const m = view.month;
+  const v = monthView(s, m);
+  const groups = [...s.groups].sort((a, b) => a.sort - b.sort);
+  let rows = '';
+  let tAsg = 0, tAct = 0, tAv = 0;
+  for (const g of groups) {
+    const cats = s.categories.filter((c) => c.groupId === g.id).sort((a, b) => a.sort - b.sort)
+      .filter((c) => !c.hidden || v.assigned[c.id] || v.activity[c.id] || v.available[c.id]);
+    if (!cats.length || (g.hidden && !cats.some((c) => v.assigned[c.id] || v.activity[c.id] || v.available[c.id]))) continue;
+    let ga = 0, gc = 0, gv = 0;
+    const crow = cats.map((c) => {
+      const a = v.assigned[c.id] || 0, ac = v.activity[c.id] || 0, av = v.available[c.id] || 0;
+      ga += a; gc += ac; gv += av;
+      const over = av < 0;
+      return `<div class="crow${view.selected === c.id ? ' sel' : ''}${over ? ' over' : ''}" role="row">
+        <button class="cname" data-act="sel-cat" data-id="${c.id}" title="Buchungen dieser Kategorie anzeigen">${esc(c.name)}${c.hidden ? ' <small>(ausgeblendet)</small>' : ''}${ac ? `<span class="mact">Aktivität ${money(ac)}</span>` : ''}</button>
+        <input class="amt" inputmode="decimal" data-fk="a-${c.id}" data-cat="${c.id}" aria-label="Zugewiesen ${esc(c.name)}" value="${a ? esc(amountToInput(a)) : ''}" placeholder="0.00">
+        <span class="act ${moneyCls(ac)}" data-label="Aktivität">${ac ? money(ac) : '–'}</span>
+        <button class="avail ${over ? 'neg' : av > 0 ? 'pos' : 'zero'}" data-act="move" data-id="${c.id}" data-label="Verfügbar" aria-label="Geld verschieben ${esc(c.name)}">${money(av)}</button></div>`;
+    }).join('');
+    tAsg += ga; tAct += gc; tAv += gv;
+    rows += `<div class="grow-h" role="row"><b>${esc(g.name)}</b><span>${money(ga)}</span><span>${money(gc)}</span><span>${money(gv)}</span></div>${crow}`;
+  }
+  const sel = view.selected ? getCategory(s, view.selected) : null;
+  const txs = txListHtml(s, { month: m, categoryId: view.selected, limit: 60, q: '' }, { compact: true });
+  root.innerHTML = `<div class="split">
+    <section class="pane budget">
+      <header class="mhdr"><button class="icon" data-act="prev-month" aria-label="Vormonat">‹</button>
+        <h1>${formatMonth(m)}</h1><button class="icon" data-act="next-month" aria-label="Folgemonat">›</button>
+        ${m !== currentMonth() ? '<button class="btn small" data-act="this-month">Heute</button>' : ''}</header>
+      ${rtaBox(v)}
+      <div class="tbl" role="table">
+        <div class="thead" role="row"><span>Kategorie</span><span>Zugewiesen</span><span>Aktivität</span><span>Verfügbar</span></div>
+        ${rows || '<div class="empty small"><p>Keine Kategorien. Unter Mehr → Kategorien anlegen.</p></div>'}
+        <div class="tfoot" role="row"><b>Total</b><span>${money(tAsg)}</span><span>${money(tAct)}</span><span>${money(tAv)}</span></div>
+      </div>
+      <button class="btn mobile-only" data-act="to-list">Buchungen ${formatMonth(m)} anzeigen</button>
+      <p class="hint">Tipp: In «Zugewiesen» tippen und den Betrag eingeben. Mit ↑ ↓ oder Enter springst du zur nächsten Zeile. Ein Tipp auf «Verfügbar» verschiebt Geld zwischen Kategorien. Ein Minus bleibt im Folgemonat bestehen.</p>
+    </section>
+    <aside class="pane txs"><div class="pane-h"><h2>Buchungen ${formatMonth(m)}${sel ? ' · ' + esc(sel.name) : ''}</h2>${sel ? '<button class="btn small" data-act="sel-cat" data-id="">Alle</button>' : ''}</div>${txs}</aside>
+  </div>`;
+}
+
+// ---- Aktionen
+actions['prev-month'] = () => { view.month = addMonths(view.month, -1); rerender.fn(); };
+actions['next-month'] = () => { view.month = addMonths(view.month, 1); rerender.fn(); };
+actions['this-month'] = () => { view.month = currentMonth(); rerender.fn(); };
+actions['sel-cat'] = (el) => { view.selected = view.selected === el.dataset.id ? '' : el.dataset.id; rerender.fn(); };
+actions['to-list'] = () => { filter.month = view.month; filter.categoryId = view.selected; filter.q = ''; filter.accountId = ''; filter.limit = 100; nav.go('#buchungen'); };
+actions.wizard = () => import('./wizard.js').then((w) => w.openWizard());
+actions.move = (el) => openMoveDialog(el.dataset.id);
+
+/** Zugewiesen-Eingabe: speichern beim Verlassen, Pfeiltasten und Enter springen zeilenweise. */
+export function bindBudgetInputs(root) {
+  const inputs = () => $$('input.amt', root);
+  root.addEventListener('focusin', (e) => { if (e.target.matches('input.amt')) e.target.select(); });
+  root.addEventListener('keydown', (e) => {
+    if (!e.target.matches('input.amt')) return;
+    const list = inputs(), i = list.indexOf(e.target);
+    let to = -1;
+    if (e.key === 'ArrowDown' || e.key === 'Enter') to = i + 1; else if (e.key === 'ArrowUp') to = i - 1; else if (e.key === 'Escape') { e.target.value = e.target.defaultValue; e.target.blur(); return; }
+    if (to < 0) return;
+    e.preventDefault();
+    const next = list[Math.min(Math.max(to, 0), list.length - 1)];
+    focusNext.key = next.dataset.fk;
+    next.focus();
+  });
+  root.addEventListener('change', (e) => {
+    const inp = e.target;
+    if (!inp.matches('input.amt')) return;
+    const raw = inp.value.trim();
+    const cents = raw === '' ? 0 : parseAmount(raw);
+    if (cents == null) { toast('Ungültiger Betrag: «' + raw + '». Beispiel: 250 oder 1\'234.50', 'err'); inp.value = inp.defaultValue; return; }
+    try { store.mutate((st) => setAssigned(st, view.month, inp.dataset.cat, cents)); }
+    catch (err) { toast(err.message, 'err'); }
+  });
+}
+
+export function openMoveDialog(catId) {
+  const s = store.get();
+  const m = view.month;
+  const v = monthView(s, m);
+  const av = v.available[catId] || 0;
+  const over = av < 0;
+  const amount = over ? -av : av > 0 ? av : 0;
+  const optsFor = (sel) => categoryOptions(s, sel, { income: false }).replace(/(<option value="([^"]+)"[^>]*>)([^<]*)<\/option>/g, (all, open, id, label) => `${open}${label} (${money(v.available[id] || 0)})</option>`);
+  const html = `<form id="mv" novalidate>
+    <p class="muted">Verschiebt Zuweisungen im ${formatMonth(m)}. «Zu verteilen» ändert sich dabei nicht.</p>
+    <label class="f"><span>Von</span><select name="from"><option value="">Bitte wählen …</option>${optsFor(over ? '' : catId)}</select></label>
+    <label class="f"><span>Nach</span><select name="to"><option value="">Bitte wählen …</option>${optsFor(over ? catId : '')}</select></label>
+    <label class="f"><span>Betrag (CHF)</span><input name="amount" inputmode="decimal" value="${amount ? esc(amountToInput(amount)) : ''}" placeholder="0.00"></label>
+    <p class="err" id="mverr" hidden></p>
+    <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Verschieben</button></div></form>`;
+  return modal('Geld verschieben', html, (d, close) => {
+    const f = d.querySelector('#mv');
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const err = (t) => { const p = d.querySelector('#mverr'); p.textContent = t; p.hidden = false; };
+      const amt = parseAmount(f.elements.amount.value);
+      if (!f.elements.from.value || !f.elements.to.value) return err('Bitte Von und Nach wählen.');
+      if (amt == null || amt <= 0) return err('Bitte einen Betrag grösser als 0 eingeben.');
+      try { store.mutate((st) => moveMoney(st, m, f.elements.from.value, f.elements.to.value, amt)); } catch (x) { return err(x.message); }
+      toast('Geld verschoben.'); close(true);
+    });
+  });
+}
