@@ -1,10 +1,10 @@
 // Service Worker: macht die App installierbar und offline nutzbar.
 // Zuerst das Netz (Updates kommen sofort an), bei fehlender Verbindung die gespeicherte Kopie.
 // Bei jeder Änderung an den Dateien die Versionsnummer erhöhen.
-const CACHE = 'budget-v1';
+const CACHE = 'budget-v2';
 const CORE = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  'js/app.js', 'js/db.js', 'js/dom.js', 'js/drive.js', 'js/format.js', 'js/model.js', 'js/seed.js', 'js/store.js', 'js/sync.js',
-  'js/syncdecision.js', 'js/ui-accounts.js', 'js/ui-budget.js', 'js/ui-common.js', 'js/ui-more.js', 'js/ui-tx.js', 'js/wizard.js'];
+  'js/app.js', 'js/db.js', 'js/dom.js', 'js/drive.js', 'js/format.js', 'js/goals.js', 'js/model.js', 'js/scheduled.js', 'js/seed.js', 'js/store.js', 'js/sync.js',
+  'js/syncdecision.js', 'js/ui-accounts.js', 'js/ui-budget.js', 'js/ui-common.js', 'js/ui-goals.js', 'js/ui-import.js', 'js/ui-more.js', 'js/ui-scheduled.js', 'js/ui-tx.js', 'js/wizard.js', 'js/ynab.js'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).catch(() => {}));
