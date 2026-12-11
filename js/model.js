@@ -209,6 +209,60 @@ export function deleteCategory(s, id) {
   if (categoryUsed(s, id)) throw new Error('Die Kategorie hat Buchungen oder Zuweisungen und kann nur ausgeblendet werden.');
   s.categories = s.categories.filter((c) => c.id !== id);
 }
+/**
+ * Kategorie mit Daten löschen: Buchungen (auch Split-Zeilen), Zuweisungen und geplante Buchungen wandern in die Zielkategorie.
+ * Ohne Daten genügt targetId = null.
+ */
+export function deleteCategoryMoving(s, id, targetId) {
+  if (!getCategory(s, id)) throw new Error('Kategorie nicht gefunden.');
+  const used = categoryUsed(s, id) || s.scheduled.some((x) => x.categoryId === id);
+  if (used) {
+    if (!targetId || targetId === id || !getCategory(s, targetId)) throw new Error('Bitte eine andere Kategorie wählen, in die alles verschoben wird.');
+    for (const t of s.transactions) {
+      if (t.categoryId === id) t.categoryId = targetId;
+      if (t.splits) t.splits.forEach((p) => { if (p.categoryId === id) p.categoryId = targetId; });
+    }
+    for (const m of Object.keys(s.budgets)) if (s.budgets[m][id]) {
+      s.budgets[m][targetId] = (s.budgets[m][targetId] || 0) + s.budgets[m][id];
+      delete s.budgets[m][id];
+    }
+    s.scheduled.forEach((x) => { if (x.categoryId === id) x.categoryId = targetId; });
+  }
+  s.settings.favorites = (s.settings.favorites || []).filter((f) => f !== id);
+  s.categories = s.categories.filter((c) => c.id !== id);
+}
+/**
+ * Monat aus dem Vormonat füllen. mode 'assigned': Zuweisungen des Vormonats; 'spent': die effektiven Ausgaben des Vormonats
+ * (nur Kategorien mit Ausgaben, Rückerstattungen werden verrechnet). Bestehende Zuweisungen des Monats werden ersetzt.
+ * Gibt die Anzahl gefüllter Kategorien zurück.
+ */
+export function copyFromPreviousMonth(s, month, mode) {
+  const prev = addMonths(month, -1);
+  const v = monthView(s, prev);
+  const next = {};
+  for (const c of s.categories) {
+    const amt = mode === 'spent' ? Math.max(0, -(v.activity[c.id] || 0)) : (v.assigned[c.id] || 0);
+    if (amt > 0) next[c.id] = amt;
+  }
+  s.budgets[month] = next;
+  return Object.keys(next).length;
+}
+/** Zukünftige (nach `today`) Buchungen und Vorlagen mit gleichem Empfänger in der alten Kategorie. */
+export function futureMatches(s, { payee, categoryId, today }) {
+  const p = String(payee || '').trim().toLowerCase();
+  if (!p || !categoryId) return { txns: [], scheduled: [] };
+  return {
+    txns: s.transactions.filter((t) => t.date > today && !t.transferTxnId && !t.splits && t.categoryId === categoryId && t.payee.trim().toLowerCase() === p),
+    scheduled: s.scheduled.filter((x) => !x.toAccountId && x.categoryId === categoryId && x.payee.trim().toLowerCase() === p)
+  };
+}
+export function applyCategoryToFuture(s, { payee, fromCategoryId, toCategoryId, today }) {
+  if (!getCategory(s, toCategoryId) && toCategoryId !== INCOME) throw new Error('Kategorie nicht gefunden.');
+  const m = futureMatches(s, { payee, categoryId: fromCategoryId, today });
+  m.txns.forEach((t) => { t.categoryId = toCategoryId; });
+  m.scheduled.forEach((x) => { x.categoryId = toCategoryId; });
+  return m.txns.length + m.scheduled.length;
+}
 export function deleteGroup(s, id) {
   if (s.categories.some((c) => c.groupId === id)) throw new Error('Die Gruppe enthält noch Kategorien.');
   s.groups = s.groups.filter((g) => g.id !== id);

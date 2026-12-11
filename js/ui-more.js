@@ -3,12 +3,12 @@ import { esc, modal, toast, confirmDialog, choiceDialog, promptDialog, download,
 import * as store from './store.js';
 import * as sync from './sync.js';
 import * as drive from './drive.js';
-import { addGroup, addCategory, renameGroup, renameCategory, setHidden, moveSort, moveCategoryToGroup, deleteCategory, deleteGroup, categoryUsed, emptyState, toggleFavorite } from './model.js';
+import { addGroup, addCategory, renameGroup, renameCategory, setHidden, moveSort, moveCategoryToGroup, deleteCategory, deleteGroup, categoryUsed, deleteCategoryMoving, emptyState, toggleFavorite } from './model.js';
 import { addDefaultCategories, demoState } from './seed.js';
 import { todayISO } from './format.js';
 import { dueScheduled } from './scheduled.js';
 import { goalLabel, openGoalDialog } from './ui-goals.js';
-import { actions, nav, rerender, emptyHint, pageHead, listRow, icon } from './ui-common.js';
+import { actions, nav, rerender, emptyHint, pageHead, listRow, icon, categoryOptions } from './ui-common.js';
 import { cloudCardHtml } from './ui-cloud.js';
 import { THEMES, getTheme, setTheme } from './theme.js';
 
@@ -56,7 +56,7 @@ export function renderMore(root) {
       <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 3.4 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.5 · ${s.transactions.length} Buchungen</p></div>`;
   root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
   root.querySelector('#showage').addEventListener('change', (e) => store.mutate((st) => { st.settings.showAge = e.target.checked; }));
   store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });
@@ -108,7 +108,7 @@ export function renderCategories(root) {
           <button class="icon" data-act="c-up" data-id="${c.id}" ${ci === 0 ? 'disabled' : ''} aria-label="Nach oben">↑</button><button class="icon" data-act="c-down" data-id="${c.id}" ${ci === cats.length - 1 ? 'disabled' : ''} aria-label="Nach unten">↓</button>
           <button class="icon" data-act="c-rename" data-id="${c.id}" aria-label="Umbenennen">✎</button><button class="icon" data-act="c-group" data-id="${c.id}" aria-label="In andere Gruppe">⇄</button>
           <button class="icon" data-act="c-hide" data-id="${c.id}" aria-label="Ein-/Ausblenden">${c.hidden ? '👁' : '🚫'}</button>
-          ${categoryUsed(s, c.id) ? '' : `<button class="icon" data-act="c-del" data-id="${c.id}" aria-label="Löschen">🗑</button>`}</span></div>${c.goal ? `<div class="goaltag">🎯 Ziel: ${esc(goalLabel(c))}</div>` : ''}`).join('')}
+          <button class="icon" data-act="c-del" data-id="${c.id}" aria-label="Löschen">🗑</button></span></div>${c.goal ? `<div class="goaltag">🎯 Ziel: ${esc(goalLabel(c))}</div>` : ''}`).join('')}
         <button class="btn small" data-act="add-cat" data-id="${g.id}">+ Kategorie</button></div>`;
     }).join('')}
     ${groups.length ? '<p><button class="btn" data-act="defaults">Standardkategorien ergänzen</button></p>' : ''}</div>`;
@@ -128,7 +128,17 @@ actions['c-down'] = (el) => attempt((s) => moveSort(s, 'cat', el.dataset.id, 1))
 actions['g-hide'] = (el) => { const g = store.get().groups.find((x) => x.id === el.dataset.id); attempt((s) => setHidden(s, 'group', g.id, !g.hidden)); };
 actions['c-hide'] = (el) => { const c = store.get().categories.find((x) => x.id === el.dataset.id); attempt((s) => setHidden(s, 'cat', c.id, !c.hidden)); };
 actions['g-del'] = async (el) => { if (await confirmDialog('Diese leere Gruppe löschen?', 'Löschen', { danger: true })) attempt((s) => deleteGroup(s, el.dataset.id)); };
-actions['c-del'] = async (el) => { if (await confirmDialog('Diese Kategorie löschen?', 'Löschen', { danger: true })) attempt((s) => deleteCategory(s, el.dataset.id)); };
+actions['c-del'] = async (el) => {
+  const s = store.get(), c = s.categories.find((x) => x.id === el.dataset.id);
+  if (!c) return;
+  const used = categoryUsed(s, c.id) || s.scheduled.some((x) => x.categoryId === c.id);
+  if (!used) { if (await confirmDialog(`Die Kategorie «${c.name}» löschen?`, 'Löschen', { danger: true })) attempt((st) => deleteCategory(st, c.id)); return; }
+  const target = await modal(`«${c.name}» löschen`, `<form id="dc"><p>Die Kategorie hat Buchungen, Zuweisungen oder geplante Buchungen. Sie werden in eine andere Kategorie verschoben, bevor «${esc(c.name)}» gelöscht wird.</p>
+    <label class="f"><span>Verschieben nach</span><select name="t"><option value="">Bitte wählen …</option>${categoryOptions(s, '', { income: false }).replace(new RegExp(`<option value="${c.id}"[^>]*>[^<]*</option>`), '')}</select></label>
+    <div class="actions"><span class="grow"></span><button class="btn danger" type="submit">Verschieben und löschen</button></div></form>`,
+    (d, close) => d.querySelector('#dc').addEventListener('submit', (e) => { e.preventDefault(); const v = d.querySelector('select').value; if (v) close(v); }));
+  if (target) attempt((st) => deleteCategoryMoving(st, c.id, target));
+};
 actions['c-group'] = async (el) => {
   const s = store.get(), c = s.categories.find((x) => x.id === el.dataset.id);
   const gid = await modal('In andere Gruppe verschieben', `<div class="actions col">${[...s.groups].sort((a, b) => a.sort - b.sort).filter((g) => g.id !== c.groupId).map((g) => `<button class="btn" data-v="${g.id}">${esc(g.name)}</button>`).join('')}</div>`,

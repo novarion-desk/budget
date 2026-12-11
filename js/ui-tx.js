@@ -1,10 +1,10 @@
 // Buchungen: Liste mit Filter und Erfassungsdialog (Ausgabe, Einnahme, Überweisung, Split).
 import { esc, modal, toast, confirmDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, monthView, INCOME } from './model.js';
+import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, monthView, futureMatches, applyCategoryToFuture, setGoal, INCOME } from './model.js';
 import { parseAmount, amountToInput, formatDate, formatMonth, todayISO, parseDate, monthOf } from './format.js';
-import { addScheduled } from './scheduled.js';
-import { addMonthsToDate } from './format.js';
+import { addScheduled, FREQUENCIES, nextOccurrence } from './scheduled.js';
+import { addMonthsToDate, monthDiff, currentMonth } from './format.js';
 import { actions, money, moneyCls, categoryOptions, accountOptions, listRow } from './ui-common.js';
 
 // ---------------------------------------------------------------- Liste
@@ -122,7 +122,7 @@ export async function openTxDialog(opts = {}) {
     <label class="chk" id="split-row" data-hide="transfer"><input type="checkbox" name="split"><span>Auf mehrere Kategorien aufteilen (Split)</span></label>
     <div id="splits" class="splits" hidden></div>
     <label class="f"><span>Notiz</span><input name="memo" value="${esc(memo)}"></label>
-    ${editing ? '' : '<label class="chk" id="repeat-row"><input type="checkbox" name="repeat"><span>Jeden Monat wiederholen (Miete, Abo)</span></label>'}
+    ${editing ? '' : `<label class="f" id="repeat-row"><span>Wiederholen</span><select name="repeat"><option value="">Nicht wiederholen</option>${Object.entries(FREQUENCIES).filter(([k]) => k !== 'once').map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label>`}
     <p class="err" id="txerr" role="alert" hidden></p>
     <div class="actions">${editing ? '<button type="button" class="btn danger" id="del">Löschen</button>' : ''}<span class="grow"></span>
       ${editing ? '' : '<button type="button" class="btn" id="save-new">Speichern + neue</button>'}<button type="submit" class="btn primary">Speichern</button></div>
@@ -155,7 +155,7 @@ export async function openTxDialog(opts = {}) {
     function fillCategories() {
       const t = curType();
       const keep = el('category').value || cat;
-      el('category').innerHTML = '<option value="">Bitte wählen …</option>' + categoryOptions(s, keep, { income: t !== 'out' });
+      el('category').innerHTML = '<option value="">Bitte wählen …</option>' + categoryOptions(s, keep, { income: t !== 'out', favorites: t === 'out' ? favoriteCategories(s, todayISO()) : [] });
       if (t === 'in' && !keep) el('category').value = INCOME;
     }
     function futureHint() { f.querySelector('#future').hidden = !(el('date').value > todayISO()); }
@@ -225,6 +225,28 @@ export async function openTxDialog(opts = {}) {
     layout();
     if (!editing) el('amount').focus();
 
+    const origCat = editing && !editing.transferTxnId ? editing.categoryId : null;
+    /** Rückfragen nach dem Speichern: Kategorie für zukünftige Buchungen übernehmen, Sparziel für Zukunftsausgaben anlegen. */
+    async function followUps(t, accId, dt, payeeV, abs) {
+      const splitOn = el('split').checked, newCat = el('category').value || null;
+      if (editing && t !== 'transfer' && !splitOn && origCat && newCat && origCat !== newCat && payeeV.trim()) {
+        const m = futureMatches(store.get(), { payee: payeeV, categoryId: origCat, today: todayISO() });
+        const n = m.txns.length + m.scheduled.length;
+        if (n && await confirmDialog(`Du hast die Kategorie von «${payeeV.trim()}» geändert. Soll das auch für ${n} zukünftige oder vorgemerkte Buchung${n === 1 ? '' : 'en'} von «${payeeV.trim()}» in «${categoryName(store.get(), origCat)}» gelten?`, 'Ja, alle ändern', { cancelLabel: 'Nur diese', title: 'Auch für Zukünftige?' })) {
+          store.mutate((st) => applyCategoryToFuture(st, { payee: payeeV, fromCategoryId: origCat, toCategoryId: newCat, today: todayISO() }));
+          toast(`${n} Buchung${n === 1 ? '' : 'en'} angepasst.`);
+        }
+      }
+      const st = store.get(), c = newCat && st.categories.find((x) => x.id === newCat);
+      if (!editing && t === 'out' && !splitOn && c && acc(accId)?.onBudget && !c.goal && dt.slice(0, 7) > currentMonth()) {
+        const left = monthDiff(currentMonth(), dt.slice(0, 7)) + 1, per = Math.ceil(abs / left);
+        if (await confirmDialog(`Die Ausgabe liegt in ${left - 1} Monat${left - 1 === 1 ? '' : 'en'} (${formatDate(dt)}). Soll für «${c.name}» ein Sparziel angelegt werden: CHF ${money(abs)} bis ${formatDate(dt)}? Die App rechnet das im Budget automatisch zurück, das sind etwa CHF ${money(per)} pro Monat.`, 'Sparziel anlegen', { cancelLabel: 'Nein, danke', title: 'Auf Monate zurückrechnen?' })) {
+          store.mutate((x) => setGoal(x, c.id, { type: 'byDate', amount: abs, dueDate: dt }));
+          toast('Sparziel angelegt.');
+        }
+      }
+    }
+
     function fail(msg) { const p = f.querySelector('#txerr'); p.textContent = msg; p.hidden = false; }
     function save(again) {
       f.querySelector('#txerr').hidden = true;
@@ -257,22 +279,23 @@ export async function openTxDialog(opts = {}) {
           }
         });
       } catch (err) { return fail(err.message); }
-      if (!editing && f.elements.repeat && f.elements.repeat.checked && !el('split').checked) {
-        try { store.mutate((st) => addScheduled(st, { accountId: accId, toAccountId: t === 'transfer' ? el('to').value : null, payee: payeeV, categoryId: el('category').value || null, memo: memoV, amount: t === 'out' ? -abs : abs, frequency: 'monthly', nextDate: addMonthsToDate(dt, 1, +dt.slice(8, 10)) })); }
+      if (!editing && f.elements.repeat && f.elements.repeat.value && !el('split').checked) {
+        try { store.mutate((st) => addScheduled(st, { accountId: accId, toAccountId: t === 'transfer' ? el('to').value : null, payee: payeeV, categoryId: el('category').value || null, memo: memoV, amount: t === 'out' ? -abs : abs, frequency: f.elements.repeat.value, nextDate: nextOccurrence(f.elements.repeat.value, dt, +dt.slice(8, 10)) })); }
         catch (err) { return fail('Buchung gespeichert, aber die Wiederholung nicht: ' + err.message); }
       }
       let msg = editing ? 'Gespeichert.' : 'Buchung gespeichert.';
-      if (!editing && f.elements.repeat && f.elements.repeat.checked && !el('split').checked) msg += ' Wiederholt sich jeden Monat.';
+      if (!editing && f.elements.repeat && f.elements.repeat.value && !el('split').checked) msg += ' Wiederholt sich: ' + FREQUENCIES[f.elements.repeat.value].label.toLowerCase() + '.';
       if (t === 'out' && !el('split').checked) {
         const cid = el('category').value, av = cid && acc(accId)?.onBudget ? monthView(store.get(), monthOf(dt)).available[cid] : 0;
-        if (av < 0) { toast(`Achtung: «${categoryName(store.get(), cid)}» ist überzogen (${money(av)}).`, 'err'); return finish(); }
+        if (av < 0) { toast(`Achtung: «${categoryName(store.get(), cid)}» ist überzogen (${money(av)}).`, 'err'); followUps(t, accId, dt, payeeV, abs).then(finish); return; }
       }
       toast(msg);
-      return finish();
+      followUps(t, accId, dt, payeeV, abs).then(finish);
+      return;
       function finish() {
       if (again) {
         el('amount').value = ''; el('payee').value = ''; el('memo').value = ''; splitRows = [{ categoryId: '', amount: 0 }, { categoryId: '', amount: 0 }];
-        el('split').checked = false; userPickedCat = false; layout(); el('amount').focus();
+        el('split').checked = false; userPickedCat = false; if (f.elements.repeat) f.elements.repeat.value = ''; layout(); el('amount').focus();
       } else close(true);
       }
     }

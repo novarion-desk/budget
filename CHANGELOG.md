@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.5.0 – Kategorien, Vormonat, Wiederholen (2026-12-11)
+
+- **Kategorien löschen:** auch mit Buchungen; alles (Buchungen, Splits, Zuweisungen, geplante Buchungen) wandert in eine gewählte andere Kategorie.
+- **Favoriten stehen oben:** als Gruppe «★ Favoriten» im Budget und zuoberst in der Kategorie-Auswahl.
+- **Vom Vormonat übernehmen** (Budget, neben dem Monat): Budget des Vormonats oder effektive Ausgaben des Vormonats.
+- **Kategorie geändert:** Rückfrage, ob das auch für zukünftige/vorgemerkte Buchungen und Vorlagen desselben Empfängers in der alten Kategorie gilt.
+- **Zukunftsausgabe → Sparziel:** Bei einer Ausgabe in einem späteren Monat fragt die App, ob ein Sparziel «bis Datum» angelegt werden soll, das auf Monate zurückrechnet.
+- **Wiederholen:** Auswahl statt Schalter (täglich, wöchentlich, alle 2/4 Wochen, monatlich, alle 2/3/4/6 Monate, jährlich, alle 2 Jahre).
+- **Fällige geplante Buchungen** werden beim Öffnen der App automatisch verbucht (nur Vorlagen mit Fehlern, z. B. fehlende Kategorie, bleiben zur Prüfung). Cache `budget-v13`.
+
 ## 3.4.1 – Updates kommen sicher an (2026-12-11)
 
 - Service Worker holt Dateien immer frisch (kein Zwischenspeicher des Browsers), lädt nach einem Update einmal neu und prüft beim Start auf eine neue Version. Version in «Mehr» angezeigt. Cache `budget-v12`.

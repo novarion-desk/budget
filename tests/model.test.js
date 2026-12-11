@@ -288,3 +288,56 @@ test('Zukunftsbuchungen zählen erst am Datum zum Kontostand', async () => {
   setMainAccount(s, b.id);
   assert.equal(mainAccount(s).id, b.id);
 });
+
+test('Kategorie mit Daten löschen verschiebt Buchungen, Splits, Zuweisungen und Vorlagen', async () => {
+  const { deleteCategoryMoving, getCategory } = await import('../js/model.js');
+  const { addScheduled } = await import('../js/scheduled.js');
+  const s = emptyState();
+  const a = addAccount(s, { name: 'Privat' });
+  const g = addGroup(s, 'X'), c1 = addCategory(s, g.id, 'Alt'), c2 = addCategory(s, g.id, 'Neu'), c3 = addCategory(s, g.id, 'Rest');
+  addTransaction(s, { accountId: a.id, date: '2026-12-01', categoryId: INCOME, amount: 100000 });
+  addTransaction(s, { accountId: a.id, date: '2026-12-02', categoryId: c1.id, amount: -1000 });
+  addTransaction(s, { accountId: a.id, date: '2026-12-03', amount: -3000, splits: [{ categoryId: c1.id, amount: -1000 }, { categoryId: c3.id, amount: -2000 }] });
+  setAssigned(s, '2026-12', c1.id, 5000); setAssigned(s, '2026-12', c2.id, 1000);
+  addScheduled(s, { accountId: a.id, payee: 'X', categoryId: c1.id, amount: -500, frequency: 'monthly', nextDate: '2027-01-01' });
+  s.settings.favorites = [c1.id];
+  assert.throws(() => deleteCategoryMoving(s, c1.id, null));
+  deleteCategoryMoving(s, c1.id, c2.id);
+  assert.equal(getCategory(s, c1.id), undefined);
+  assert.equal(s.budgets['2026-12'][c2.id], 6000);
+  assert.equal(s.transactions[1].categoryId, c2.id);
+  assert.equal(s.transactions[2].splits[0].categoryId, c2.id);
+  assert.equal(s.scheduled[0].categoryId, c2.id);
+  assert.deepEqual(s.settings.favorites, []);
+  assert.equal(monthView(s, '2026-12').available[c2.id], 6000 - 1000 - 1000);
+});
+
+test('Vormonat übernehmen: Zuweisungen oder effektive Ausgaben', async () => {
+  const { copyFromPreviousMonth } = await import('../js/model.js');
+  const s = emptyState();
+  const a = addAccount(s, { name: 'Privat' });
+  const g = addGroup(s, 'X'), c1 = addCategory(s, g.id, 'Essen'), c2 = addCategory(s, g.id, 'Miete');
+  addTransaction(s, { accountId: a.id, date: '2026-11-01', categoryId: INCOME, amount: 500000 });
+  setAssigned(s, '2026-11', c1.id, 40000); setAssigned(s, '2026-11', c2.id, 100000);
+  addTransaction(s, { accountId: a.id, date: '2026-11-10', categoryId: c1.id, amount: -25000 });
+  assert.equal(copyFromPreviousMonth(s, '2026-12', 'assigned'), 2);
+  assert.deepEqual(s.budgets['2026-12'], { [c1.id]: 40000, [c2.id]: 100000 });
+  assert.equal(copyFromPreviousMonth(s, '2026-12', 'spent'), 1);
+  assert.deepEqual(s.budgets['2026-12'], { [c1.id]: 25000 });
+});
+
+test('Kategorie für zukünftige Buchungen des Empfängers ändern', async () => {
+  const { futureMatches, applyCategoryToFuture } = await import('../js/model.js');
+  const { addScheduled } = await import('../js/scheduled.js');
+  const s = emptyState();
+  const a = addAccount(s, { name: 'Privat' });
+  const g = addGroup(s, 'X'), c1 = addCategory(s, g.id, 'Gesundheit'), c2 = addCategory(s, g.id, 'Krankenkasse');
+  addTransaction(s, { accountId: a.id, date: '2026-12-20', payee: 'CSS', categoryId: c1.id, amount: -9000 });
+  addTransaction(s, { accountId: a.id, date: '2026-12-01', payee: 'CSS', categoryId: c1.id, amount: -9000 });
+  addTransaction(s, { accountId: a.id, date: '2026-12-21', payee: 'Arzt', categoryId: c1.id, amount: -9000 });
+  addScheduled(s, { accountId: a.id, payee: 'css', categoryId: c1.id, amount: -9000, frequency: 'monthly', nextDate: '2027-01-20' });
+  const m = futureMatches(s, { payee: 'CSS', categoryId: c1.id, today: '2026-12-11' });
+  assert.equal(m.txns.length, 1); assert.equal(m.scheduled.length, 1);
+  assert.equal(applyCategoryToFuture(s, { payee: 'CSS', fromCategoryId: c1.id, toCategoryId: c2.id, today: '2026-12-11' }), 2);
+  assert.equal(s.transactions[0].categoryId, c2.id); assert.equal(s.transactions[1].categoryId, c1.id); assert.equal(s.transactions[2].categoryId, c1.id);
+});

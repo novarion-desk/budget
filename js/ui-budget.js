@@ -1,7 +1,7 @@
 // Budget-Ansicht: Zu verteilen, Monatstabelle (Zugewiesen / Aktivität / Verfügbar), Geld verschieben.
-import { esc, modal, toast, $, $$ } from './dom.js';
+import { esc, modal, toast, choiceDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { monthView, setAssigned, moveMoney, getCategory } from './model.js';
+import { monthView, setAssigned, moveMoney, getCategory, copyFromPreviousMonth } from './model.js';
 import { formatMonth, addMonths, currentMonth, parseAmount, amountToInput, lastDayOfMonth } from './format.js';
 import { actions, money, moneyCls, categoryOptions, emptyHint, focusNext, rerender, nav, pageHead, icon } from './ui-common.js';
 import { ageOfMoney } from './reports.js';
@@ -44,6 +44,18 @@ export function renderBudget(root) {
   const groups = [...s.groups].sort((a, b) => a.sort - b.sort);
   let rows = '';
   let tAsg = 0, tAct = 0, tAv = 0;
+  const catRow = (c, pre = '') => {
+    const a = v.assigned[c.id] || 0, ac = v.activity[c.id] || 0, av = v.available[c.id] || 0;
+    const over = av < 0;
+    return `<div class="crow${view.selected === c.id ? ' sel' : ''}${over ? ' over' : ''}" role="row">
+        <button class="cname" data-act="sel-cat" data-id="${c.id}" title="Buchungen dieser Kategorie anzeigen">${esc(c.name)}${c.hidden ? ' <small>(ausgeblendet)</small>' : ''}${ac ? `<span class="mact">Aktivität ${money(ac)}</span>` : ''}</button>
+        <input class="amt" inputmode="decimal" data-fk="${pre}a-${c.id}" data-cat="${c.id}" aria-label="Zugewiesen ${esc(c.name)}" value="${a ? esc(amountToInput(a)) : ''}" placeholder="0.00">
+        <span class="act ${moneyCls(ac)}" data-label="Aktivität">${ac ? money(ac) : '–'}</span>
+        <button class="avail ${over ? 'neg' : av > 0 ? 'pos' : 'zero'}" data-act="move" data-id="${c.id}" data-label="Verfügbar" aria-label="Geld verschieben ${esc(c.name)}">${money(av)}</button>
+        ${c.goal && !c.hidden ? goalRowHtml({ ...goalStatus(s, m, c.id, v), category: c }) : ''}</div>`;
+  };
+  const favs = (s.settings.favorites || []).map((id) => getCategory(s, id)).filter((c) => c && !c.hidden);
+  if (favs.length) rows += `<div class="grow-h fav" role="row"><b>★ Favoriten</b><span></span><span></span><span></span></div>${favs.map((c) => catRow(c, 'f')).join('')}`;
   for (const g of groups) {
     const cats = s.categories.filter((c) => c.groupId === g.id).sort((a, b) => a.sort - b.sort)
       .filter((c) => !c.hidden || v.assigned[c.id] || v.activity[c.id] || v.available[c.id]);
@@ -70,6 +82,7 @@ export function renderBudget(root) {
       ${pageHead({ title: 'Budget', desc: 'Gib jedem Franken einen Job' })}
       <div class="monthbar"><button class="icon" data-act="prev-month" aria-label="Vormonat">${icon('back')}</button>
         <h2>${formatMonth(m)}</h2>${m !== currentMonth() ? '<button class="btn small" data-act="this-month">Heute</button>' : ''}
+        <button class="btn small" data-act="copy-prev">Vom Vormonat übernehmen</button>
         <button class="icon" data-act="next-month" aria-label="Folgemonat">${icon('chev')}</button></div>
       ${due.length ? `<button class="banner" data-act="open-due">${due.length === 1 ? '1 geplante Buchung ist' : due.length + ' geplante Buchungen sind'} fällig. Jetzt prüfen</button>` : ''}
       ${rtaBox(v)}
@@ -93,6 +106,18 @@ actions['next-month'] = () => { view.month = addMonths(view.month, 1); rerender.
 actions['this-month'] = () => { view.month = currentMonth(); rerender.fn(); };
 actions['sel-cat'] = (el) => { view.selected = view.selected === el.dataset.id ? '' : el.dataset.id; rerender.fn(); };
 actions['to-list'] = () => { filter.month = view.month; filter.categoryId = view.selected; filter.q = ''; filter.accountId = ''; filter.limit = 100; nav.go('#buchungen'); };
+actions['copy-prev'] = async () => {
+  const m = view.month, s = store.get();
+  const has = Object.keys(s.budgets[m] || {}).length > 0;
+  const c = await choiceDialog('Vom Vormonat übernehmen', `Womit soll ${formatMonth(m)} gefüllt werden?${has ? '\nDie bisherigen Zuweisungen dieses Monats werden ersetzt.' : ''}`, [
+    { value: 'assigned', label: 'Budget des Vormonats (was zugewiesen war)', kind: 'primary' },
+    { value: 'spent', label: 'Effektive Ausgaben des Vormonats' },
+    { value: '', label: 'Abbrechen' }]);
+  if (!c) return;
+  let n = 0;
+  try { store.mutate((st) => { n = copyFromPreviousMonth(st, m, c); }); } catch (e) { return toast(e.message, 'err'); }
+  toast(n ? `${n} Kategorien übernommen.` : 'Im Vormonat gab es nichts zu übernehmen.');
+};
 actions.wizard = () => import('./wizard.js').then((w) => w.openWizard());
 actions.move = (el) => openMoveDialog(el.dataset.id);
 
