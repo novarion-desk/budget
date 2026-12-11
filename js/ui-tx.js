@@ -1,24 +1,29 @@
 // Buchungen: Liste mit Filter und Erfassungsdialog (Ausgabe, Einnahme, Überweisung, Split).
 import { esc, modal, toast, confirmDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, monthView, INCOME } from './model.js';
+import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, monthView, futureMatches, applyCategoryToFuture, setGoal, INCOME } from './model.js';
 import { parseAmount, amountToInput, formatDate, formatMonth, todayISO, parseDate, monthOf } from './format.js';
-import { addScheduled } from './scheduled.js';
-import { addMonthsToDate } from './format.js';
+import { addScheduled, FREQUENCIES, nextOccurrence } from './scheduled.js';
+import { addMonthsToDate, monthDiff, currentMonth } from './format.js';
 import { actions, money, moneyCls, categoryOptions, accountOptions, listRow } from './ui-common.js';
 
 // ---------------------------------------------------------------- Liste
-export const filter = { q: '', month: '', categoryId: '', accountId: '', limit: 100 };
+export const filter = { q: '', month: '', categoryId: '', accountId: '', type: '', limit: 100 };
 
 export function filterTxns(s, f) {
   const q = (f.q || '').trim().toLowerCase();
   const list = s.transactions.filter((t) => {
     if (f.accountId && t.accountId !== f.accountId) return false;
     if (f.month && monthOf(t.date) !== f.month) return false;
+    if (f.type === 'out' && !(t.amount < 0 && !t.transferTxnId)) return false;
+    if (f.type === 'in' && !(t.amount > 0 && !t.transferTxnId)) return false;
+    if (f.type === 'transfer' && !t.transferTxnId) return false;
+    if (f.type === 'pending' && !(f.today && t.date > f.today)) return false;
     if (f.categoryId && !(t.categoryId === f.categoryId || (t.splits || []).some((p) => p.categoryId === f.categoryId))) return false;
     if (q) {
-      const hay = (t.payee + ' ' + t.memo + ' ' + categoryName(s, t.categoryId)).toLowerCase();
-      if (!hay.includes(q)) return false;
+      const cats = (t.splits || []).map((p) => categoryName(s, p.categoryId)).join(' ');
+      const hay = (t.payee + ' ' + t.memo + ' ' + categoryName(s, t.categoryId) + ' ' + cats + ' ' + getAccount(s, t.accountId)?.name + ' ' + amountToInput(Math.abs(t.amount)) + ' ' + formatDate(t.date)).toLowerCase();
+      if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
     }
     return true;
   });
@@ -33,7 +38,7 @@ function catLabel(s, t) {
 }
 
 export function txListHtml(s, f, { showAccount = true, compact = false } = {}) {
-  const all = filterTxns(s, f);
+  const all = filterTxns(s, { ...f, today: f.today || todayISO() });
   if (!all.length) return `<div class="empty small"><p>${s.transactions.length ? 'Keine Buchungen für diesen Filter.' : 'Noch keine Buchungen. Mit «Neu» die erste erfassen.'}</p></div>`;
   const rows = all.slice(0, f.limit || 100).map((t) => {
     const acc = showAccount ? (getAccount(s, t.accountId)?.name || '') : '';
@@ -55,14 +60,29 @@ export function txBrowserHtml(s, { fixedAccount = '' } = {}) {
     <input type="search" id="f-q" placeholder="Suchen (Empfänger, Notiz)" value="${esc(filter.q)}" aria-label="Suchen">
     <select id="f-month" aria-label="Monat"><option value="">Alle Monate</option>${months.map((m) => `<option value="${m}"${m === filter.month ? ' selected' : ''}>${formatMonth(m)}</option>`).join('')}</select>
     <select id="f-cat" aria-label="Kategorie">${catOpts}</select>
+    <select id="f-type" aria-label="Art"><option value="">Alle Arten</option>${[['out', 'Ausgaben'], ['in', 'Einnahmen'], ['transfer', 'Überweisungen'], ['pending', 'Nur vorgemerkte']].map(([k, l]) => `<option value="${k}"${k === filter.type ? ' selected' : ''}>${l}</option>`).join('')}</select>
     ${fixedAccount ? '' : `<select id="f-acc" aria-label="Konto"><option value="">Alle Konten</option>${accountOptions(s, filter.accountId, { includeClosed: true })}</select>`}
-  </div><div id="txlist">${txListHtml(s, { ...filter, accountId: fixedAccount || filter.accountId }, { showAccount: !fixedAccount })}</div>`;
+  </div><p class="muted" id="fsum"></p><div id="txlist">${txListHtml(s, { ...filter, accountId: fixedAccount || filter.accountId }, { showAccount: !fixedAccount })}</div>`;
 }
 export function bindTxBrowser(root, { fixedAccount = '' } = {}) {
-  const upd = () => { $('#txlist', root).innerHTML = txListHtml(store.get(), { ...filter, accountId: fixedAccount || filter.accountId }, { showAccount: !fixedAccount }); };
+  const upd = () => {
+    const f = { ...filter, accountId: fixedAccount || filter.accountId, today: todayISO() }, s = store.get();
+    $('#txlist', root).innerHTML = txListHtml(s, f, { showAccount: !fixedAccount });
+    const active = filter.q || filter.month || filter.categoryId || filter.type || (!fixedAccount && filter.accountId);
+    const list = active ? filterTxns(s, f) : [];
+    const sum = list.reduce((n, t) => n + (t.transferTxnId ? 0 : t.amount), 0);
+    const el = $('#fsum', root);
+    if (el) el.innerHTML = active ? `${list.length} Treffer · Summe CHF ${money(sum)} <button class="btn small" id="f-reset">Filter zurücksetzen</button>` : '';
+  };
   const on = (id, key, ev = 'input') => { const el = $(id, root); if (el) el.addEventListener(ev, () => { filter[key] = el.value; filter.limit = 100; upd(); }); };
-  on('#f-q', 'q'); on('#f-month', 'month', 'change'); on('#f-cat', 'categoryId', 'change'); on('#f-acc', 'accountId', 'change');
-  root._updateList = upd;
+  on('#f-q', 'q'); on('#f-month', 'month', 'change'); on('#f-cat', 'categoryId', 'change'); on('#f-acc', 'accountId', 'change'); on('#f-type', 'type', 'change');
+  root.addEventListener('click', (e) => {
+    if (e.target.id !== 'f-reset') return;
+    Object.assign(filter, { q: '', month: '', categoryId: '', accountId: '', type: '', limit: 100 });
+    ['#f-q', '#f-month', '#f-cat', '#f-acc', '#f-type'].forEach((id) => { const x = $(id, root); if (x) x.value = ''; });
+    upd();
+  });
+  root._updateList = upd; upd();
 }
 actions['more-tx'] = (el) => { filter.limit += 200; const r = el.closest('#view'); if (r && r._updateList) r._updateList(); };
 actions['edit-tx'] = (el) => openTxDialog({ txnId: el.dataset.id });
@@ -119,10 +139,10 @@ export async function openTxDialog(opts = {}) {
     <label class="f" data-show="transfer"><span>Nach</span><select name="to">${accountOptions(s, toId)}</select></label>
     <label class="f"><span>Datum</span><input type="date" name="date" value="${esc(date)}" required></label>
     <p class="muted" id="future" hidden>Zukunftsdatum: wird vorgemerkt und erst an diesem Tag auf dem Konto verbucht.</p>
+    ${editing ? '' : `<label class="f" id="repeat-row"><span>Wiederholen</span><select name="repeat"><option value="">Nicht wiederholen</option>${Object.entries(FREQUENCIES).filter(([k]) => k !== 'once').map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label>`}
     <label class="chk" id="split-row" data-hide="transfer"><input type="checkbox" name="split"><span>Auf mehrere Kategorien aufteilen (Split)</span></label>
     <div id="splits" class="splits" hidden></div>
     <label class="f"><span>Notiz</span><input name="memo" value="${esc(memo)}"></label>
-    ${editing ? '' : '<label class="chk" id="repeat-row"><input type="checkbox" name="repeat"><span>Jeden Monat wiederholen (Miete, Abo)</span></label>'}
     <p class="err" id="txerr" role="alert" hidden></p>
     <div class="actions">${editing ? '<button type="button" class="btn danger" id="del">Löschen</button>' : ''}<span class="grow"></span>
       ${editing ? '' : '<button type="button" class="btn" id="save-new">Speichern + neue</button>'}<button type="submit" class="btn primary">Speichern</button></div>
@@ -140,8 +160,7 @@ export async function openTxDialog(opts = {}) {
     const chipsEl = f.querySelector('#chips');
     function paintChips() {
       const cur = el('category').value;
-      chipsEl.innerHTML = chipIds.map((id) => `<button type="button" class="chip pick${id === cur ? ' on' : ''}" data-cat="${id}" aria-pressed="${id === cur}">${esc(categoryName(s, id))}</button>`).join('') +
-        `<button type="button" class="chip pick more${showAll ? ' on' : ''}" data-more="1">Alle …</button>`;
+      chipsEl.innerHTML = chipIds.map((id) => `<button type="button" class="chip pick${id === cur ? ' on' : ''}" data-cat="${id}" aria-pressed="${id === cur}">${esc(categoryName(s, id))}</button>`).join('');
     }
 
     const curType = () => f.querySelector('input[name=type]:checked').value;
@@ -155,7 +174,7 @@ export async function openTxDialog(opts = {}) {
     function fillCategories() {
       const t = curType();
       const keep = el('category').value || cat;
-      el('category').innerHTML = '<option value="">Bitte wählen …</option>' + categoryOptions(s, keep, { income: t !== 'out' });
+      el('category').innerHTML = '<option value="">Bitte wählen …</option>' + categoryOptions(s, keep, { income: t !== 'out', favorites: t === 'out' ? favoriteCategories(s, todayISO()) : [] });
       if (t === 'in' && !keep) el('category').value = INCOME;
     }
     function futureHint() { f.querySelector('#future').hidden = !(el('date').value > todayISO()); }
@@ -173,7 +192,7 @@ export async function openTxDialog(opts = {}) {
       chipsEl.hidden = !useChips;
       if (useChips) paintChips();
       const cv = el('category').value;
-      f.querySelector('#cat-row').hidden = !showCat || (useChips && !showAll && (!cv || chipIds.includes(cv)));
+      f.querySelector('#cat-row').hidden = !showCat;
       f.querySelector('#l-cat').textContent = t === 'transfer' ? 'Kategorie (Geld verlässt / kommt ins Budget)' : 'Kategorie';
       const sp = f.querySelector('#splits');
       sp.hidden = !(isSplit && needsCategory());
@@ -216,7 +235,6 @@ export async function openTxDialog(opts = {}) {
     f.addEventListener('click', (e) => {
       const chip = e.target.closest('[data-cat]');
       if (chip) { el('category').value = chip.dataset.cat; userPickedCat = true; layout(); if (!editing) { const v = parseAmount(el('amount').value); if (v != null && v !== 0) save(false); } return; }
-      if (e.target.closest('[data-more]')) { showAll = !showAll; layout(); return; }
       if (e.target.id === 'add-split') { splitRows.push({ categoryId: '', amount: 0 }); renderSplits(); }
       const rm = e.target.closest('[data-rm]'); if (rm) { splitRows.splice(+rm.dataset.rm, 1); renderSplits(); }
     });
@@ -224,6 +242,28 @@ export async function openTxDialog(opts = {}) {
     if (cat && el('category').querySelector(`option[value="${cat}"]`)) el('category').value = cat;
     layout();
     if (!editing) el('amount').focus();
+
+    const origCat = editing && !editing.transferTxnId ? editing.categoryId : null;
+    /** Rückfragen nach dem Speichern: Kategorie für zukünftige Buchungen übernehmen, Sparziel für Zukunftsausgaben anlegen. */
+    async function followUps(t, accId, dt, payeeV, abs) {
+      const splitOn = el('split').checked, newCat = el('category').value || null;
+      if (editing && t !== 'transfer' && !splitOn && origCat && newCat && origCat !== newCat && payeeV.trim()) {
+        const m = futureMatches(store.get(), { payee: payeeV, categoryId: origCat, today: todayISO() });
+        const n = m.txns.length + m.scheduled.length;
+        if (n && await confirmDialog(`Du hast die Kategorie von «${payeeV.trim()}» geändert. Soll das auch für ${n} zukünftige oder vorgemerkte Buchung${n === 1 ? '' : 'en'} von «${payeeV.trim()}» in «${categoryName(store.get(), origCat)}» gelten?`, 'Ja, alle ändern', { cancelLabel: 'Nur diese', title: 'Auch für Zukünftige?' })) {
+          store.mutate((st) => applyCategoryToFuture(st, { payee: payeeV, fromCategoryId: origCat, toCategoryId: newCat, today: todayISO() }));
+          toast(`${n} Buchung${n === 1 ? '' : 'en'} angepasst.`);
+        }
+      }
+      const st = store.get(), c = newCat && st.categories.find((x) => x.id === newCat);
+      if (!editing && t === 'out' && !splitOn && c && acc(accId)?.onBudget && !c.goal && dt.slice(0, 7) > currentMonth()) {
+        const left = monthDiff(currentMonth(), dt.slice(0, 7)) + 1, per = Math.ceil(abs / left);
+        if (await confirmDialog(`Die Ausgabe liegt in ${left - 1} Monat${left - 1 === 1 ? '' : 'en'} (${formatDate(dt)}). Soll für «${c.name}» ein Sparziel angelegt werden: CHF ${money(abs)} bis ${formatDate(dt)}? Die App rechnet das im Budget automatisch zurück, das sind etwa CHF ${money(per)} pro Monat.`, 'Sparziel anlegen', { cancelLabel: 'Nein, danke', title: 'Auf Monate zurückrechnen?' })) {
+          store.mutate((x) => setGoal(x, c.id, { type: 'byDate', amount: abs, dueDate: dt }));
+          toast('Sparziel angelegt.');
+        }
+      }
+    }
 
     function fail(msg) { const p = f.querySelector('#txerr'); p.textContent = msg; p.hidden = false; }
     function save(again) {
@@ -257,22 +297,23 @@ export async function openTxDialog(opts = {}) {
           }
         });
       } catch (err) { return fail(err.message); }
-      if (!editing && f.elements.repeat && f.elements.repeat.checked && !el('split').checked) {
-        try { store.mutate((st) => addScheduled(st, { accountId: accId, toAccountId: t === 'transfer' ? el('to').value : null, payee: payeeV, categoryId: el('category').value || null, memo: memoV, amount: t === 'out' ? -abs : abs, frequency: 'monthly', nextDate: addMonthsToDate(dt, 1, +dt.slice(8, 10)) })); }
+      if (!editing && f.elements.repeat && f.elements.repeat.value && !el('split').checked) {
+        try { store.mutate((st) => addScheduled(st, { accountId: accId, toAccountId: t === 'transfer' ? el('to').value : null, payee: payeeV, categoryId: el('category').value || null, memo: memoV, amount: t === 'out' ? -abs : abs, frequency: f.elements.repeat.value, nextDate: nextOccurrence(f.elements.repeat.value, dt, +dt.slice(8, 10)) })); }
         catch (err) { return fail('Buchung gespeichert, aber die Wiederholung nicht: ' + err.message); }
       }
       let msg = editing ? 'Gespeichert.' : 'Buchung gespeichert.';
-      if (!editing && f.elements.repeat && f.elements.repeat.checked && !el('split').checked) msg += ' Wiederholt sich jeden Monat.';
+      if (!editing && f.elements.repeat && f.elements.repeat.value && !el('split').checked) msg += ' Wiederholt sich: ' + FREQUENCIES[f.elements.repeat.value].label.toLowerCase() + '.';
       if (t === 'out' && !el('split').checked) {
         const cid = el('category').value, av = cid && acc(accId)?.onBudget ? monthView(store.get(), monthOf(dt)).available[cid] : 0;
-        if (av < 0) { toast(`Achtung: «${categoryName(store.get(), cid)}» ist überzogen (${money(av)}).`, 'err'); return finish(); }
+        if (av < 0) { toast(`Achtung: «${categoryName(store.get(), cid)}» ist überzogen (${money(av)}).`, 'err'); followUps(t, accId, dt, payeeV, abs).then(finish); return; }
       }
       toast(msg);
-      return finish();
+      followUps(t, accId, dt, payeeV, abs).then(finish);
+      return;
       function finish() {
       if (again) {
         el('amount').value = ''; el('payee').value = ''; el('memo').value = ''; splitRows = [{ categoryId: '', amount: 0 }, { categoryId: '', amount: 0 }];
-        el('split').checked = false; userPickedCat = false; layout(); el('amount').focus();
+        el('split').checked = false; userPickedCat = false; if (f.elements.repeat) f.elements.repeat.value = ''; layout(); el('amount').focus();
       } else close(true);
       }
     }

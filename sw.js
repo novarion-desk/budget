@@ -1,13 +1,13 @@
 // Service Worker: macht die App installierbar und offline nutzbar.
 // Zuerst das Netz (Updates kommen sofort an), bei fehlender Verbindung die gespeicherte Kopie.
 // Bei jeder Änderung an den Dateien die Versionsnummer erhöhen.
-const CACHE = 'budget-v11';
+const CACHE = 'budget-v15';
 const CORE = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/app.js', 'js/cloud.js', 'js/firebase-config.js', 'js/ui-cloud.js', 'js/vendor/firebase.js', 'js/charts.js', 'js/db.js', 'js/dom.js', 'js/drive.js', 'js/format.js', 'js/goals.js', 'js/model.js', 'js/reports.js', 'js/scheduled.js', 'js/seed.js', 'js/store.js', 'js/sync.js',
   'js/syncdecision.js', 'js/theme.js', 'js/ui-accounts.js', 'js/ui-budget.js', 'js/ui-common.js', 'js/ui-goals.js', 'js/ui-import.js', 'js/ui-more.js', 'js/ui-reports.js', 'js/ui-scheduled.js', 'js/ui-tx.js', 'js/wizard.js', 'js/ynab.js'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).catch(() => {}));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(CORE.map((u) => c.add(new Request(u, { cache: 'reload' }))))).catch(() => {}));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -16,7 +16,7 @@ self.addEventListener('fetch', (e) => {
   const r = e.request;
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(r).then((res) => {
+    fetch(r, { cache: 'no-cache' }).then((res) => {
       if (res && res.ok) { const c = res.clone(); caches.open(CACHE).then((ch) => ch.put(r, c)).catch(() => {}); }
       return res;
     }).catch(() => caches.match(r, { ignoreSearch: true }).then((m) => m || caches.match('index.html')))

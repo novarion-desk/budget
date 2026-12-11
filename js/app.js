@@ -1,5 +1,7 @@
 // Start der App: Routing, Navigation, Neuzeichnen, Synchronisation.
 import * as store from './store.js';
+import { recurringPending, applyRecurring } from './model.js';
+import { addMonths, currentMonth } from './format.js';
 import * as sync from './sync.js';
 import * as drive from './drive.js';
 import { $, $$, toast, choiceDialog, download } from './dom.js';
@@ -121,11 +123,17 @@ function maybeWizard() {
 // ---- Start
 (async function start() {
   await store.init();
+  { const nm = addMonths(currentMonth(), 1); if (recurringPending(store.get(), nm)) store.mutate((st) => applyRecurring(st, nm)); }
   store.subscribe(render);
   if (cloud.configured && !hasLoginHint()) showGate();
   render();
   cloud.init();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // Neue Version sofort übernehmen: nach dem Wechsel auf einen neuen Service Worker einmal neu laden
+    const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
+  }
   if (!cloud.configured) maybeWizard();
   maybeCheck(true);
   maybePromptDue();

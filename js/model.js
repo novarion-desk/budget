@@ -209,6 +209,96 @@ export function deleteCategory(s, id) {
   if (categoryUsed(s, id)) throw new Error('Die Kategorie hat Buchungen oder Zuweisungen und kann nur ausgeblendet werden.');
   s.categories = s.categories.filter((c) => c.id !== id);
 }
+/**
+ * Kategorie löschen: Buchungen (auch Split-Zeilen) und geplante Buchungen wandern in die Zielkategorie (Pflicht, wenn es welche gibt).
+ * Die Zuweisungen der Kategorie fallen weg, ein Rest-Saldo geht dadurch zurück in «Zu verteilen».
+ */
+export function deleteCategoryMoving(s, id, targetId) {
+  if (!getCategory(s, id)) throw new Error('Kategorie nicht gefunden.');
+  const used = s.transactions.some((t) => t.categoryId === id || (t.splits || []).some((p) => p.categoryId === id)) || s.scheduled.some((x) => x.categoryId === id);
+  if (used) {
+    if (!targetId || targetId === id || !getCategory(s, targetId)) throw new Error('Bitte eine andere Kategorie wählen, in die alles verschoben wird.');
+    for (const t of s.transactions) {
+      if (t.categoryId === id) t.categoryId = targetId;
+      if (t.splits) t.splits.forEach((p) => { if (p.categoryId === id) p.categoryId = targetId; });
+    }
+    s.scheduled.forEach((x) => { if (x.categoryId === id) x.categoryId = targetId; });
+  }
+  // Zuweisungen der Kategorie fallen weg: der Rest geht zurück in «Zu verteilen»
+  for (const m of Object.keys(s.budgets)) { delete s.budgets[m][id]; if (!Object.keys(s.budgets[m]).length) delete s.budgets[m]; }
+  s.settings.favorites = (s.settings.favorites || []).filter((f) => f !== id);
+  s.categories = s.categories.filter((c) => c.id !== id);
+}
+/**
+ * Monat aus dem Vormonat füllen. mode 'assigned': Zuweisungen des Vormonats; 'spent': die effektiven Ausgaben des Vormonats
+ * (nur Kategorien mit Ausgaben, Rückerstattungen werden verrechnet). Bestehende Zuweisungen des Monats werden ersetzt.
+ * Gibt die Anzahl gefüllter Kategorien zurück.
+ */
+export function copyFromPreviousMonth(s, month, mode) {
+  const prev = addMonths(month, -1);
+  const v = monthView(s, prev);
+  const next = {};
+  for (const c of s.categories) {
+    const amt = mode === 'spent' ? Math.max(0, -(v.activity[c.id] || 0)) : (v.assigned[c.id] || 0);
+    if (amt > 0) next[c.id] = amt;
+  }
+  s.budgets[month] = next;
+  return Object.keys(next).length;
+}
+/** Zukünftige (nach `today`) Buchungen und Vorlagen mit gleichem Empfänger in der alten Kategorie. */
+export function futureMatches(s, { payee, categoryId, today }) {
+  const p = String(payee || '').trim().toLowerCase();
+  if (!p || !categoryId) return { txns: [], scheduled: [] };
+  return {
+    txns: s.transactions.filter((t) => t.date > today && !t.transferTxnId && !t.splits && t.categoryId === categoryId && t.payee.trim().toLowerCase() === p),
+    scheduled: s.scheduled.filter((x) => !x.toAccountId && x.categoryId === categoryId && x.payee.trim().toLowerCase() === p)
+  };
+}
+export function applyCategoryToFuture(s, { payee, fromCategoryId, toCategoryId, today }) {
+  if (!getCategory(s, toCategoryId) && toCategoryId !== INCOME) throw new Error('Kategorie nicht gefunden.');
+  const m = futureMatches(s, { payee, categoryId: fromCategoryId, today });
+  m.txns.forEach((t) => { t.categoryId = toCategoryId; });
+  m.scheduled.forEach((x) => { x.categoryId = toCategoryId; });
+  return m.txns.length + m.scheduled.length;
+}
+/**
+ * Zuweisung eines Monats setzen. scope 'month': nur dieser Monat (eine laufende Automatik bleibt, dieser Monat wird bei 0 übersprungen);
+ * 'always': dieser Monat und alle kommenden Monate (Automatik ab diesem Monat, schon vorhandene spätere Monate werden überschrieben);
+ * 'stop': nur dieser Monat und die Automatik beenden.
+ */
+export function setAssignedScoped(s, month, catId, cents, scope, through) {
+  const c = getCategory(s, catId);
+  if (!c) throw new Error('Kategorie nicht gefunden.');
+  setAssigned(s, month, catId, cents);
+  const auto = c.autoAssign;
+  if (scope === 'always') {
+    if (cents <= 0) throw new Error('Für «immer» bitte einen Betrag grösser als 0 eingeben.');
+    c.autoAssign = { amount: cents, from: month, skip: [] };
+    for (const m of monthRange(addMonths(month, 1), through > month ? through : month)) if (m > month) setAssigned(s, m, catId, cents);
+  } else if (scope === 'stop') {
+    delete c.autoAssign;
+  } else if (auto) {
+    auto.skip = (auto.skip || []).filter((m) => m !== month);
+    if (cents === 0 && month >= auto.from) auto.skip.push(month);
+  }
+}
+/** Gibt es Monate bis `through`, in denen eine Automatik noch nicht eingetragen ist? */
+export function recurringPending(s, through) {
+  return s.categories.some((c) => c.autoAssign && monthRange(c.autoAssign.from, through).some((m) => !(s.budgets[m] && catHas(s.budgets[m], c.id)) && !(c.autoAssign.skip || []).includes(m)));
+}
+const catHas = (m, id) => Object.prototype.hasOwnProperty.call(m, id);
+/** Automatische Zuweisungen in alle Monate bis `through` eintragen, die noch keinen Eintrag haben. */
+export function applyRecurring(s, through) {
+  let n = 0;
+  for (const c of s.categories) {
+    const a = c.autoAssign; if (!a || a.from > through) continue;
+    for (const m of monthRange(a.from, through)) {
+      if ((a.skip || []).includes(m) || (s.budgets[m] && catHas(s.budgets[m], c.id))) continue;
+      setAssigned(s, m, c.id, a.amount); n++;
+    }
+  }
+  return n;
+}
 export function deleteGroup(s, id) {
   if (s.categories.some((c) => c.groupId === id)) throw new Error('Die Gruppe enthält noch Kategorien.');
   s.groups = s.groups.filter((g) => g.id !== id);

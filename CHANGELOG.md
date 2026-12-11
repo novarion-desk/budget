@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.7.0 – Budgetposten verwalten, «für immer» (2026-12-11)
+
+- **Neue Ausgabe:** Die Kategorie-Auswahl ist immer sichtbar (zusätzlich zu den Favoriten-Knöpfen); «Wiederholen» steht direkt unter dem Datum.
+- **Budgetposten im Budget verwalten:** Tipp auf eine Kategorie zeigt Umbenennen, Favorit, Ziel, Löschen; «+ Kategorie hinzufügen» unter der Tabelle.
+- **Löschen:** Die Zuweisungen der Kategorie fallen weg, der Rest geht zurück in «Zu verteilen»; Buchungen und geplante Buchungen wandern in eine gewählte Kategorie.
+- **Betrag in einer Kategorie:** Nach der Eingabe die Wahl «Nur dieser Monat» oder «Für alle kommenden Monate» (Automatik, wird beim Öffnen und beim Blättern in neue Monate eingetragen; ein Monat mit 0 wird übersprungen; «Automatik beenden» möglich). Cache `budget-v15`.
+
+## 3.6.0 – Suche, Filter, kompaktes Budget (2026-12-11)
+
+- **Suche und Filter** unter Buchungen: Suche nach Empfänger, Notiz, Kategorie, Konto, Betrag oder Datum (mehrere Wörter), zusätzlich Art (Ausgaben, Einnahmen, Überweisungen, nur vorgemerkte), Anzahl Treffer und Summe, «Filter zurücksetzen».
+- **Budget-Tabelle am Handy kompakter** (kleinere Zeilen und Felder, mehr Kategorien auf einen Blick), Knopf «Vormonat holen».
+- Der feste «+»-Knopf ist auf jedem Bildschirm am Handy sichtbar (geprüft). Cache `budget-v14`.
+
+## 3.5.0 – Kategorien, Vormonat, Wiederholen (2026-12-11)
+
+- **Kategorien löschen:** auch mit Buchungen; alles (Buchungen, Splits, Zuweisungen, geplante Buchungen) wandert in eine gewählte andere Kategorie.
+- **Favoriten stehen oben:** als Gruppe «★ Favoriten» im Budget und zuoberst in der Kategorie-Auswahl.
+- **Vom Vormonat übernehmen** (Budget, neben dem Monat): Budget des Vormonats oder effektive Ausgaben des Vormonats.
+- **Kategorie geändert:** Rückfrage, ob das auch für zukünftige/vorgemerkte Buchungen und Vorlagen desselben Empfängers in der alten Kategorie gilt.
+- **Zukunftsausgabe → Sparziel:** Bei einer Ausgabe in einem späteren Monat fragt die App, ob ein Sparziel «bis Datum» angelegt werden soll, das auf Monate zurückrechnet.
+- **Wiederholen:** Auswahl statt Schalter (täglich, wöchentlich, alle 2/4 Wochen, monatlich, alle 2/3/4/6 Monate, jährlich, alle 2 Jahre).
+- **Fällige geplante Buchungen** werden beim Öffnen der App automatisch verbucht (nur Vorlagen mit Fehlern, z. B. fehlende Kategorie, bleiben zur Prüfung). Cache `budget-v13`.
+
+## 3.4.1 – Updates kommen sicher an (2026-12-11)
+
+- Service Worker holt Dateien immer frisch (kein Zwischenspeicher des Browsers), lädt nach einem Update einmal neu und prüft beim Start auf eine neue Version. Version in «Mehr» angezeigt. Cache `budget-v12`.
+
 ## 3.4.0 – Registrieren in der App (2026-12-11)
 
 - Im Login: «Neu registrieren» (E-Mail, Passwort zweimal). Der Haushalt schlägt als zweite Person kevin.bregger@gmail.com vor (änderbar). Zugriff auf die Daten haben nur die zwei Adressen des Haushalts (Firestore-Regeln). Cache `budget-v11`.

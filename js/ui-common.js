@@ -36,8 +36,10 @@ export function listRow({ icon: ic = 'folder', tone = '', title, desc = '', valu
 export const moneyCls = (c) => (c < 0 ? 'neg' : c > 0 ? 'pos' : 'zero');
 
 /** <option>-Liste der Kategorien nach Gruppen. extra: [{value,label}] vorne. */
-export function categoryOptions(s, selected, { income = true, extra = [], showHidden = false } = {}) {
+export function categoryOptions(s, selected, { income = true, extra = [], showHidden = false, favorites = [] } = {}) {
   let h = extra.map((e) => `<option value="${esc(e.value)}"${e.value === selected ? ' selected' : ''}>${esc(e.label)}</option>`).join('');
+  const favs = favorites.map((id) => s.categories.find((c) => c.id === id)).filter((c) => c && !c.hidden);
+  if (favs.length) h += '<optgroup label="★ Favoriten">' + favs.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('') + '</optgroup>';
   if (income) h += `<option value="${INCOME}"${selected === INCOME ? ' selected' : ''}>Einnahme (zu verteilen)</option>`;
   for (const g of [...s.groups].sort((a, b) => a.sort - b.sort)) {
     const cats = s.categories.filter((c) => c.groupId === g.id && (showHidden || !c.hidden || c.id === selected)).sort((a, b) => a.sort - b.sort);

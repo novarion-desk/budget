@@ -275,9 +275,27 @@ actions['open-due'] = () => openDueDialog().then(() => rerender.fn());
 actions['import-sched-json'] = importJson;
 
 /** Beim Start / Zurückkehren in die App: fällige Termine vorschlagen (höchstens alle 10 Minuten, nie über einem offenen Dialog). */
+/** Fällige Vorlagen automatisch verbuchen (auch verpasste Termine, einer nach dem anderen). Gibt die Anzahl verbuchter Buchungen zurück. */
+export function autoPostDue() {
+  let posted = 0;
+  const today = todayISO();
+  for (let round = 0; round < 1000; round++) {
+    const due = dueScheduled(store.get(), today).filter((d) => !failed.has(d.id));
+    if (!due.length) break;
+    for (const d of due) {
+      try { store.mutate((st) => postScheduled(st, d.id)); posted++; }
+      catch { failed.add(d.id); }          // z. B. Kategorie fehlt: bleibt für die manuelle Prüfung
+    }
+  }
+  return posted;
+}
+const failed = new Set();
 let lastPrompt = 0;
 export function maybePromptDue() {
-  if (document.querySelector('dialog[open]') || Date.now() - lastPrompt < 600000) return;
+  if (document.querySelector('dialog[open]')) return;
+  const n = autoPostDue();
+  if (n) { toast(`${n} fällige Buchung${n === 1 ? '' : 'en'} automatisch verbucht.`); rerender.fn(); }
+  if (Date.now() - lastPrompt < 600000) return;
   if (!dueScheduled(store.get(), todayISO()).length) return;
   lastPrompt = Date.now();
   openDueDialog().then(() => rerender.fn());
