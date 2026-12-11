@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.10.0 – Vorwärts, Pop-ups schliessen (2026-12-11)
+
+- **Vorwärts-Knopf ↷** (auch Strg+Y) neben «Rückgängig».
+- **Tipp neben ein Fenster schliesst es.** Fenster mit Eingabe speichern dabei wie bisher (wenn gültig), Auswahl- und Rückfrage-Fenster schliessen nur. Cache `budget-v18`.
+
 ## 3.9.0 – Gruppe, Rückgängig, Vormonat-Auswahl, Auto-Speichern (2026-12-11)
 
 - **«+ Gruppe hinzufügen»** im Budget.

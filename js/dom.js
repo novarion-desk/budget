@@ -56,6 +56,12 @@ export function modal(title, html, onMount, { wide = false, full = false } = {})
         if (!popped && history.state && history.state.modal) history.back();
       });
     }
+    // Fenster ohne Eingabeformular (Auswahl, Rückfragen, Listen): Tipp daneben schliesst
+    if (!af && !full) {
+      let down2 = null;
+      d.addEventListener('mousedown', (e) => { down2 = e.target; });
+      d.addEventListener('click', (e) => { if (e.target === d && down2 === d) close(undefined); });
+    }
     const first = d.querySelector('[autofocus]') || d.querySelector('input:not([type=hidden]), select');
     if (first && !matchMedia('(pointer: coarse)').matches) first.focus();
   });
