@@ -3,7 +3,7 @@ import { esc, modal, toast, confirmDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
 import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, INCOME } from './model.js';
 import { parseAmount, amountToInput, formatDate, formatMonth, todayISO, parseDate, monthOf } from './format.js';
-import { actions, money, moneyCls, categoryOptions, accountOptions } from './ui-common.js';
+import { actions, money, moneyCls, categoryOptions, accountOptions, listRow } from './ui-common.js';
 
 // ---------------------------------------------------------------- Liste
 export const filter = { q: '', month: '', categoryId: '', accountId: '', limit: 100 };
@@ -35,11 +35,10 @@ export function txListHtml(s, f, { showAccount = true, compact = false } = {}) {
   if (!all.length) return `<div class="empty small"><p>${s.transactions.length ? 'Keine Buchungen für diesen Filter.' : 'Noch keine Buchungen. Mit «Neu» die erste erfassen.'}</p></div>`;
   const rows = all.slice(0, f.limit || 100).map((t) => {
     const acc = showAccount ? (getAccount(s, t.accountId)?.name || '') : '';
-    return `<button class="txrow" data-act="edit-tx" data-id="${t.id}">
-      <span class="d">${formatDate(t.date).slice(0, compact ? 5 : 10)}</span>
-      <span class="p"><b>${esc(t.payee || (t.kind === 'start' ? 'Startsaldo' : '–'))}</b>${t.memo ? `<small>${esc(t.memo)}</small>` : ''}</span>
-      <span class="c">${esc(catLabel(s, t))}${acc ? `<small>${esc(acc)}</small>` : ''}</span>
-      <span class="a ${moneyCls(t.amount)}">${money(t.amount)}</span></button>`;
+    const transfer = !!t.transferTxnId;
+    const desc = [formatDate(t.date).slice(0, compact ? 5 : 6) + (compact ? '' : t.date.slice(2, 4)), catLabel(s, t), acc, t.memo].filter(Boolean).map(esc).join(' · ');
+    return listRow({ icon: transfer ? 'transfer' : t.amount > 0 ? 'down' : 'up', tone: transfer ? 'konten' : t.amount > 0 ? 'ok' : 'buchungen',
+      title: esc(t.payee || (t.kind === 'start' ? 'Startsaldo' : '–')), desc, value: money(t.amount), valueCls: moneyCls(t.amount), act: 'edit-tx', id: t.id });
   }).join('');
   const more = all.length > (f.limit || 100) ? `<button class="btn" data-act="more-tx">Weitere ${all.length - (f.limit || 100)} anzeigen</button>` : '';
   return `<div class="txlist">${rows}</div>${more}`;

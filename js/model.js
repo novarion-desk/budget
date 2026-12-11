@@ -24,14 +24,14 @@ export function emptyState() {
     transactions: [],        // {id, accountId, date, payee, categoryId, memo, amount, splits, transferAccountId, transferTxnId, kind}
     budgets: {},             // {'YYYY-MM': {categoryId: Rappen zugewiesen}}
     scheduled: [],           // geplante Buchungen, siehe scheduled.js
-    settings: { wizardDone: false }
+    settings: { wizardDone: false, showAge: true }
   };
 }
 
 /** Schema-Migration für gespeicherte Daten und Sicherungen. Fügt fehlende Felder hinzu. */
 export function migrate(doc) {
   const s = Object.assign(emptyState(), doc);
-  s.settings = Object.assign({ wizardDone: false }, s.settings || {});
+  s.settings = Object.assign({ wizardDone: false, showAge: true }, s.settings || {});
   s.scheduled = s.scheduled || [];
   s.budgets = s.budgets || {};
   s.categories.forEach((c) => { if (!validGoal(c.goal)) c.goal = null; });

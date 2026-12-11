@@ -4,7 +4,7 @@ import * as store from './store.js';
 import { addAccount, addStartBalance, accountBalance, monthView, setAssigned, ACCOUNT_TYPES } from './model.js';
 import { addDefaultCategories, DEFAULT_CATEGORIES } from './seed.js';
 import { parseAmount, amountToInput, todayISO, currentMonth, formatMonth } from './format.js';
-import { money } from './ui-common.js';
+import { money, listRow } from './ui-common.js';
 
 const STEPS = ['Willkommen', 'Konten', 'Startsalden', 'Kategorien', 'Verteilen'];
 
@@ -28,7 +28,7 @@ export function openWizard() {
           <p><button class="btn" data-w="ynab">Ich komme von YNAB: Daten übernehmen …</button></p>${nav('Los geht\'s', false)}`;
       } else if (step === 1) {
         body = `<p>Welche Konten hast du? «Im Budget» bedeutet: Das Geld auf diesem Konto wird von dir verteilt (üblich für Giro-, Spar- und Bargeld-Konto).</p>
-          <div class="card list">${s.accounts.map((a) => `<div class="arow static"><span><b>${esc(a.name)}</b><small>${ACCOUNT_TYPES[a.type]}${a.onBudget ? '' : ' · ausserhalb des Budgets'}</small></span>${s.transactions.some((t) => t.accountId === a.id) ? '' : `<button class="icon" data-w="rm" data-id="${a.id}" aria-label="Entfernen">✕</button>`}</div>`).join('') || '<p class="muted pad">Noch kein Konto.</p>'}</div>
+          <div class="card list">${s.accounts.map((a) => `<div class="row static tone-konten"><span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-konten"/></svg></span><span class="rt"><b>${esc(a.name)}</b><small>${ACCOUNT_TYPES[a.type]}${a.onBudget ? '' : ' · ausserhalb des Budgets'}</small></span><span class="rv"></span><span class="chev">${s.transactions.some((t) => t.accountId === a.id) ? '' : `<button class="icon" data-w="rm" data-id="${a.id}" aria-label="Entfernen">✕</button>`}</span></div>`).join('') || '<p class="muted pad">Noch kein Konto.</p>'}</div>
           <form id="wa" class="inline"><input name="name" placeholder="Kontoname, z. B. Privat" required><select name="type">${Object.entries(ACCOUNT_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
           <label class="chk"><input type="checkbox" name="onBudget" checked><span>Im Budget</span></label><button class="btn" type="submit">+ Hinzufügen</button></form>
           <p class="err" hidden></p>${nav()}`;

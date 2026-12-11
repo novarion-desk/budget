@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.0 – Phase 3 (2026-12-11)
+
+- **Berichte** mit selbst gezeichneten SVG-Diagrammen (ohne Bibliothek): Ausgaben nach Kategorie, Einnahmen gegen Ausgaben pro Monat, Verlauf des Vermögens der Budget-Konten. Zeitraum Monat, 3 Monate oder Jahr, Tippen zeigt den genauen Betrag, Tabellenansicht unter jedem Diagramm.
+- **Alter des Geldes** (FIFO, Durchschnitt der letzten 10 Ausgaben) im Budget und in den Berichten, abschaltbar.
+- **Neues Layout:** fünf Tabs unten bzw. Seitenleiste am Laptop, grosse Titel mit Beschreibung, runde Karten, einheitliche Listenzeilen mit Symbol, Akzentfarbe pro Bereich, ein Raster aus CSS-Variablen, Tippflächen ab 48 px.
+- **Design:** Automatisch, Hell, Dunkel oder reines Schwarz (Mehr → Darstellung, pro Gerät).
+- Schema unverändert (2), neue Einstellung `showAge` mit Standardwert in der Migration.
+- Service-Worker-Cache `budget-v3`.
+- Neue Tests für Zeiträume, Ausgaben nach Kategorie (Splits, Rückerstattungen, Monate), Einnahmen/Ausgaben (Startsaldo, Überweisungen), Vermögensverlauf, Alter des Geldes und die Diagramm-Zeichner.
+
 ## 2.0.0 – Phase 2 (2026-12-10)
 
 - **Sparziele pro Kategorie:** monatlich, bis Datum (zeigt den nötigen Monatsbetrag) und Mindestbestand. Fortschrittsbalken und Hinweis «Es fehlen CHF …» in der Monatsansicht, Zusammenfassung und Knopf «Alle Ziele füllen» (soweit Zu verteilen reicht).

@@ -2,8 +2,9 @@
 import { esc, modal, toast, $, $$ } from './dom.js';
 import * as store from './store.js';
 import { monthView, setAssigned, moveMoney, getCategory } from './model.js';
-import { formatMonth, addMonths, currentMonth, parseAmount, amountToInput } from './format.js';
-import { actions, money, moneyCls, categoryOptions, emptyHint, focusNext, rerender, nav } from './ui-common.js';
+import { formatMonth, addMonths, currentMonth, parseAmount, amountToInput, lastDayOfMonth } from './format.js';
+import { actions, money, moneyCls, categoryOptions, emptyHint, focusNext, rerender, nav, pageHead, icon } from './ui-common.js';
+import { ageOfMoney } from './reports.js';
 import { filter, txListHtml, openTxDialog } from './ui-tx.js';
 import { goalStatus, goalSummary } from './goals.js';
 import { goalRowHtml, goalSummaryHtml, ctx as goalCtx } from './ui-goals.js';
@@ -18,6 +19,15 @@ function rtaBox(v) {
   const msg = t === 0 ? 'Jeder Franken hat einen Job.' : t > 0 ? 'Noch Geld zu verteilen.' : 'Mehr zugewiesen als vorhanden. Bitte Zuweisungen senken.';
   const later = v.assignedLater ? `<small>Davon in späteren Monaten bereits zugewiesen: CHF ${money(v.assignedLater)}</small>` : '';
   return `<div class="rta ${cls}" role="status"><span class="l">Zu verteilen</span><b>CHF ${money(t)}</b><small>${msg}</small>${later}</div>`;
+}
+
+/** «Alter des Geldes» als Chip unter «Zu verteilen» (abschaltbar unter Mehr → Darstellung). */
+function ageChip(s, m) {
+  if (s.settings.showAge === false) return '';
+  const asOf = m >= currentMonth() ? todayISO() : lastDayOfMonth(m);
+  const a = ageOfMoney(s, asOf);
+  if (a.days == null) return '';
+  return `<div class="chips"><a class="chip" href="#berichte" title="Durchschnittliches Alter der zuletzt ausgegebenen Franken">${icon('clock')}Alter des Geldes <b>${a.days} ${a.days === 1 ? 'Tag' : 'Tage'}</b></a></div>`;
 }
 
 export function renderBudget(root) {
@@ -57,11 +67,13 @@ export function renderBudget(root) {
   const txs = txListHtml(s, { month: m, categoryId: view.selected, limit: 60, q: '' }, { compact: true });
   root.innerHTML = `<div class="split">
     <section class="pane budget">
-      <header class="mhdr"><button class="icon" data-act="prev-month" aria-label="Vormonat">‹</button>
-        <h1>${formatMonth(m)}</h1><button class="icon" data-act="next-month" aria-label="Folgemonat">›</button>
-        ${m !== currentMonth() ? '<button class="btn small" data-act="this-month">Heute</button>' : ''}</header>
+      ${pageHead({ title: 'Budget', desc: 'Gib jedem Franken einen Job' })}
+      <div class="monthbar"><button class="icon" data-act="prev-month" aria-label="Vormonat">${icon('back')}</button>
+        <h2>${formatMonth(m)}</h2>${m !== currentMonth() ? '<button class="btn small" data-act="this-month">Heute</button>' : ''}
+        <button class="icon" data-act="next-month" aria-label="Folgemonat">${icon('chev')}</button></div>
       ${due.length ? `<button class="banner" data-act="open-due">${due.length === 1 ? '1 geplante Buchung ist' : due.length + ' geplante Buchungen sind'} fällig. Jetzt prüfen</button>` : ''}
       ${rtaBox(v)}
+      ${ageChip(s, m)}
       ${goalSummaryHtml(gsum, m)}
       <div class="tbl" role="table">
         <div class="thead" role="row"><span>Kategorie</span><span>Zugewiesen</span><span>Aktivität</span><span>Verfügbar</span></div>

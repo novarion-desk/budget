@@ -10,7 +10,10 @@ import { renderMore, renderCategories, driveStatusText } from './ui-more.js';
 import { openTxDialog } from './ui-tx.js';
 import { openWizard } from './wizard.js';
 import { renderScheduled, maybePromptDue } from './ui-scheduled.js';
+import { renderReports } from './ui-reports.js';
+import { applyTheme } from './theme.js';
 
+applyTheme();
 const view = $('#view');
 
 function route() {
@@ -26,11 +29,12 @@ function render() {
   const rkey = name + '/' + (arg || '');
   const scroll = rkey === lastRoute ? window.scrollY : 0; lastRoute = rkey;
   const paneScroll = view.querySelector('.pane.budget')?.scrollTop || 0;
-  const fn = { budget: renderBudget, konten: renderAccounts, konto: (r) => renderAccount(r, arg), buchungen: renderAllTx, mehr: renderMore, kategorien: renderCategories, geplant: renderScheduled }[name] || renderBudget;
-  view.className = 'view v-' + (name in { budget: 1, konten: 1, konto: 1, buchungen: 1, mehr: 1, kategorien: 1, geplant: 1 } ? name : 'budget');
+  const fn = { budget: renderBudget, konten: renderAccounts, konto: (r) => renderAccount(r, arg), buchungen: renderAllTx, mehr: renderMore, kategorien: renderCategories, geplant: renderScheduled, berichte: renderReports }[name] || renderBudget;
+  view.className = 'view v-' + (name in { budget: 1, konten: 1, konto: 1, buchungen: 1, mehr: 1, kategorien: 1, geplant: 1, berichte: 1 } ? name : 'budget');
   view.innerHTML = ''; view._updateList = null;
   fn(view);
-  const active = { budget: 'budget', konten: 'konten', konto: 'konten', buchungen: 'buchungen', mehr: 'mehr', kategorien: 'mehr', geplant: 'mehr' }[name] || 'budget';
+  const active = { budget: 'budget', konten: 'konten', konto: 'konten', buchungen: 'buchungen', berichte: 'berichte', mehr: 'mehr', kategorien: 'mehr', geplant: 'mehr' }[name] || 'budget';
+  document.body.dataset.area = active;
   $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === active));
   const fk = focusNext.key || keep; focusNext.key = '';
   if (fk) { const el = view.querySelector(`[data-fk="${fk}"]`); if (el) { el.focus(); if (el.select) el.select(); } }

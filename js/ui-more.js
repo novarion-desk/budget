@@ -8,7 +8,8 @@ import { addDefaultCategories, demoState } from './seed.js';
 import { todayISO } from './format.js';
 import { dueScheduled } from './scheduled.js';
 import { goalLabel, openGoalDialog } from './ui-goals.js';
-import { actions, nav, rerender, emptyHint } from './ui-common.js';
+import { actions, nav, rerender, emptyHint, pageHead, listRow, icon } from './ui-common.js';
+import { THEMES, getTheme, setTheme } from './theme.js';
 
 const fmtTime = (iso) => { if (!iso) return 'noch nie'; const d = new Date(iso); return d.toLocaleDateString('de-CH') + ' ' + d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }); };
 
@@ -28,12 +29,18 @@ export function renderMore(root) {
   const s = store.get();
   const connected = drive.wasConnected();
   const due = dueScheduled(s, todayISO());
-  root.innerHTML = `<div class="page"><header class="phdr"><h1>Mehr</h1></header>
-    <div class="card menu">
-      <button data-act="goto-categories"><b>Kategorien</b><small>Gruppen und Kategorien anlegen, umbenennen, sortieren, ausblenden</small></button>
-      <button data-act="goto-accounts"><b>Konten</b><small>Konten verwalten und Überweisungen</small></button>
-      <button data-act="goto-scheduled"><b>Geplante Buchungen</b><small>${s.scheduled.length ? s.scheduled.length + ' Vorlagen' : 'Miete, Abos, Daueraufträge'}${due.length ? ` · <span class="gwarn">${due.length} fällig</span>` : ''}</small></button>
-      <button data-act="wizard"><b>Einrichtungsassistent</b><small>Konten, Startsalden und Verteilung (erneut) durchgehen</small></button>
+  const theme = getTheme();
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Mehr', desc: 'Kategorien, Sicherung und Einstellungen' })}
+    <div class="card list">
+      ${listRow({ icon: 'folder', tone: 'budget', title: 'Kategorien', desc: 'Gruppen, Kategorien und Sparziele verwalten', act: 'goto-categories' })}
+      ${listRow({ icon: 'konten', tone: 'konten', title: 'Konten', desc: 'Konten verwalten und Überweisungen', act: 'goto-accounts' })}
+      ${listRow({ icon: 'calendar', tone: 'buchungen', title: 'Geplante Buchungen', desc: s.scheduled.length ? s.scheduled.length + ' Vorlagen' : 'Miete, Abos, Daueraufträge', value: due.length ? `<span class="badge">${due.length} fällig</span>` : '', act: 'goto-scheduled' })}
+      ${listRow({ icon: 'check', tone: 'ok', title: 'Einrichtungsassistent', desc: 'Konten, Startsalden und Verteilung (erneut) durchgehen', act: 'wizard' })}
+    </div>
+    <h2 class="sec">Darstellung</h2>
+    <div class="card">
+      <div class="seg" role="radiogroup" aria-label="Design">${Object.entries(THEMES).map(([k, v]) => `<label><input type="radio" name="theme" value="${k}"${k === theme ? ' checked' : ''}><span>${v}</span></label>`).join('')}</div>
+      <label class="toggle"><span>Alter des Geldes im Budget anzeigen<br><small class="muted">Wie alt die zuletzt ausgegebenen Franken im Schnitt sind</small></span><input type="checkbox" id="showage"${s.settings.showAge !== false ? ' checked' : ''}></label>
     </div>
     <h2 class="sec">Sicherung in Google Drive</h2>
     <div class="card" id="drivecard"><p id="drivestatus">${esc(driveStatusText())}</p>
@@ -47,7 +54,9 @@ export function renderMore(root) {
       <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 2.0 (Phase 2) · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.0 (Phase 3) · ${s.transactions.length} Buchungen</p></div>`;
+  root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
+  root.querySelector('#showage').addEventListener('change', (e) => store.mutate((st) => { st.settings.showAge = e.target.checked; }));
   store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });
 }
 
@@ -83,7 +92,7 @@ actions.wipe = async () => {
 export function renderCategories(root) {
   const s = store.get();
   const groups = [...s.groups].sort((a, b) => a.sort - b.sort);
-  root.innerHTML = `<div class="page"><header class="phdr"><button class="icon" data-act="goto-more" aria-label="Zurück">‹</button><h1>Kategorien</h1><button class="btn primary" data-act="add-group">+ Gruppe</button></header>
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Kategorien', desc: 'Gruppen, Kategorien und Sparziele', back: 'goto-more', actions: '<button class="btn primary" data-act="add-group">+ Gruppe</button>' })}
     ${!groups.length ? emptyHint('Noch keine Kategorien', 'Übernimm die Schweizer Standardliste oder lege Gruppen von Hand an.', 'Standardkategorien übernehmen', 'defaults') : ''}
     ${groups.map((g, gi) => {
       const cats = s.categories.filter((c) => c.groupId === g.id).sort((a, b) => a.sort - b.sort);

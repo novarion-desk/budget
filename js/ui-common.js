@@ -9,6 +9,30 @@ export const nav = { go: (hash) => { location.hash = hash; } };
 export const focusNext = { key: '' };       // Fokus nach dem Neuzeichnen
 
 export const money = (c, opts) => formatAmount(c, opts);
+
+/** Symbol aus der Symbolleiste in index.html. */
+export const icon = (name, cls = '') => `<svg class="ic${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
+/**
+ * Seitenkopf: grosser Titel und kleine graue Beschreibung. back: Ziel-Aktion (data-act) für den Zurück-Pfeil,
+ * actions: fertiges HTML (Knöpfe) rechts. desc darf HTML enthalten (selbst maskieren).
+ */
+export function pageHead({ title, desc = '', back = '', actions: acts = '' }) {
+  return `<header class="phdr">${back ? `<button class="icon back" data-act="${back}" aria-label="Zurück">${icon('back')}</button>` : ''}
+    <div class="ptitle"><h1>${esc(title)}</h1>${desc ? `<p class="pdesc">${desc}</p>` : ''}</div>${acts}</header>`;
+}
+
+/**
+ * Einheitliche Listenzeile: Symbol im farbigen Quadrat links, fetter Name, kleine graue Beschreibung,
+ * Wert oder Badge und Pfeil rechts. title/desc/value sind HTML (selbst maskieren); act: data-act (sonst nur Anzeige).
+ */
+export function listRow({ icon: ic = 'folder', tone = '', title, desc = '', value = '', valueCls = '', act = '', id = '', attrs = '', chevron = true, cls = '' }) {
+  const tag = act ? 'button' : 'div';
+  const data = act ? ` data-act="${act}"${id ? ` data-id="${esc(id)}"` : ''}` : '';
+  return `<${tag} class="row${tone ? ' tone-' + tone : ''}${act ? '' : ' static'}${cls ? ' ' + cls : ''}"${data}${attrs ? ' ' + attrs : ''}>
+    <span class="ico">${icon(ic)}</span><span class="rt"><b>${title}</b>${desc ? `<small>${desc}</small>` : ''}</span>
+    <span class="rv ${valueCls}">${value}</span><span class="chev">${chevron && act ? icon('chev') : ''}</span></${tag}>`;
+}
 export const moneyCls = (c) => (c < 0 ? 'neg' : c > 0 ? 'pos' : 'zero');
 
 /** <option>-Liste der Kategorien nach Gruppen. extra: [{value,label}] vorne. */
