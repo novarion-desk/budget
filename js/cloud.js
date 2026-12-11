@@ -55,9 +55,12 @@ export async function init() {
     await findHousehold();
   });
 }
-const nice = (e) => ({ 'auth/invalid-credential': 'E-Mail oder Passwort stimmt nicht.', 'auth/wrong-password': 'E-Mail oder Passwort stimmt nicht.', 'auth/user-not-found': 'E-Mail oder Passwort stimmt nicht.', 'auth/invalid-email': 'Ungültige E-Mail-Adresse.', 'auth/too-many-requests': 'Zu viele Versuche. Bitte später nochmals probieren.', 'auth/network-request-failed': 'Keine Verbindung zum Internet.' }[e.code] || e.message);
+const nice = (e) => ({ 'auth/invalid-credential': 'E-Mail oder Passwort stimmt nicht.', 'auth/wrong-password': 'E-Mail oder Passwort stimmt nicht.', 'auth/user-not-found': 'E-Mail oder Passwort stimmt nicht.', 'auth/invalid-email': 'Ungültige E-Mail-Adresse.', 'auth/email-already-in-use': 'Diese E-Mail ist schon registriert. Bitte anmelden.', 'auth/weak-password': 'Das Passwort ist zu schwach (mindestens 6 Zeichen).', 'auth/too-many-requests': 'Zu viele Versuche. Bitte später nochmals probieren.', 'auth/network-request-failed': 'Keine Verbindung zum Internet.' }[e.code] || e.message);
 export async function login(email, password) {
   try { await fb.signInWithEmailAndPassword(auth, email.trim(), password); } catch (e) { throw new Error(nice(e)); }
+}
+export async function register(email, password) {
+  try { await fb.createUserWithEmailAndPassword(auth, email.trim(), password); } catch (e) { throw new Error(nice(e)); }
 }
 export async function resetPassword(email) { try { await fb.sendPasswordResetEmail(auth, email.trim()); } catch (e) { throw new Error(nice(e)); } }
 export async function logout() { await store.flush(); await fb.signOut(auth); }
