@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.0 – Design «Himmel» (2026-12-11)
+
+- Heller, luftiger Stil: leicht bläulicher Hintergrund, rundere Karten, weiche blaue Schatten.
+- Neues Logo mit blauem Farbverlauf (kein Grün); App-Symbole neu erzeugt. Cache `budget-v5`.
+
 ## 3.1.0 – Blaue Farbpalette (2026-12-11)
 
 - Kein Grün und Gelb mehr: Akzente, «gedeckt»/«fehlt», positive Beträge, Diagramme und die neutralen Flächen sind jetzt in Blautönen (Hell, Dunkel und Schwarz). Rot bleibt nur für Minusbeträge und Warnungen.
