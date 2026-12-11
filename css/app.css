@@ -260,6 +260,8 @@ details.tview{margin-top:var(--s2)}details.tview summary{min-height:var(--tap-de
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (forced-colors:active){.ch .s1,.ch .s2{fill:Highlight}.ch .l1{stroke:Highlight}}
 /* Schnell erfassen */
+.row.pending{opacity:.65}
+.badge-main{font-size:var(--fs-s);color:var(--accent);font-weight:700}
 .f.amt input{font-size:2rem;font-weight:800;min-height:64px;text-align:right}
 .catchips{display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s2) 0 var(--s3)}
 .chip.pick{border:1px solid var(--line);cursor:pointer;font:inherit;font-size:var(--fs-s);font-weight:600;min-height:var(--tap)}

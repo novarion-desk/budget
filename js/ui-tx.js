@@ -1,7 +1,7 @@
 // Buchungen: Liste mit Filter und Erfassungsdialog (Ausgabe, Einnahme, Überweisung, Split).
 import { esc, modal, toast, confirmDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, INCOME } from './model.js';
+import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, INCOME } from './model.js';
 import { parseAmount, amountToInput, formatDate, formatMonth, todayISO, parseDate, monthOf } from './format.js';
 import { actions, money, moneyCls, categoryOptions, accountOptions, listRow } from './ui-common.js';
 
@@ -37,8 +37,9 @@ export function txListHtml(s, f, { showAccount = true, compact = false } = {}) {
     const acc = showAccount ? (getAccount(s, t.accountId)?.name || '') : '';
     const transfer = !!t.transferTxnId;
     const desc = [formatDate(t.date).slice(0, compact ? 5 : 6) + (compact ? '' : t.date.slice(2, 4)), catLabel(s, t), acc, t.memo].filter(Boolean).map(esc).join(' · ');
+    const pending = t.date > todayISO();
     return listRow({ icon: transfer ? 'transfer' : t.amount > 0 ? 'down' : 'up', tone: transfer ? 'konten' : t.amount > 0 ? 'ok' : 'buchungen',
-      title: esc(t.payee || (t.kind === 'start' ? 'Startsaldo' : '–')), desc, value: money(t.amount), valueCls: moneyCls(t.amount), act: 'edit-tx', id: t.id });
+      title: esc(t.payee || (t.kind === 'start' ? 'Startsaldo' : '–')), desc: (pending ? '⏳ vorgemerkt · ' : '') + desc, value: money(t.amount), valueCls: moneyCls(t.amount), act: 'edit-tx', id: t.id, cls: pending ? 'pending' : '' });
   }).join('');
   const more = all.length > (f.limit || 100) ? `<button class="btn" data-act="more-tx">Weitere ${all.length - (f.limit || 100)} anzeigen</button>` : '';
   return `<div class="txlist">${rows}</div>${more}`;
@@ -96,7 +97,7 @@ export async function openTxDialog(opts = {}) {
       type = editing.amount < 0 ? 'out' : 'in'; accountId = editing.accountId; amount = Math.abs(editing.amount); cat = editing.categoryId || '';
     }
   } else {
-    if (!accountId || !openAccounts.some((a) => a.id === accountId)) accountId = (openAccounts.find((a) => a.onBudget) || openAccounts[0]).id;
+    if (!accountId || !openAccounts.some((a) => a.id === accountId)) accountId = mainAccount(s).id;
     if (type === 'in') cat = INCOME;
   }
   toId = toId || (openAccounts.find((a) => a.id !== accountId) || {}).id || '';
@@ -115,6 +116,7 @@ export async function openTxDialog(opts = {}) {
     <label class="f"><span id="l-acc">Konto</span><select name="account">${accountOptions(s, accountId)}</select></label>
     <label class="f" data-show="transfer"><span>Nach</span><select name="to">${accountOptions(s, toId)}</select></label>
     <label class="f"><span>Datum</span><input type="date" name="date" value="${esc(date)}" required></label>
+    <p class="muted" id="future" hidden>Zukunftsdatum: wird vorgemerkt und erst an diesem Tag auf dem Konto verbucht.</p>
     <label class="chk" id="split-row" data-hide="transfer"><input type="checkbox" name="split"><span>Auf mehrere Kategorien aufteilen (Split)</span></label>
     <div id="splits" class="splits" hidden></div>
     <label class="f"><span>Notiz</span><input name="memo" value="${esc(memo)}"></label>
@@ -153,7 +155,9 @@ export async function openTxDialog(opts = {}) {
       el('category').innerHTML = '<option value="">Bitte wählen …</option>' + categoryOptions(s, keep, { income: t !== 'out' });
       if (t === 'in' && !keep) el('category').value = INCOME;
     }
+    function futureHint() { f.querySelector('#future').hidden = !(el('date').value > todayISO()); }
     function layout() {
+      futureHint();
       const t = curType();
       f.querySelectorAll('[data-show=transfer]').forEach((n) => { n.hidden = t !== 'transfer'; });
       f.querySelectorAll('[data-hide=transfer]').forEach((n) => { n.hidden = t === 'transfer'; });
@@ -190,6 +194,7 @@ export async function openTxDialog(opts = {}) {
       const i = e.target.dataset.i;
       if (i !== undefined) { const r = splitRows[+i]; if (e.target.dataset.k === 'a') { const v = parseAmount(e.target.value); r.amount = v == null ? 0 : Math.abs(v); updateRest(); } else r.categoryId = e.target.value; return; }
       if (e.target.name === 'amount') updateRest();
+      if (e.target.name === 'date') futureHint();
       if (e.target.name === 'payee' && !userPickedCat && curType() === 'out') {
         const c = payeeCat.get(e.target.value.trim().toLowerCase());
         if (c && el('category').querySelector(`option[value="${c}"]`)) { el('category').value = c; layout(); }

@@ -272,3 +272,19 @@ test('favoriteCategories: markierte zuerst, sonst die meistgenutzten Ausgaben', 
   toggleFavorite(s, old.id);
   assert.deepEqual(favoriteCategories(s, '2026-12-11'), [food.id, fun.id]);
 });
+
+test('Zukunftsbuchungen zählen erst am Datum zum Kontostand', async () => {
+  const { pendingTotal, mainAccount, setMainAccount } = await import('../js/model.js');
+  const s = emptyState();
+  const a = addAccount(s, { name: 'Privat' }), b = addAccount(s, { name: 'Sparen', type: 'savings' });
+  const g = addGroup(s, 'X'), c = addCategory(s, g.id, 'Y');
+  addTransaction(s, { accountId: a.id, date: '2026-12-01', categoryId: INCOME, amount: 100000 });
+  addTransaction(s, { accountId: a.id, date: '2026-12-20', categoryId: c.id, amount: -30000 });
+  assert.equal(accountBalance(s, a.id, '2026-12-11'), 100000);
+  assert.equal(pendingTotal(s, a.id, '2026-12-11'), -30000);
+  assert.equal(accountBalance(s, a.id, '2026-12-20'), 70000);
+  assert.equal(accountBalance(s, a.id), 70000);
+  assert.equal(mainAccount(s).id, a.id);
+  setMainAccount(s, b.id);
+  assert.equal(mainAccount(s).id, b.id);
+});

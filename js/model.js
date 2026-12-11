@@ -97,10 +97,27 @@ export function updateAccount(s, id, patch) {
   }
   return a;
 }
-export function accountBalance(s, accountId) {
+/** Kontostand. Mit asOf (YYYY-MM-DD) zählen nur Buchungen bis und mit diesem Tag; Zukunftsbuchungen sind «vorgemerkt». */
+export function accountBalance(s, accountId, asOf = null) {
   let sum = 0;
-  for (const t of s.transactions) if (t.accountId === accountId) sum += t.amount;
+  for (const t of s.transactions) if (t.accountId === accountId && (!asOf || t.date <= asOf)) sum += t.amount;
   return sum;
+}
+/** Summe der vorgemerkten (zukünftigen) Buchungen eines Kontos. */
+export function pendingTotal(s, accountId, asOf) {
+  let sum = 0;
+  for (const t of s.transactions) if (t.accountId === accountId && t.date > asOf) sum += t.amount;
+  return sum;
+}
+/** Hauptkonto: das gewählte (wenn offen), sonst das erste offene Budget-Konto, sonst das erste offene. */
+export function mainAccount(s) {
+  const open = s.accounts.filter((a) => !a.closed);
+  return open.find((a) => a.id === s.settings.mainAccountId) || open.find((a) => a.onBudget) || open[0] || null;
+}
+export function setMainAccount(s, id) {
+  const a = getAccount(s, id);
+  if (!a || a.closed) throw new Error('Konto nicht gefunden.');
+  s.settings.mainAccountId = id;
 }
 
 // ---------------------------------------------------------------- Kategorien
