@@ -10,6 +10,7 @@ export const onStatus = (fn) => listeners.add(fn);
 const emit = () => listeners.forEach((f) => f(status));
 let hooks = { decide: async () => 'later' };
 export const setHooks = (h) => { hooks = h; };
+export const decideHook = (kind, info) => hooks.decide(kind, info);
 let busy = false, timer = 0;
 
 export const lastBackup = () => localStorage.getItem(LS.backup) || '';

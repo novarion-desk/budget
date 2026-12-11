@@ -9,6 +9,7 @@ import { todayISO } from './format.js';
 import { dueScheduled } from './scheduled.js';
 import { goalLabel, openGoalDialog } from './ui-goals.js';
 import { actions, nav, rerender, emptyHint, pageHead, listRow, icon } from './ui-common.js';
+import { cloudCardHtml } from './ui-cloud.js';
 import { THEMES, getTheme, setTheme } from './theme.js';
 
 const fmtTime = (iso) => { if (!iso) return 'noch nie'; const d = new Date(iso); return d.toLocaleDateString('de-CH') + ' ' + d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }); };
@@ -42,6 +43,7 @@ export function renderMore(root) {
       <div class="seg" role="radiogroup" aria-label="Design">${Object.entries(THEMES).map(([k, v]) => `<label><input type="radio" name="theme" value="${k}"${k === theme ? ' checked' : ''}><span>${v}</span></label>`).join('')}</div>
       <label class="toggle"><span>Alter des Geldes im Budget anzeigen<br><small class="muted">Wie alt die zuletzt ausgegebenen Franken im Schnitt sind</small></span><input type="checkbox" id="showage"${s.settings.showAge !== false ? ' checked' : ''}></label>
     </div>
+    ${cloudCardHtml()}
     <h2 class="sec">Sicherung in Google Drive</h2>
     <div class="card" id="drivecard"><p id="drivestatus">${esc(driveStatusText())}</p>
       <p class="muted">Eine unverschlüsselte JSON-Datei «budget-backup.json» im Drive-Ordner «${esc(drive.folderName)}». Handy und Laptop nutzen dieselbe Datei. Bei einem neueren Stand fragt die App, bevor sie etwas überschreibt.</p>

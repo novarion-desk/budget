@@ -267,3 +267,7 @@ details.tview{margin-top:var(--s2)}details.tview summary{min-height:var(--tap-de
 .chip.pick{border:1px solid var(--line);cursor:pointer;font:inherit;font-size:var(--fs-s);font-weight:600;min-height:var(--tap)}
 .chip.pick.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .chip.pick.more{background:transparent;box-shadow:none}
+/* Anmeldung */
+#gate{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:var(--bg);padding:var(--pad);overflow:auto}
+.gatebox{width:min(420px,100%);background:var(--card);border-radius:28px;padding:var(--s6) var(--s5);box-shadow:var(--shadow)}
+.gatebox h1{margin:0 0 var(--s2)}
