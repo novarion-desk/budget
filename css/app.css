@@ -268,6 +268,18 @@ details.tview{margin-top:var(--s2)}details.tview summary{min-height:var(--tap-de
 .chip.pick.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .chip.pick.more{background:transparent;box-shadow:none}
 /* Anmeldung */
+body.gated .fab{display:none}
 #gate{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:var(--bg);padding:var(--pad);overflow:auto}
 .gatebox{width:min(420px,100%);background:var(--card);border-radius:28px;padding:var(--s6) var(--s5);box-shadow:var(--shadow)}
 .gatebox h1{margin:0 0 var(--s2)}
+/* Suche und Filter */
+#fsum{margin:0 0 var(--s2);display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap}
+/* Kompaktere Budget-Tabelle am Handy */
+@media (max-width:899px){
+  .thead,.grow-h,.crow,.tfoot{grid-template-columns:minmax(0,1fr) 84px 78px;gap:var(--s1);padding:var(--s1) var(--s3)}
+  .crow{padding-top:var(--s1);padding-bottom:var(--s1)}
+  .cname{font-size:var(--fs-s);min-height:36px;padding:0}.cname .mact{display:none}
+  .amt{min-height:36px;padding:0 var(--s2);font-size:var(--fs-s)}
+  .avail{min-height:36px;min-width:56px;padding:0 var(--s2);font-size:var(--fs-s)}
+  .grow-h{font-size:var(--fs-xs)}
+}

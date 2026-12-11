@@ -82,7 +82,7 @@ export function renderBudget(root) {
       ${pageHead({ title: 'Budget', desc: 'Gib jedem Franken einen Job' })}
       <div class="monthbar"><button class="icon" data-act="prev-month" aria-label="Vormonat">${icon('back')}</button>
         <h2>${formatMonth(m)}</h2>${m !== currentMonth() ? '<button class="btn small" data-act="this-month">Heute</button>' : ''}
-        <button class="btn small" data-act="copy-prev">Vom Vormonat übernehmen</button>
+        <button class="btn small" data-act="copy-prev" title="Vom Vormonat übernehmen">Vormonat holen</button>
         <button class="icon" data-act="next-month" aria-label="Folgemonat">${icon('chev')}</button></div>
       ${due.length ? `<button class="banner" data-act="open-due">${due.length === 1 ? '1 geplante Buchung ist' : due.length + ' geplante Buchungen sind'} fällig. Jetzt prüfen</button>` : ''}
       ${rtaBox(v)}

@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.6.0 – Suche, Filter, kompaktes Budget (2026-12-11)
+
+- **Suche und Filter** unter Buchungen: Suche nach Empfänger, Notiz, Kategorie, Konto, Betrag oder Datum (mehrere Wörter), zusätzlich Art (Ausgaben, Einnahmen, Überweisungen, nur vorgemerkte), Anzahl Treffer und Summe, «Filter zurücksetzen».
+- **Budget-Tabelle am Handy kompakter** (kleinere Zeilen und Felder, mehr Kategorien auf einen Blick), Knopf «Vormonat holen».
+- Der feste «+»-Knopf ist auf jedem Bildschirm am Handy sichtbar (geprüft). Cache `budget-v14`.
+
 ## 3.5.0 – Kategorien, Vormonat, Wiederholen (2026-12-11)
 
 - **Kategorien löschen:** auch mit Buchungen; alles (Buchungen, Splits, Zuweisungen, geplante Buchungen) wandert in eine gewählte andere Kategorie.
