@@ -57,7 +57,7 @@ export function cloudStatusText() {
   const st = cloud.status;
   switch (st.state) {
     case 'signedout': return 'Nicht angemeldet.';
-    case 'nohousehold': return 'Angemeldet als ' + st.email + '. Noch kein Haushalt angelegt.';
+    case 'nohousehold': return 'Angemeldet als ' + st.email + '. Noch kein gemeinsamer Haushalt: deine Daten bleiben vorerst nur auf diesem Gerät. Mit «Haushalt anlegen» teilst du sie mit einer zweiten Person.';
     case 'syncing': return 'Gleiche ab …';
     case 'attention': case 'error': return '⚠ ' + st.message;
     case 'idle': return `Angemeldet als ${st.email}. Teilt mit: ${st.members.filter((m) => m !== st.email).join(', ') || '–'}. Zuletzt abgeglichen: ${fmt(cloud.lastSync())}.`;

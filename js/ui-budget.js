@@ -108,7 +108,7 @@ export function renderBudget(root) {
 }
 
 // ---- Aktionen
-actions['prev-month'] = () => { view.month = addMonths(view.month, -1); rerender.fn(); };
+actions['prev-month'] = () => { view.month = addMonths(view.month, -1); fillRecurring(); rerender.fn(); };
 const fillRecurring = () => { if (recurringPending(store.get(), view.month)) store.mutate((st) => applyRecurring(st, view.month)); };
 actions['next-month'] = () => { view.month = addMonths(view.month, 1); fillRecurring(); rerender.fn(); };
 actions['add-cat-budget'] = async () => {
@@ -153,6 +153,21 @@ async function chooseScope(catId, cents, inp) {
   if (!scope) { inp.value = inp.defaultValue; return; }
   try { store.mutate((st) => setAssignedScoped(st, m, catId, cents, scope, addMonths(currentMonth(), 1) > m ? addMonths(currentMonth(), 1) : m)); if (scope === 'always') toast('Gilt jetzt für alle kommenden Monate.'); }
   catch (err) { toast(err.message, 'err'); inp.value = inp.defaultValue; }
+}
+
+/** Monat per Wischen wechseln: nach links = Folgemonat, nach rechts = Vormonat (Pfeile bleiben). */
+export function bindSwipe(root) {
+  let x0 = 0, y0 = 0, t0 = 0, ok = false;
+  root.addEventListener('touchstart', (e) => {
+    const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; t0 = Date.now();
+    ok = e.touches.length === 1 && !!root.querySelector('.pane.budget') && !e.target.closest('input, select, textarea, dialog, #gate');
+  }, { passive: true });
+  root.addEventListener('touchend', (e) => {
+    if (!ok) return; ok = false;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    if (Date.now() - t0 > 700 || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+    actions[dx < 0 ? 'next-month' : 'prev-month']();
+  }, { passive: true });
 }
 
 /** Zugewiesen-Eingabe: speichern beim Verlassen, Pfeiltasten und Enter springen zeilenweise. */
