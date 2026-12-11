@@ -13,6 +13,7 @@ import { dueScheduled } from './scheduled.js';
 import { goalLabel, openGoalDialog } from './ui-goals.js';
 import { actions, nav, rerender, emptyHint, pageHead, listRow, icon, categoryOptions } from './ui-common.js';
 import { cloudCardHtml } from './ui-cloud.js';
+import { backupCardHtml } from './ui-backup.js';
 import { THEMES, getTheme, setTheme } from './theme.js';
 
 const fmtTime = (iso) => { if (!iso) return 'noch nie'; const d = new Date(iso); return d.toLocaleDateString('de-CH') + ' ' + d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }); };
@@ -51,15 +52,15 @@ export function renderMore(root) {
     <div class="card" id="drivecard"><p id="drivestatus">${esc(driveStatusText())}</p>
       <p class="muted">Eine unverschlüsselte JSON-Datei «budget-backup.json» im Drive-Ordner «${esc(drive.folderName)}». Handy und Laptop nutzen dieselbe Datei. Bei einem neueren Stand fragt die App, bevor sie etwas überschreibt.</p>
       <div class="actions wrap"><button class="btn primary" data-act="drive-sync">${connected ? 'Jetzt mit Drive abgleichen' : 'Mit Google Drive verbinden'}</button>${connected ? '<button class="btn" data-act="drive-off">Trennen</button>' : ''}</div></div>
-    <h2 class="sec">Datei-Export und -Import</h2>
-    <div class="card"><div class="actions wrap"><button class="btn" data-act="export">Als JSON exportieren</button><button class="btn" data-act="import">JSON importieren …</button><button class="btn" data-act="restore" id="restore-btn" hidden>Vorherigen Stand wiederherstellen</button></div>
-      <p class="muted">Der Import ersetzt alle Daten auf diesem Gerät, vorher wird der aktuelle Stand zur Sicherheit zwischengespeichert.</p></div>
+    ${backupCardHtml()}
+    <div class="card"><div class="actions wrap"><button class="btn" data-act="restore" id="restore-btn" hidden>Vorherigen Stand wiederherstellen</button></div>
+      <p class="muted">Vor einem Import, Ersetzen oder Löschen legt die App den jetzigen Stand zur Sicherheit ab.</p></div>
     <h2 class="sec">Von YNAB umsteigen</h2>
     <div class="card"><p class="muted">Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.</p>
       <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 3.10 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.11 · ${s.transactions.length} Buchungen</p></div>`;
   root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
   root.querySelector('#showage').addEventListener('change', (e) => store.mutate((st) => { st.settings.showAge = e.target.checked; }));
   store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });

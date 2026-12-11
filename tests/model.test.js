@@ -371,3 +371,23 @@ test('Vormonat: Zeilen und Auswahl', () => {
   assert.equal(applyPreviousMonth(s, '2026-12', 'assigned', [a.id]), 1);
   assert.deepEqual(s.budgets['2026-12'], { [a.id]: 1000 });
 });
+
+import { diffStates, applyDiff } from '../js/backup.js';
+test('Backup-Unterschiede: wiederherstellen, entfernen, zurücksetzen', () => {
+  const bak = emptyState();
+  const acc = addAccount(bak, { name: 'Konto', type: 'checking', onBudget: true });
+  const g = addGroup(bak, 'G'); const c = addCategory(bak, g.id, 'Essen');
+  const t1 = addTransaction(bak, { accountId: acc.id, date: '2026-12-01', payee: 'Migros', categoryId: c.id, amount: -1000 });
+  const t2 = addTransaction(bak, { accountId: acc.id, date: '2026-12-02', payee: 'Coop', categoryId: c.id, amount: -2000 });
+  const cur = JSON.parse(JSON.stringify(bak));
+  cur.transactions = cur.transactions.filter((t) => t.id !== t1.id);            // gelöscht
+  cur.transactions.find((t) => t.id === t2.id).amount = -2500;                  // geändert
+  cur.transactions.push({ ...t1, id: 'neu1', payee: 'Neu' });                   // nur jetzt
+  const d = diffStates(cur, bak);
+  assert.deepEqual(d.map((x) => x.op).sort(), ['change', 'remove', 'restore']);
+  assert.equal(applyDiff(cur, bak, ['tx:' + t1.id]), 1);
+  assert.ok(cur.transactions.some((t) => t.id === t1.id));
+  assert.equal(cur.transactions.find((t) => t.id === t2.id).amount, -2500);     // nicht gewählt: unverändert
+  applyDiff(cur, bak, d.map((x) => x.key));
+  assert.equal(diffStates(cur, bak).length, 0);
+});

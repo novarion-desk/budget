@@ -99,4 +99,23 @@ export async function remoteWrite(doc) {
   fileId = res.id;
   return res;
 }
+/** Eigene Sicherungsdatei mit Zeitstempel im Namen neu anlegen (die Abgleich-Datei bleibt unberührt). */
+export async function writeBackup(doc) {
+  const f = await ensureFolder();
+  const d = new Date(), p = (n) => String(n).padStart(2, '0');
+  const name = `budget-sicherung-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+  const meta = { name, parents: [f], appProperties: { updatedAt: doc.updatedAt, kind: 'manual' } };
+  const boundary = 'bud' + Math.random().toString(36).slice(2);
+  const multipart = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) +
+    '\r\n--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' + JSON.stringify(doc) + '\r\n--' + boundary + '--';
+  const res = await (await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + boundary }, body: multipart })).json();
+  return res;
+}
+/** Sicherungen im Ordner, neueste zuerst: [{id, name, modifiedTime, size, auto}] (auto = die Abgleich-Datei). */
+export async function listBackups(limit = 30) {
+  const f = await ensureFolder();
+  const qs = `'${f}' in parents and trashed=false and name contains 'budget-' and mimeType='application/json'`;
+  const l = await (await api('https://www.googleapis.com/drive/v3/files?orderBy=modifiedTime desc&pageSize=' + limit + '&fields=files(id,name,modifiedTime,size)&q=' + encodeURIComponent(qs))).json();
+  return (l.files || []).map((x) => ({ id: x.id, name: x.name, modifiedTime: x.modifiedTime, size: Number(x.size) || 0, auto: x.name === CFG.file }));
+}
 export const folderName = CFG.folder;

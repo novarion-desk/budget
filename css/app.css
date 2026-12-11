@@ -296,3 +296,10 @@ body.gated .fab{display:none}
 .tbl.pm .trow>span:first-child{white-space:normal}
 .tbl.pm .thead{padding:var(--s2) 0;font-size:.68rem}
 .seg label{display:inline-flex;align-items:center;gap:var(--s2)}
+.bklist{display:grid;gap:var(--s2)}
+.bkitem{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}
+.bkitem span{font-size:.8rem;color:var(--muted)}
+.bkrow{display:flex;align-items:center;gap:var(--s3);padding:var(--s2) 0;border-bottom:1px solid var(--line)}
+.bkrow>span{flex:1;min-width:0}
+.chip.restore{background:#dff5e6;color:#1b6b3a}.chip.remove{background:#fde2e2;color:#a12b2b}.chip.change{background:var(--soft);color:var(--ink)}
+.bkrow .chip{font-style:normal;font-size:.7rem;padding:2px 8px;border-radius:var(--r-pill);white-space:nowrap}

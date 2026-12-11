@@ -11,6 +11,8 @@ const HISTORY_MAX = 30;
 const future = [];                  // zurückgenommene Zustände, für «Vorwärts»
 
 export const get = () => state;
+/** Fremde Daten (Sicherung) auf das aktuelle Schema bringen, ohne den Zustand zu ändern. */
+export const migrateData = (d) => migrate(JSON.parse(JSON.stringify(d)));
 export const subscribe = (fn) => { subs.add(fn); return () => subs.delete(fn); };
 /** Wird nur bei echten Datenänderungen aufgerufen (nicht beim Laden), z. B. für die Drive-Sicherung. */
 export const onChange = (fn) => { changeSubs.add(fn); };
