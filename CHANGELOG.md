@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.13.0 – KI-Assistent, Teil 1: Erfassen (2026-12-11)
+
+- **Mehr → «KI-Assistent»:** eigenen Gemini-Schlüssel eingeben (nur auf diesem Gerät, nie in Sicherung, Export oder Abgleich), «Testen», «Entfernen», Modell änderbar.
+- **«✨ Mit KI ausfüllen»** in der neuen Buchung: Foto vom Kassenzettel, Text («gestern 23.40 Migros») oder Sprache. Die KI füllt Art, Betrag, Empfänger, Datum und Kategorie (inkl. «Lohn»), du prüfst und speicherst. Vor der ersten Nutzung steht, was an Google geht (Text oder Foto und die Kategorienamen). Cache `budget-v21`.
+
 ## 3.12.0 – Lohn zählt für den Folgemonat (2026-12-11)
 
 - **Neue Einnahme-Art «Lohn»** in der Kategorie-Auswahl (neben «Einnahme»). Ein Betrag mit «Lohn» erscheint immer im **Folgemonat** bei «Zu verteilen» (z. B. Lohn vom 25. Dezember im Januar). «Einnahme» und Beträge direkt auf eine Kategorie zählen wie bisher für den laufenden Monat. Das Konto-Saldo ändert sich nicht.

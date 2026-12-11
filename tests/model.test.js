@@ -406,3 +406,15 @@ test('Lohn zählt für den Folgemonat, Einnahme für den laufenden', () => {
   assert.ok(isIncome(PAYCHECK) && isIncome(INCOME) && !isIncome('x'));
   assert.equal(accountBalance(s, acc.id), 610000);
 });
+
+import { buildPrompt, mapResult } from '../js/ai.js';
+test('KI: Antwort wird auf Kategorien und Lohn abgebildet', () => {
+  const s = emptyState();
+  const g = addGroup(s, 'G'); const c = addCategory(s, g.id, 'Lebensmittel'); addCategory(s, g.id, 'Versteckt').hidden = true;
+  assert.match(buildPrompt(s, '2026-12-11'), /Lebensmittel/);
+  assert.doesNotMatch(buildPrompt(s, '2026-12-11'), /Versteckt/);
+  const m = mapResult(s, { art: 'ausgabe', betrag: 23.4, empfaenger: ' Migros ', datum: '2026-12-10', kategorie: 'lebensmittel' }, '2026-12-11');
+  assert.deepEqual([m.type, m.amount, m.payee, m.date, m.categoryId], ['out', 2340, 'Migros', '2026-12-10', c.id]);
+  assert.equal(mapResult(s, { art: 'einnahme', betrag: 6000, empfaenger: 'AG', datum: 'x', kategorie: 'Lohn' }, '2026-12-11').categoryId, 'paycheck');
+  assert.equal(mapResult(s, { art: 'ausgabe', betrag: 5, empfaenger: 'X', datum: '2026-12-11', kategorie: 'Gibtsnicht' }, '2026-12-11').unknownCategory, 'Gibtsnicht');
+});
