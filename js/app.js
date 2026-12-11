@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import * as drive from './drive.js';
 import { $, $$, toast, choiceDialog, download } from './dom.js';
 import { actions, rerender, nav, focusNext } from './ui-common.js';
-import { renderBudget, bindBudgetInputs } from './ui-budget.js';
+import { renderBudget, bindBudgetInputs, bindSwipe } from './ui-budget.js';
 import { renderAccounts, renderAccount, renderAllTx } from './ui-accounts.js';
 import { renderMore, renderCategories, driveStatusText } from './ui-more.js';
 import { openTxDialog } from './ui-tx.js';
@@ -15,7 +15,7 @@ import { renderScheduled, maybePromptDue } from './ui-scheduled.js';
 import { renderReports } from './ui-reports.js';
 import { applyTheme } from './theme.js';
 import * as cloud from './cloud.js';
-import { showGate, hideGate, hasLoginHint, openHouseholdDialog } from './ui-cloud.js';
+import { showGate, hideGate, hasLoginHint } from './ui-cloud.js';
 
 applyTheme();
 const view = $('#view');
@@ -70,6 +70,7 @@ document.addEventListener('click', (e) => {
 });
 window.addEventListener('hashchange', render);
 bindBudgetInputs(view);
+bindSwipe(view);
 actions['new-tx-global'] = () => openTxDialog({ type: 'out' });
 document.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); openTxDialog({ type: 'out' }); }
@@ -99,8 +100,8 @@ cloud.onStatus((st) => {
   if (st.state === 'signedout') showGate();
   else {
     hideGate();
-    if (st.state === 'nohousehold') openHouseholdDialog().then(() => { render(); maybeWizard(); });
-    else if (st.state === 'idle' || st.state === 'error') maybeWizard();
+    // Ohne Haushalt kein Pop-up: die App läuft lokal weiter, den Haushalt legt man unter Mehr → Anmeldung und Abgleich an
+    if (st.state === 'idle' || st.state === 'error' || st.state === 'nohousehold') maybeWizard();
   }
   updateBadge(); if (document.getElementById('cloudstatus')) render();
 });

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.8.0 – Monate wischen, kein Haushalt-Pop-up (2026-12-11)
+
+- **Monate im Budget per Wischen** wechseln (nach links = Folgemonat, nach rechts = Vormonat); die Pfeile bleiben. Wischen in Eingabefeldern und Dialogen wird ignoriert.
+- **Kein Pop-up «Gemeinsamer Haushalt» mehr.** Ohne Haushalt läuft die App lokal weiter (nichts geht verloren). Den Haushalt legt man bei Bedarf unter Mehr → «Anmeldung und Abgleich» → «Haushalt anlegen» an. Cache `budget-v16`.
+
 ## 3.7.0 – Budgetposten verwalten, «für immer» (2026-12-11)
 
 - **Neue Ausgabe:** Die Kategorie-Auswahl ist immer sichtbar (zusätzlich zu den Favoriten-Knöpfen); «Wiederholen» steht direkt unter dem Datum.
