@@ -6,14 +6,14 @@
   /* Raster */
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;
   --fs-xs:12px;--fs-s:14px;--fs-m:16px;--fs-l:20px;--fs-xl:24px;--fs-title:32px;
-  --r-sm:8px;--r-md:12px;--r-card:20px;--r-pill:999px;
+  --r-sm:8px;--r-md:12px;--r-card:22px;--r-pill:999px;
   --tap:48px;--tap-dense:48px;--gap:12px;--pad:16px;--navh:68px;
   /* Hell */
-  --bg:#f2f5fa;--card:#fff;--soft:#e9eef6;--ink:#14202e;--muted:#5a6779;--line:#dfe6f0;
+  --bg:#f5f8fe;--card:#fff;--soft:#e8effc;--ink:#14213d;--muted:#5f6f8c;--line:#e3eaf6;
   --ok:#0369a1;--okbg:#e0f1fb;--warn:#4338ca;--warnbg:#e8e8fb;--bad:#c2332f;--badbg:#fde8e7;
   --acc-budget:#2563eb;--acc-konten:#0284c7;--acc-buchungen:#4f46e5;--acc-berichte:#0369a1;--acc-mehr:#475569;--on-accent:#fff;
   --c1:#2a55c8;--c2:#3cb2ef;
-  --shadow:0 1px 2px rgba(20,40,70,.06),0 4px 16px rgba(20,40,70,.07);--shadow-up:0 -2px 12px rgba(20,40,70,.09);
+  --shadow:0 1px 2px rgba(20,33,61,.05),0 4px 14px rgba(37,99,235,.07);--shadow-up:0 -2px 12px rgba(20,40,70,.09);
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-theme="black"]){
