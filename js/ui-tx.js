@@ -1,8 +1,10 @@
 // Buchungen: Liste mit Filter und Erfassungsdialog (Ausgabe, Einnahme, Überweisung, Split).
 import { esc, modal, toast, confirmDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, INCOME } from './model.js';
+import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, monthView, INCOME } from './model.js';
 import { parseAmount, amountToInput, formatDate, formatMonth, todayISO, parseDate, monthOf } from './format.js';
+import { addScheduled } from './scheduled.js';
+import { addMonthsToDate } from './format.js';
 import { actions, money, moneyCls, categoryOptions, accountOptions, listRow } from './ui-common.js';
 
 // ---------------------------------------------------------------- Liste
@@ -120,6 +122,7 @@ export async function openTxDialog(opts = {}) {
     <label class="chk" id="split-row" data-hide="transfer"><input type="checkbox" name="split"><span>Auf mehrere Kategorien aufteilen (Split)</span></label>
     <div id="splits" class="splits" hidden></div>
     <label class="f"><span>Notiz</span><input name="memo" value="${esc(memo)}"></label>
+    ${editing ? '' : '<label class="chk" id="repeat-row"><input type="checkbox" name="repeat"><span>Jeden Monat wiederholen (Miete, Abo)</span></label>'}
     <p class="err" id="txerr" role="alert" hidden></p>
     <div class="actions">${editing ? '<button type="button" class="btn danger" id="del">Löschen</button>' : ''}<span class="grow"></span>
       ${editing ? '' : '<button type="button" class="btn" id="save-new">Speichern + neue</button>'}<button type="submit" class="btn primary">Speichern</button></div>
@@ -163,6 +166,7 @@ export async function openTxDialog(opts = {}) {
       f.querySelectorAll('[data-hide=transfer]').forEach((n) => { n.hidden = t === 'transfer'; });
       f.querySelector('#l-acc').textContent = t === 'transfer' ? 'Von Konto' : 'Konto';
       const isSplit = el('split').checked && t !== 'transfer';
+      const rr = f.querySelector('#repeat-row'); if (rr) rr.hidden = isSplit;
       f.querySelector('#split-row').hidden = t === 'transfer' || !acc(el('account').value)?.onBudget;
       const showCat = needsCategory() && !isSplit;
       const useChips = showCat && t === 'out' && chipIds.length > 0;
@@ -211,7 +215,7 @@ export async function openTxDialog(opts = {}) {
     });
     f.addEventListener('click', (e) => {
       const chip = e.target.closest('[data-cat]');
-      if (chip) { el('category').value = chip.dataset.cat; userPickedCat = true; layout(); return; }
+      if (chip) { el('category').value = chip.dataset.cat; userPickedCat = true; layout(); if (!editing) { const v = parseAmount(el('amount').value); if (v != null && v !== 0) save(false); } return; }
       if (e.target.closest('[data-more]')) { showAll = !showAll; layout(); return; }
       if (e.target.id === 'add-split') { splitRows.push({ categoryId: '', amount: 0 }); renderSplits(); }
       const rm = e.target.closest('[data-rm]'); if (rm) { splitRows.splice(+rm.dataset.rm, 1); renderSplits(); }
@@ -253,11 +257,24 @@ export async function openTxDialog(opts = {}) {
           }
         });
       } catch (err) { return fail(err.message); }
-      toast(editing ? 'Gespeichert.' : 'Buchung gespeichert.');
+      if (!editing && f.elements.repeat && f.elements.repeat.checked && !el('split').checked) {
+        try { store.mutate((st) => addScheduled(st, { accountId: accId, toAccountId: t === 'transfer' ? el('to').value : null, payee: payeeV, categoryId: el('category').value || null, memo: memoV, amount: t === 'out' ? -abs : abs, frequency: 'monthly', nextDate: addMonthsToDate(dt, 1, +dt.slice(8, 10)) })); }
+        catch (err) { return fail('Buchung gespeichert, aber die Wiederholung nicht: ' + err.message); }
+      }
+      let msg = editing ? 'Gespeichert.' : 'Buchung gespeichert.';
+      if (!editing && f.elements.repeat && f.elements.repeat.checked && !el('split').checked) msg += ' Wiederholt sich jeden Monat.';
+      if (t === 'out' && !el('split').checked) {
+        const cid = el('category').value, av = cid && acc(accId)?.onBudget ? monthView(store.get(), monthOf(dt)).available[cid] : 0;
+        if (av < 0) { toast(`Achtung: «${categoryName(store.get(), cid)}» ist überzogen (${money(av)}).`, 'err'); return finish(); }
+      }
+      toast(msg);
+      return finish();
+      function finish() {
       if (again) {
         el('amount').value = ''; el('payee').value = ''; el('memo').value = ''; splitRows = [{ categoryId: '', amount: 0 }, { categoryId: '', amount: 0 }];
         el('split').checked = false; userPickedCat = false; layout(); el('amount').focus();
       } else close(true);
+      }
     }
     f.addEventListener('submit', (e) => { e.preventDefault(); save(false); });
     const sn = d.querySelector('#save-new'); if (sn) sn.addEventListener('click', () => save(true));
