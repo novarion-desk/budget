@@ -2,7 +2,7 @@
 
 Eigene Budget-App im Stil von YNAB (Umschlag-Budgetierung, Zero-Based Budget): Jeder Franken bekommt einen Job. Läuft als **PWA** (reines HTML, CSS und JavaScript, kein Build-Schritt) auf Handy und Laptop, offline, mit Sicherung als JSON-Datei in Google Drive.
 
-**Stand: Phase 2.** Phase 1 (Umschlag-Budget) plus Sparziele, geplante Buchungen und der einmalige YNAB-Import. Geplant ist noch Phase 3 (Berichte mit Diagrammen).
+**Stand: Phase 3.** Phase 1 (Umschlag-Budget), Phase 2 (Sparziele, geplante Buchungen, einmaliger YNAB-Import) und Phase 3 (Berichte mit Diagrammen, Alter des Geldes) plus neues Layout.
 
 ## Funktionen (Phase 1)
 
@@ -29,6 +29,18 @@ Eigene Budget-App im Stil von YNAB (Umschlag-Budgetierung, Zero-Based Budget): J
   - **Schnellerfassung** zum Abtippen der YNAB-Liste «Scheduled»: Das Fenster bleibt offen (*Speichern + nächste* oder Enter), Konto, Rhythmus und Datum bleiben stehen.
   - **Optional: Import aus YNAB-API-JSON** (`scheduled_transactions` mit `date_next`, `frequency`, `amount` in Milliunits, `payee_name`, `category_name`, `account_name`). Der Token gehört nie ins Repo; die Datei lädst du von Hand und die App liest sie nur lokal.
 - **Einmaliger YNAB-Import** (Mehr → YNAB-Import, oder im Einrichtungsassistenten), siehe unten.
+
+## Funktionen (Phase 3)
+
+- **Berichte** (neuer Tab): Zeitraum *Monat*, *3 Monate* oder *Jahr*, mit Pfeilen verschiebbar. Alle Diagramme zeichnet die App selbst als SVG (`js/charts.js`, keine Bibliothek). Ein Tipp (oder Enter) auf einen Balken oder Punkt zeigt den genauen Betrag, unter jedem Diagramm gibt es «Als Tabelle anzeigen».
+  - *Ausgaben nach Kategorie:* Balkenrangliste, die 8 grössten Kategorien einzeln, der Rest als «Übrige». Netto: Rückerstattungen verringern die Ausgabe.
+  - *Einnahmen gegen Ausgaben:* gruppierte Balken pro Monat (mindestens die letzten 6 Monate, bei «Jahr» 12).
+  - *Vermögen auf Budget-Konten:* Linie mit dem Stand am Monatsende (gleicher Zeitraum).
+  - Kennzahlen Einnahmen, Ausgaben und Saldo des gewählten Zeitraums. Zählt nur Konten im Budget; Startsalden und Überweisungen zwischen Budget-Konten sind weder Einnahme noch Ausgabe, eine Überweisung auf ein Konto ausserhalb des Budgets zählt wie im Budget als Ausgabe ihrer Kategorie. Berechnung: `js/reports.js`, Tests: `tests/reports.test.js`.
+- **Alter des Geldes** (FIFO, in Tagen): Jeder eingenommene Franken wartet in einer Warteschlange, eine Ausgabe verbraucht die ältesten zuerst. Angezeigt wird der betragsgewichtete Durchschnitt der letzten 10 Ausgaben, im Budget unter «Zu verteilen» und in den Berichten. Startsalden haben ein unbekanntes Alter und zählen nicht in den Durchschnitt (solange nur sie ausgegeben werden, steht «–»). Abschaltbar unter Mehr → Darstellung.
+- **Neues Layout** (an Material 3 Expressive angelehnt): untere Navigation mit fünf Tabs (Symbol, Beschriftung, runde Markierung) und seitliche Navigation am Laptop; jede Seite beginnt mit grossem Titel und grauer Beschreibung; Inhalt in runden Karten; alle Listen mit derselben Zeilenstruktur (farbiges Symbol, fetter Name, graue Beschreibung, Wert oder Badge, Pfeil); pro Bereich eine Akzentfarbe (Budget grün, Konten blau, Buchungen violett, Berichte orange), Rot nur für Warnungen und Minusbeträge; Tippflächen mindestens 48 px (in Tabellen am Laptop 40 px).
+- **Design wählbar** unter Mehr → Darstellung: Automatisch (System), Hell, Dunkel, Schwarz (reines Schwarz für OLED). Gilt pro Gerät und gehört nicht zur Sicherung.
+- Abstände, Schriftgrössen, Rundungen und Farben sind CSS-Variablen am Anfang von `css/app.css`.
 
 ## YNAB-Import (einmalig)
 
@@ -69,6 +81,9 @@ js/model.js           Datenmodell, Berechnungen, Prüfungen (ohne Browser, testb
 js/goals.js           Sparziele: Status, nötiger Monatsbetrag, «Alle Ziele füllen» (rein, testbar)
 js/scheduled.js       Geplante Buchungen: Rhythmen, Fälligkeit, Verbuchen (rein, testbar)
 js/ynab.js            YNAB-Import: Dateien lesen, Zustand aufbauen, Kontrolle (rein, testbar)
+js/reports.js         Berichte: Ausgaben nach Kategorie, Einnahmen/Ausgaben, Vermögensverlauf, Alter des Geldes (rein, testbar)
+js/charts.js          SVG-Diagramme als Text (Balken, gruppierte Balken, Linie; rein, testbar)
+js/theme.js           Design Automatisch/Hell/Dunkel/Schwarz
 js/seed.js            Standardkategorien, Demo-Daten
 js/store.js, db.js    Zustand und IndexedDB
 js/drive.js           Google Drive (Anmeldung, Datei lesen/schreiben)

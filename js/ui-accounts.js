@@ -3,18 +3,20 @@ import { esc, modal, toast, confirmDialog } from './dom.js';
 import * as store from './store.js';
 import { addAccount, updateAccount, addStartBalance, accountBalance, getAccount, ACCOUNT_TYPES } from './model.js';
 import { parseAmount, todayISO } from './format.js';
-import { actions, money, moneyCls, emptyHint, typeLabel, nav, rerender } from './ui-common.js';
+import { actions, money, moneyCls, emptyHint, typeLabel, nav, rerender, pageHead, listRow } from './ui-common.js';
 import { filter, txBrowserHtml, bindTxBrowser, openTxDialog } from './ui-tx.js';
 
+const ACC_ICON = { checking: 'konten', savings: 'trend', cash: 'wallet' };
 function accRow(s, a) {
-  return `<button class="arow" data-act="open-account" data-id="${a.id}"><span><b>${esc(a.name)}</b><small>${typeLabel(a.type)}${a.closed ? ' · geschlossen' : ''}</small></span><span class="a ${moneyCls(accountBalance(s, a.id))}">${money(accountBalance(s, a.id))}</span></button>`;
+  const bal = accountBalance(s, a.id);
+  return listRow({ icon: ACC_ICON[a.type] || 'konten', tone: 'konten', title: esc(a.name), desc: typeLabel(a.type) + (a.closed ? ' · geschlossen' : ''), value: money(bal), valueCls: moneyCls(bal), act: 'open-account', id: a.id });
 }
 
 export function renderAccounts(root) {
   const s = store.get();
   const on = s.accounts.filter((a) => a.onBudget && !a.closed), off = s.accounts.filter((a) => !a.onBudget && !a.closed), closed = s.accounts.filter((a) => a.closed);
   const sum = (l) => l.reduce((n, a) => n + accountBalance(s, a.id), 0);
-  root.innerHTML = `<div class="page"><header class="phdr"><h1>Konten</h1><button class="btn primary" data-act="add-account">+ Konto</button></header>
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Konten', desc: 'Wo dein Geld liegt', actions: '<button class="btn primary" data-act="add-account">+ Konto</button>' })}
     ${!s.accounts.length ? emptyHint('Noch keine Konten', 'Lege dein erstes Konto an, zum Beispiel «Privat» (Girokonto), «Sparen» oder «Bargeld».', 'Einrichtung starten', 'wizard') : ''}
     ${on.length ? `<h2 class="sec">Im Budget <span>CHF ${money(sum(on))}</span></h2><div class="card list">${on.map((a) => accRow(s, a)).join('')}</div>` : ''}
     ${off.length ? `<h2 class="sec">Ausserhalb des Budgets <span>CHF ${money(sum(off))}</span></h2><div class="card list">${off.map((a) => accRow(s, a)).join('')}</div>` : ''}
@@ -26,9 +28,8 @@ export function renderAccount(root, id) {
   const s = store.get();
   const a = getAccount(s, id);
   if (!a) { root.innerHTML = `<div class="page">${emptyHint('Konto nicht gefunden', '', 'Zu den Konten', 'goto-accounts')}</div>`; return; }
-  root.innerHTML = `<div class="page"><header class="phdr"><button class="icon" data-act="goto-accounts" aria-label="Zurück">‹</button><h1>${esc(a.name)}</h1>
-      <button class="btn" data-act="edit-account" data-id="${a.id}">Bearbeiten</button></header>
-    <div class="card bal"><span>${typeLabel(a.type)} · ${a.onBudget ? 'im Budget' : 'ausserhalb des Budgets'}${a.closed ? ' · geschlossen' : ''}</span><b class="${moneyCls(accountBalance(s, a.id))}">CHF ${money(accountBalance(s, a.id))}</b></div>
+  root.innerHTML = `<div class="page">${pageHead({ title: a.name, desc: esc(typeLabel(a.type)) + (a.onBudget ? ' · im Budget' : ' · ausserhalb des Budgets'), back: 'goto-accounts', actions: `<button class="btn" data-act="edit-account" data-id="${a.id}">Bearbeiten</button>` })}
+    <div class="card bal"><span>Kontostand${a.closed ? ' · geschlossen' : ''}</span><b class="${moneyCls(accountBalance(s, a.id))}">CHF ${money(accountBalance(s, a.id))}</b></div>
     <p><button class="btn primary" data-act="new-tx" data-acc="${a.id}">+ Buchung</button> <button class="btn" data-act="new-transfer" data-acc="${a.id}">Überweisung</button></p>
     ${txBrowserHtml(s, { fixedAccount: a.id })}</div>`;
   bindTxBrowser(root, { fixedAccount: a.id });
@@ -36,7 +37,7 @@ export function renderAccount(root, id) {
 
 export function renderAllTx(root) {
   const s = store.get();
-  root.innerHTML = `<div class="page"><header class="phdr"><h1>Buchungen</h1><button class="btn primary" data-act="new-tx">+ Buchung</button></header>${txBrowserHtml(s)}</div>`;
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Buchungen', desc: 'Alle Ein- und Ausgaben, mit Suche und Filter', actions: '<button class="btn primary" data-act="new-tx">+ Buchung</button>' })}${txBrowserHtml(s)}</div>`;
   bindTxBrowser(root);
 }
 

@@ -72,13 +72,14 @@ export function groupedBars(rows, { width = 340, height = 220 } = {}) {
   const gw = plotW / rows.length;
   const bw = Math.max(4, Math.min(18, (gw * 0.72 - 2) / 2));
   const skip = gw >= 30 ? 1 : 2;
+  const labelled = (i) => (rows.length - 1 - i) % skip === 0;      // vom letzten Monat aus gezählt
   const groups = rows.map((r, i) => {
     const gx = left + i * gw, cx = gx + gw / 2;
     const bar = (v, x, c) => { const p = barPath(x, y(v), bw, y(0) - y(v), Math.min(4, bw / 2)); return p ? `<path class="bar ${c}" d="${p}"/>` : ''; };
     return mark(i, `${r.label}: Einnahmen ${formatAmount(r.a)}, Ausgaben ${formatAmount(r.b)}`,
       `<rect class="hit" x="${r1(gx)}" y="${top}" width="${r1(gw)}" height="${r1(plotH + bottom)}"/>` +
       bar(r.a, cx - bw - 1, 's1') + bar(r.b, cx + 1, 's2') +
-      (i % skip === 0 ? `<text class="axis" x="${r1(cx)}" y="${height - 6}" text-anchor="middle">${esc(r.label)}</text>` : ''));
+      (labelled(i) ? `<text class="axis" x="${r1(cx)}" y="${height - 6}" text-anchor="middle">${esc(r.label)}</text>` : ''));
   }).join('');
   return svg(width, height, gridLines(scale, y, left, width, 4) + groups, 'grouped');
 }
@@ -94,13 +95,13 @@ export function lineChart(points, { width = 340, height = 200 } = {}) {
   const y = (v) => top + plotH - ((v - scale.min) / (scale.max - scale.min)) * plotH;
   const x = (i) => (n === 1 ? left + plotW / 2 : left + 10 + (i * (plotW - 20)) / (n - 1));
   const slot = Math.max(28, plotW / n);
-  const skip = Math.max(1, Math.ceil((n * 46) / plotW));
+  const skip = Math.max(1, Math.ceil((n * 40) / plotW));
   const path = points.map((p, i) => (i ? 'L' : 'M') + r1(x(i)) + ' ' + r1(y(p.value))).join('');
   const marks = points.map((p, i) => mark(i, `${p.label}: ${formatAmount(p.value)}`,
     `<rect class="hit" x="${r1(x(i) - slot / 2)}" y="${top}" width="${r1(slot)}" height="${r1(plotH + bottom)}"/>` +
     `<line class="cross" x1="${r1(x(i))}" x2="${r1(x(i))}" y1="${top}" y2="${r1(top + plotH)}"/>` +
     `<circle class="dot" cx="${r1(x(i))}" cy="${r1(y(p.value))}" r="5"/>` +
-    (i % skip === 0 || i === n - 1 && (n - 1) % skip === 0 ? `<text class="axis" x="${r1(x(i))}" y="${height - 6}" text-anchor="middle">${esc(p.label)}</text>` : ''),
+    ((n - 1 - i) % skip === 0 ? `<text class="axis" x="${r1(x(i))}" y="${height - 6}" text-anchor="middle">${esc(p.label)}</text>` : ''),
     'pt' + (i === n - 1 ? ' last' : ''))).join('');
   return svg(width, height, gridLines(scale, y, left, width, 8) + `<path class="line l1" d="${path}"/>` + marks, 'line');
 }

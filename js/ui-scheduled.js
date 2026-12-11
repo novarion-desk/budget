@@ -8,7 +8,7 @@ import {
 } from './scheduled.js';
 import { parseYnabScheduled, importScheduled } from './ynab.js';
 import { parseAmount, amountToInput, formatDate, todayISO, addDays } from './format.js';
-import { actions, money, moneyCls, categoryOptions, accountOptions, emptyHint, nav, rerender } from './ui-common.js';
+import { actions, money, moneyCls, categoryOptions, accountOptions, emptyHint, nav, rerender, pageHead, listRow } from './ui-common.js';
 
 // ---------------------------------------------------------------- Anzeige
 function title(s, x) {
@@ -24,11 +24,11 @@ const amountOf = (x) => x.amount;
 
 function rowHtml(s, x, date, { overdue = false, extra = '' } = {}) {
   const missing = !x.toAccountId && !x.categoryId && getAccount(s, x.accountId)?.onBudget;
-  return `<button class="txrow sched" data-act="edit-sched" data-id="${x.id}">
-    <span class="d">${formatDate(date).slice(0, 5)}</span>
-    <span class="p"><b>${esc(title(s, x))}</b><small>${esc(FREQUENCIES[x.frequency].label)}${x.memo ? ' · ' + esc(x.memo) : ''}</small></span>
-    <span class="c ${missing ? 'neg' : ''}">${esc(sub(s, x))}${overdue ? '<small class="gwarn">fällig</small>' : ''}${extra}</span>
-    <span class="a ${x.toAccountId ? 'zero' : moneyCls(amountOf(x))}">${money(amountOf(x))}</span></button>`;
+  const parts = [formatDate(date).slice(0, 5), FREQUENCIES[x.frequency].label, sub(s, x)].filter(Boolean).map(esc);
+  if (missing) parts[parts.length - 1] = `<span class="neg">${parts[parts.length - 1]}</span>`;
+  if (overdue) parts.unshift('<span class="gwarn">fällig</span>');
+  return listRow({ icon: x.toAccountId ? 'transfer' : 'calendar', tone: overdue ? 'warn' : 'buchungen', title: esc(title(s, x)), desc: parts.join(' · ') + extra,
+    value: money(amountOf(x)), valueCls: x.toAccountId ? 'zero' : moneyCls(amountOf(x)), act: 'edit-sched', id: x.id });
 }
 
 export function renderScheduled(root) {
@@ -37,13 +37,13 @@ export function renderScheduled(root) {
   const due = dueScheduled(s, today);
   const up = upcomingScheduled(s, today, addDays(today, 60), 60);
   const all = [...s.scheduled].sort((a, b) => (a.nextDate < b.nextDate ? -1 : a.nextDate > b.nextDate ? 1 : 0));
-  root.innerHTML = `<div class="page"><header class="phdr"><button class="icon" data-act="goto-more" aria-label="Zurück">‹</button><h1>Geplante Buchungen</h1><button class="btn primary" data-act="new-sched">+ Neu</button></header>
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Geplante Buchungen', desc: 'Miete, Abos und Daueraufträge', back: 'goto-more', actions: '<button class="btn primary" data-act="new-sched">+ Neu</button>' })}
     ${due.length ? `<button class="banner" data-act="open-due">${due.length === 1 ? '1 Buchung ist' : due.length + ' Buchungen sind'} fällig. Jetzt prüfen</button>` : ''}
     ${!s.accounts.length ? emptyHint('Noch keine Konten', 'Lege zuerst ein Konto an.', 'Einrichtung starten', 'wizard') : !s.scheduled.length ? `<div class="card"><p><b>Noch nichts geplant.</b> Miete, Krankenkasse, Abos und Daueraufträge legst du hier einmal an. Wenn ein Termin fällig ist, schlägt dir die App die Buchung beim Öffnen vor.</p>
       <p class="muted">Kommst du von YNAB? Die Liste «Scheduled» ist nicht im Export. Tippe sie mit der Schnellerfassung ab (mehrere hintereinander, ohne Dialogwechsel).</p></div>` : ''}
     <div class="actions wrap"><button class="btn" data-act="quick-sched">Schnellerfassung (YNAB-Liste abtippen)</button><button class="btn" data-act="import-sched-json">Aus YNAB-JSON laden …</button></div>
-    ${up.length ? `<h2 class="sec">Nächste 60 Tage</h2><div class="txlist">${up.map((e) => rowHtml(s, s.scheduled.find((x) => x.id === e.id), e.date, { overdue: e.overdue })).join('')}</div>` : ''}
-    ${all.length ? `<h2 class="sec">Alle Vorlagen <span>${all.length}</span></h2><div class="txlist">${all.map((x) => rowHtml(s, x, x.nextDate, { overdue: x.nextDate <= today })).join('')}</div>` : ''}</div>`;
+    ${up.length ? `<h2 class="sec">Nächste 60 Tage</h2><div class="card list">${up.map((e) => rowHtml(s, s.scheduled.find((x) => x.id === e.id), e.date, { overdue: e.overdue })).join('')}</div>` : ''}
+    ${all.length ? `<h2 class="sec">Alle Vorlagen <span>${all.length}</span></h2><div class="card list">${all.map((x) => rowHtml(s, x, x.nextDate, { overdue: x.nextDate <= today })).join('')}</div>` : ''}</div>`;
 }
 
 // ---------------------------------------------------------------- Erfassen / Bearbeiten
