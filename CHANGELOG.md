@@ -1,11 +1,16 @@
 # Changelog
 
-## 3.2.0 – Schnell erfassen, Konten, Cloud-Login (2026-12-11)
+## 3.3.0 – Schnell erfassen, Konten, Cloud-Login (2026-12-11)
 
 - **Schnell erfassen:** Betrag zuerst mit Fokus, Favoriten-Kategorien (★ unter Mehr → Kategorien, sonst die meistgenutzten) als Ein-Tipp-Knöpfe; Tipp auf Favorit speichert sofort, wenn der Betrag steht. Hinweis, wenn eine Kategorie dadurch überzogen wird. Schalter «Jeden Monat wiederholen».
 - **Konten:** Gesamtübersicht, wählbares Hauptkonto (Standard beim Erfassen).
 - **Zukunftsdatum:** Buchungen nach heute sind «vorgemerkt» und zählen erst am Datum zum Kontostand.
 - **Firebase-Login und Abgleich** für zwei Personen (E-Mail/Passwort, Firestore `households/{id}`), mit `firestore.rules`. Aktiv, sobald `js/firebase-config.js` ausgefüllt ist. Firebase-SDK lokal gebündelt (`js/vendor/firebase.js`, offline nutzbar). Service-Worker-Cache `budget-v8`.
+
+## 3.2.0 – Design «Himmel» (2026-12-11)
+
+- Heller, luftiger Stil: leicht bläulicher Hintergrund, rundere Karten, weiche blaue Schatten.
+- Neues Logo mit blauem Farbverlauf (kein Grün); App-Symbole neu erzeugt. Cache `budget-v5`.
 
 ## 3.1.0 – Blaue Farbpalette (2026-12-11)
 
