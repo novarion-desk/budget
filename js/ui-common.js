@@ -20,7 +20,7 @@ export const icon = (name, cls = '') => `<svg class="ic${cls ? ' ' + cls : ''}" 
  */
 export function pageHead({ title, desc = '', back = '', actions: acts = '' }) {
   return `<header class="phdr">${back ? `<button class="icon back" data-act="${back}" aria-label="Zurück">${icon('back')}</button>` : ''}
-    <div class="ptitle"><h1>${esc(title)}</h1>${desc ? `<p class="pdesc">${desc}</p>` : ''}</div>${canUndo() ? '<button class="icon undo" data-act="undo" aria-label="Rückgängig" title="Rückgängig (Strg+Z)">↶</button>' : ''}${canRedo() ? '<button class="icon undo" data-act="redo" aria-label="Vorwärts" title="Vorwärts (Strg+Y)">↷</button>' : ''}${acts}</header>`;
+    <div class="ptitle"><h1>${esc(title)}</h1>${desc ? `<p class="pdesc">${desc}</p>` : ''}</div>${title === 'Einstellungen' ? '' : '<a class="icon gear" href="#einstellungen" aria-label="Einstellungen" title="Einstellungen">⚙</a>'}${canUndo() ? '<button class="icon undo" data-act="undo" aria-label="Rückgängig" title="Rückgängig (Strg+Z)">↶</button>' : ''}${canRedo() ? '<button class="icon undo" data-act="redo" aria-label="Vorwärts" title="Vorwärts (Strg+Y)">↷</button>' : ''}${acts}</header>`;
 }
 
 /**

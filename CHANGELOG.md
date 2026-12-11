@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.15.0 – Einstellungen (2026-12-11)
+
+- **Zahnrad ⚙** oben auf jeder Seite (und neben der Wolke am Laptop) öffnet die neue Seite **Einstellungen**: KI-Assistent und Schlüssel, Anmeldung und Abgleich, Drive, Sicherung, Darstellung, Daten und ein Hinweis zur Lohn-Regel. Auch unter Mehr → «Einstellungen». Mehr enthält jetzt nur noch Kategorien, Konten, Geplantes, Einrichtungsassistent und YNAB-Import. Die Wolke führt zu den Einstellungen. Cache `budget-v23`.
+
 ## 3.14.0 – Automatischer Abgleich bei jeder Anmeldung (2026-12-11)
 
 - **Wer sich mit seinem Konto anmeldet, gleicht überall automatisch ab.** Beim ersten Anmelden legt die App still einen Haushalt nur für dich an (oder nimmt den bestehenden). Handy und Laptop mit derselben E-Mail zeigen dieselben Daten, ohne Pop-up und ohne «Haushalt anlegen».

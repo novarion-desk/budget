@@ -33,42 +33,50 @@ export function driveStatusText() {
 
 export function renderMore(root) {
   const s = store.get();
-  const connected = drive.wasConnected();
   const due = dueScheduled(s, todayISO());
-  const theme = getTheme();
-  root.innerHTML = `<div class="page">${pageHead({ title: 'Mehr', desc: 'Kategorien, Sicherung und Einstellungen' })}
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Mehr', desc: 'Kategorien, Konten, Geplantes und Import' })}
     <div class="card list">
       ${listRow({ icon: 'folder', tone: 'budget', title: 'Kategorien', desc: 'Gruppen, Kategorien und Sparziele verwalten', act: 'goto-categories' })}
       ${listRow({ icon: 'konten', tone: 'konten', title: 'Konten', desc: 'Konten verwalten und Überweisungen', act: 'goto-accounts' })}
       ${listRow({ icon: 'calendar', tone: 'buchungen', title: 'Geplante Buchungen', desc: s.scheduled.length ? s.scheduled.length + ' Vorlagen' : 'Miete, Abos, Daueraufträge', value: due.length ? `<span class="badge">${due.length} fällig</span>` : '', act: 'goto-scheduled' })}
+      ${listRow({ icon: 'check', tone: 'ok', title: 'Einstellungen', desc: 'KI-Schlüssel, Anmeldung und Abgleich, Sicherung, Darstellung', act: 'goto-settings' })}
       ${listRow({ icon: 'check', tone: 'ok', title: 'Einrichtungsassistent', desc: 'Konten, Startsalden und Verteilung (erneut) durchgehen', act: 'wizard' })}
     </div>
+    <h2 class="sec">Von YNAB umsteigen</h2>
+    <div class="card"><p class="muted">Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.</p>
+      <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
+    <p class="muted center">Budget · Version 3.15 · ${s.transactions.length} Buchungen</p></div>`;
+}
+
+export function renderSettings(root) {
+  const s = store.get();
+  const connected = drive.wasConnected();
+  const theme = getTheme();
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Einstellungen', desc: 'KI, Konto, Sicherung und Darstellung an einem Ort' })}
+    <div class="card"><p class="muted">Lohn-Regel: Wählst du bei einer Einnahme «Lohn», zählt sie immer für den Folgemonat bei «Zu verteilen». «Einnahme» zählt für den laufenden Monat.</p></div>
+    ${aiCardHtml()}
+    ${cloudCardHtml()}
+    <h2 class="sec">Abgleich über Google Drive (zusätzlich)</h2>
+    <div class="card" id="drivecard"><p id="drivestatus">${esc(driveStatusText())}</p>
+      <p class="muted">Eine unverschlüsselte JSON-Datei «budget-backup.json» im Drive-Ordner «${esc(drive.folderName)}». Handy und Laptop nutzen dieselbe Datei. Bei einem neueren Stand fragt die App, bevor sie etwas überschreibt.</p>
+      <div class="actions wrap"><button class="btn primary" data-act="drive-sync">${connected ? 'Jetzt mit Drive abgleichen' : 'Mit Google Drive verbinden'}</button>${connected ? '<button class="btn" data-act="drive-off">Trennen</button>' : ''}</div></div>
+    ${backupCardHtml()}
+    <div class="card"><div class="actions wrap"><button class="btn" data-act="restore" id="restore-btn" hidden>Vorherigen Stand wiederherstellen</button></div>
+      <p class="muted">Vor einem Import, Ersetzen oder Löschen legt die App den jetzigen Stand zur Sicherheit ab.</p></div>
     <h2 class="sec">Darstellung</h2>
     <div class="card">
       <div class="seg" role="radiogroup" aria-label="Design">${Object.entries(THEMES).map(([k, v]) => `<label><input type="radio" name="theme" value="${k}"${k === theme ? ' checked' : ''}><span>${v}</span></label>`).join('')}</div>
       <label class="toggle"><span>Alter des Geldes im Budget anzeigen<br><small class="muted">Wie alt die zuletzt ausgegebenen Franken im Schnitt sind</small></span><input type="checkbox" id="showage"${s.settings.showAge !== false ? ' checked' : ''}></label>
     </div>
-    ${cloudCardHtml()}
-    <h2 class="sec">Sicherung in Google Drive</h2>
-    <div class="card" id="drivecard"><p id="drivestatus">${esc(driveStatusText())}</p>
-      <p class="muted">Eine unverschlüsselte JSON-Datei «budget-backup.json» im Drive-Ordner «${esc(drive.folderName)}». Handy und Laptop nutzen dieselbe Datei. Bei einem neueren Stand fragt die App, bevor sie etwas überschreibt.</p>
-      <div class="actions wrap"><button class="btn primary" data-act="drive-sync">${connected ? 'Jetzt mit Drive abgleichen' : 'Mit Google Drive verbinden'}</button>${connected ? '<button class="btn" data-act="drive-off">Trennen</button>' : ''}</div></div>
-    ${aiCardHtml()}
-    ${backupCardHtml()}
-    <div class="card"><div class="actions wrap"><button class="btn" data-act="restore" id="restore-btn" hidden>Vorherigen Stand wiederherstellen</button></div>
-      <p class="muted">Vor einem Import, Ersetzen oder Löschen legt die App den jetzigen Stand zur Sicherheit ab.</p></div>
-    <h2 class="sec">Von YNAB umsteigen</h2>
-    <div class="card"><p class="muted">Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.</p>
-      <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 3.14 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.15 · ${s.transactions.length} Buchungen</p></div>`;
   root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
   root.querySelector('#showage').addEventListener('change', (e) => store.mutate((st) => { st.settings.showAge = e.target.checked; }));
-  store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });
-}
+  store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });}
 
 actions['goto-categories'] = () => nav.go('#kategorien');
+actions['goto-settings'] = () => nav.go('#einstellungen');
 actions['ynab-import'] = async () => { const { openYnabImport } = await import('./ui-import.js'); if (await openYnabImport()) rerender.fn(); };
 actions['c-goal'] = (el) => openGoalDialog(el.dataset.id);
 actions['drive-sync'] = async (el) => { el.disabled = true; await sync.connect(); el.disabled = false; rerender.fn(); if (sync.status.state === 'idle') toast('Mit Drive abgeglichen.'); else if (sync.status.state === 'error') toast(sync.status.message, 'err'); };

@@ -303,3 +303,5 @@ body.gated .fab{display:none}
 .bkrow>span{flex:1;min-width:0}
 .chip.restore{background:#dff5e6;color:#1b6b3a}.chip.remove{background:#fde2e2;color:#a12b2b}.chip.change{background:var(--soft);color:var(--ink)}
 .bkrow .chip{font-style:normal;font-size:.7rem;padding:2px 8px;border-radius:var(--r-pill);white-space:nowrap}
+a.icon.gear,.brand .gear{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-size:1.25rem;color:var(--muted)}
+.brand .gear{margin-left:var(--s2)}
