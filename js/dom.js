@@ -63,6 +63,20 @@ export function pickTextFile(accept = '.json,application/json') {
   });
 }
 
+/** Eine oder mehrere Dateien wählen und als Bytes lesen: [{name, buffer}] (leer beim Abbrechen). */
+export function pickFiles({ accept = '.csv,.tsv,.txt,text/csv', multiple = true } = {}) {
+  return new Promise((resolve) => {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = multiple;
+    i.onchange = async () => {
+      const out = [];
+      for (const f of i.files) out.push({ name: f.name, buffer: await f.arrayBuffer() });
+      resolve(out);
+    };
+    i.oncancel = () => resolve([]);
+    i.click();
+  });
+}
+
 /** Texteingabe-Dialog. Gibt den Text zurück oder undefined beim Abbrechen. */
 export function promptDialog(title, label, value = '', okLabel = 'OK') {
   return modal(title, `<form novalidate><label class="f"><span>${esc(label)}</span><input name="v" value="${esc(value)}" autofocus></label><div class="actions"><span class="grow"></span><button class="btn primary" type="submit">${esc(okLabel)}</button></div></form>`,

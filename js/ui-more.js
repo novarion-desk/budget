@@ -6,6 +6,8 @@ import * as drive from './drive.js';
 import { addGroup, addCategory, renameGroup, renameCategory, setHidden, moveSort, moveCategoryToGroup, deleteCategory, deleteGroup, categoryUsed, emptyState } from './model.js';
 import { addDefaultCategories, demoState } from './seed.js';
 import { todayISO } from './format.js';
+import { dueScheduled } from './scheduled.js';
+import { goalLabel, openGoalDialog } from './ui-goals.js';
 import { actions, nav, rerender, emptyHint } from './ui-common.js';
 
 const fmtTime = (iso) => { if (!iso) return 'noch nie'; const d = new Date(iso); return d.toLocaleDateString('de-CH') + ' ' + d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }); };
@@ -25,10 +27,12 @@ export function driveStatusText() {
 export function renderMore(root) {
   const s = store.get();
   const connected = drive.wasConnected();
+  const due = dueScheduled(s, todayISO());
   root.innerHTML = `<div class="page"><header class="phdr"><h1>Mehr</h1></header>
     <div class="card menu">
       <button data-act="goto-categories"><b>Kategorien</b><small>Gruppen und Kategorien anlegen, umbenennen, sortieren, ausblenden</small></button>
       <button data-act="goto-accounts"><b>Konten</b><small>Konten verwalten und Überweisungen</small></button>
+      <button data-act="goto-scheduled"><b>Geplante Buchungen</b><small>${s.scheduled.length ? s.scheduled.length + ' Vorlagen' : 'Miete, Abos, Daueraufträge'}${due.length ? ` · <span class="gwarn">${due.length} fällig</span>` : ''}</small></button>
       <button data-act="wizard"><b>Einrichtungsassistent</b><small>Konten, Startsalden und Verteilung (erneut) durchgehen</small></button>
     </div>
     <h2 class="sec">Sicherung in Google Drive</h2>
@@ -38,13 +42,18 @@ export function renderMore(root) {
     <h2 class="sec">Datei-Export und -Import</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="export">Als JSON exportieren</button><button class="btn" data-act="import">JSON importieren …</button><button class="btn" data-act="restore" id="restore-btn" hidden>Vorherigen Stand wiederherstellen</button></div>
       <p class="muted">Der Import ersetzt alle Daten auf diesem Gerät, vorher wird der aktuelle Stand zur Sicherheit zwischengespeichert.</p></div>
+    <h2 class="sec">Von YNAB umsteigen</h2>
+    <div class="card"><p class="muted">Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.</p>
+      <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 1.0 (Phase 1) · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 2.0 (Phase 2) · ${s.transactions.length} Buchungen</p></div>`;
   store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });
 }
 
 actions['goto-categories'] = () => nav.go('#kategorien');
+actions['ynab-import'] = async () => { const { openYnabImport } = await import('./ui-import.js'); if (await openYnabImport()) rerender.fn(); };
+actions['c-goal'] = (el) => openGoalDialog(el.dataset.id);
 actions['drive-sync'] = async (el) => { el.disabled = true; await sync.connect(); el.disabled = false; rerender.fn(); if (sync.status.state === 'idle') toast('Mit Drive abgeglichen.'); else if (sync.status.state === 'error') toast(sync.status.message, 'err'); };
 actions['drive-off'] = async () => { if (await confirmDialog('Die Verbindung zu Drive trennen? Die Datei in Drive bleibt erhalten.', 'Trennen')) { sync.disconnect(); rerender.fn(); } };
 actions.export = () => { download('budget-' + todayISO() + '.json', JSON.stringify(store.makeDocument(), null, 1)); toast('Exportiert.'); };
@@ -83,10 +92,11 @@ export function renderCategories(root) {
         <button class="icon" data-act="g-rename" data-id="${g.id}" aria-label="Umbenennen">✎</button><button class="icon" data-act="g-hide" data-id="${g.id}" aria-label="Ein-/Ausblenden">${g.hidden ? '👁' : '🚫'}</button>
         ${cats.length ? '' : `<button class="icon" data-act="g-del" data-id="${g.id}" aria-label="Löschen">🗑</button>`}</span></div>
         ${cats.map((c, ci) => `<div class="cr${c.hidden ? ' dim' : ''}"><span>${esc(c.name)}${c.hidden ? ' <small>(ausgeblendet)</small>' : ''}</span><span class="tools">
+          <button class="icon" data-act="c-goal" data-id="${c.id}" aria-label="Sparziel">🎯</button>
           <button class="icon" data-act="c-up" data-id="${c.id}" ${ci === 0 ? 'disabled' : ''} aria-label="Nach oben">↑</button><button class="icon" data-act="c-down" data-id="${c.id}" ${ci === cats.length - 1 ? 'disabled' : ''} aria-label="Nach unten">↓</button>
           <button class="icon" data-act="c-rename" data-id="${c.id}" aria-label="Umbenennen">✎</button><button class="icon" data-act="c-group" data-id="${c.id}" aria-label="In andere Gruppe">⇄</button>
           <button class="icon" data-act="c-hide" data-id="${c.id}" aria-label="Ein-/Ausblenden">${c.hidden ? '👁' : '🚫'}</button>
-          ${categoryUsed(s, c.id) ? '' : `<button class="icon" data-act="c-del" data-id="${c.id}" aria-label="Löschen">🗑</button>`}</span></div>`).join('')}
+          ${categoryUsed(s, c.id) ? '' : `<button class="icon" data-act="c-del" data-id="${c.id}" aria-label="Löschen">🗑</button>`}</span></div>${c.goal ? `<div class="goaltag">🎯 Ziel: ${esc(goalLabel(c))}</div>` : ''}`).join('')}
         <button class="btn small" data-act="add-cat" data-id="${g.id}">+ Kategorie</button></div>`;
     }).join('')}
     ${groups.length ? '<p><button class="btn" data-act="defaults">Standardkategorien ergänzen</button></p>' : ''}</div>`;

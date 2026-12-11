@@ -5,6 +5,10 @@ import { monthView, setAssigned, moveMoney, getCategory } from './model.js';
 import { formatMonth, addMonths, currentMonth, parseAmount, amountToInput } from './format.js';
 import { actions, money, moneyCls, categoryOptions, emptyHint, focusNext, rerender, nav } from './ui-common.js';
 import { filter, txListHtml, openTxDialog } from './ui-tx.js';
+import { goalStatus, goalSummary } from './goals.js';
+import { goalRowHtml, goalSummaryHtml, ctx as goalCtx } from './ui-goals.js';
+import { dueScheduled } from './scheduled.js';
+import { todayISO } from './format.js';
 
 export const view = { month: currentMonth(), selected: '' };
 
@@ -23,7 +27,10 @@ export function renderBudget(root) {
     return;
   }
   const m = view.month;
+  goalCtx.month = m;
   const v = monthView(s, m);
+  const gsum = goalSummary(s, m, v);
+  const due = dueScheduled(s, todayISO());
   const groups = [...s.groups].sort((a, b) => a.sort - b.sort);
   let rows = '';
   let tAsg = 0, tAct = 0, tAv = 0;
@@ -40,7 +47,8 @@ export function renderBudget(root) {
         <button class="cname" data-act="sel-cat" data-id="${c.id}" title="Buchungen dieser Kategorie anzeigen">${esc(c.name)}${c.hidden ? ' <small>(ausgeblendet)</small>' : ''}${ac ? `<span class="mact">Aktivität ${money(ac)}</span>` : ''}</button>
         <input class="amt" inputmode="decimal" data-fk="a-${c.id}" data-cat="${c.id}" aria-label="Zugewiesen ${esc(c.name)}" value="${a ? esc(amountToInput(a)) : ''}" placeholder="0.00">
         <span class="act ${moneyCls(ac)}" data-label="Aktivität">${ac ? money(ac) : '–'}</span>
-        <button class="avail ${over ? 'neg' : av > 0 ? 'pos' : 'zero'}" data-act="move" data-id="${c.id}" data-label="Verfügbar" aria-label="Geld verschieben ${esc(c.name)}">${money(av)}</button></div>`;
+        <button class="avail ${over ? 'neg' : av > 0 ? 'pos' : 'zero'}" data-act="move" data-id="${c.id}" data-label="Verfügbar" aria-label="Geld verschieben ${esc(c.name)}">${money(av)}</button>
+        ${c.goal && !c.hidden ? goalRowHtml({ ...goalStatus(s, m, c.id, v), category: c }) : ''}</div>`;
     }).join('');
     tAsg += ga; tAct += gc; tAv += gv;
     rows += `<div class="grow-h" role="row"><b>${esc(g.name)}</b><span>${money(ga)}</span><span>${money(gc)}</span><span>${money(gv)}</span></div>${crow}`;
@@ -52,14 +60,16 @@ export function renderBudget(root) {
       <header class="mhdr"><button class="icon" data-act="prev-month" aria-label="Vormonat">‹</button>
         <h1>${formatMonth(m)}</h1><button class="icon" data-act="next-month" aria-label="Folgemonat">›</button>
         ${m !== currentMonth() ? '<button class="btn small" data-act="this-month">Heute</button>' : ''}</header>
+      ${due.length ? `<button class="banner" data-act="open-due">${due.length === 1 ? '1 geplante Buchung ist' : due.length + ' geplante Buchungen sind'} fällig. Jetzt prüfen</button>` : ''}
       ${rtaBox(v)}
+      ${goalSummaryHtml(gsum, m)}
       <div class="tbl" role="table">
         <div class="thead" role="row"><span>Kategorie</span><span>Zugewiesen</span><span>Aktivität</span><span>Verfügbar</span></div>
         ${rows || '<div class="empty small"><p>Keine Kategorien. Unter Mehr → Kategorien anlegen.</p></div>'}
         <div class="tfoot" role="row"><b>Total</b><span>${money(tAsg)}</span><span>${money(tAct)}</span><span>${money(tAv)}</span></div>
       </div>
       <button class="btn mobile-only" data-act="to-list">Buchungen ${formatMonth(m)} anzeigen</button>
-      <p class="hint">Tipp: In «Zugewiesen» tippen und den Betrag eingeben. Mit ↑ ↓ oder Enter springst du zur nächsten Zeile. Ein Tipp auf «Verfügbar» verschiebt Geld zwischen Kategorien. Ein Minus bleibt im Folgemonat bestehen.</p>
+      <p class="hint">Tipp: In «Zugewiesen» tippen und den Betrag eingeben. Mit ↑ ↓ oder Enter springst du zur nächsten Zeile. Ein Tipp auf «Verfügbar» verschiebt Geld zwischen Kategorien. Ein Minus bleibt im Folgemonat bestehen. Sparziele setzt du unter Mehr → Kategorien (🎯) oder mit einem Tipp auf den Balken.</p>
     </section>
     <aside class="pane txs"><div class="pane-h"><h2>Buchungen ${formatMonth(m)}${sel ? ' · ' + esc(sel.name) : ''}</h2>${sel ? '<button class="btn small" data-act="sel-cat" data-id="">Alle</button>' : ''}</div>${txs}</aside>
   </div>`;

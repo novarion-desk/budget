@@ -2,7 +2,7 @@
 
 Eigene Budget-App im Stil von YNAB (Umschlag-Budgetierung, Zero-Based Budget): Jeder Franken bekommt einen Job. Läuft als **PWA** (reines HTML, CSS und JavaScript, kein Build-Schritt) auf Handy und Laptop, offline, mit Sicherung als JSON-Datei in Google Drive.
 
-**Stand: Phase 1.** Geplant sind Phase 2 (Sparziele, geplante Transaktionen, einmaliger YNAB-Import) und Phase 3 (Berichte mit Diagrammen).
+**Stand: Phase 2.** Phase 1 (Umschlag-Budget) plus Sparziele, geplante Buchungen und der einmalige YNAB-Import. Geplant ist noch Phase 3 (Berichte mit Diagrammen).
 
 ## Funktionen (Phase 1)
 
@@ -16,6 +16,34 @@ Eigene Budget-App im Stil von YNAB (Umschlag-Budgetierung, Zero-Based Budget): J
 - **Sicherung:** JSON-Export/-Import und **Google Drive** (unverschlüsselt, siehe unten). Vor jedem Import oder Laden wird der alte Stand zwischengespeichert («Vorherigen Stand wiederherstellen»).
 - **Demo-Daten** unter Mehr.
 - Hell/dunkel nach System. Handy: Navigation unten, grosse Tippflächen. Laptop (ab ca. 900 px): Seitenleiste, Budgettabelle und Buchungen nebeneinander, Tastatur: in der Budgettabelle ↑ ↓ Enter, **N** für eine neue Buchung.
+
+## Funktionen (Phase 2)
+
+- **Sparziele pro Kategorie** (Mehr → Kategorien → 🎯, oder Tipp auf den Balken in der Monatsansicht). Drei Arten:
+  - *Monatlich:* jeden Monat soll mindestens der Betrag zugewiesen werden (Miete, Abos). Gedeckt, sobald «Zugewiesen» den Betrag erreicht.
+  - *Bis Datum:* Gesamtbetrag bis zu einem Datum. Die App rechnet den nötigen Monatsbetrag aus: (Ziel − Verfügbar zu Monatsbeginn) ÷ verbleibende Monate, aufgerundet, der Fälligkeitsmonat zählt mit. Nach dem Datum wird der Rest sofort verlangt.
+  - *Mindestbestand:* Verfügbar soll nicht unter den Betrag fallen. Fehlt etwas (auch durch ein mitgenommenes Minus oder eine Ausgabe), zeigt die App den Auffüllbetrag.
+  - In der Monatsansicht: Fortschrittsbalken pro Kategorie, «Es fehlen CHF …» in Gelb, «gedeckt» in Grün, eine Zusammenfassung über der Tabelle und der Knopf **«Alle Ziele füllen»**. Er weist die fehlenden Beträge der Reihe nach (Reihenfolge der Kategorien) zu, soweit «Zu verteilen» reicht; die letzte Kategorie bekommt dann nur den Rest.
+- **Geplante Buchungen** (Mehr → Geplante Buchungen): einmalig, täglich, wöchentlich, alle 2/4 Wochen, monatlich, alle 2/3/4/6 Monate, jährlich, alle 2 Jahre; Ausgabe, Einnahme oder Überweisung. Monatsrhythmen halten den Ankertag (31.01. → 28.02. → 31.03., Schaltjahr inbegriffen).
+  - **Fällige Termine** schlägt die App beim Öffnen vor (und wenn du nach längerer Zeit zurückkehrst): *Übernehmen*, *Ändern* (nur für diese eine Buchung) oder *Überspringen*; «Alle übernehmen». **Verpasste Termine** werden nachgeholt, einer nach dem anderen mit dem ursprünglichen Datum. Einmalige Vorlagen verschwinden danach.
+  - **Schnellerfassung** zum Abtippen der YNAB-Liste «Scheduled»: Das Fenster bleibt offen (*Speichern + nächste* oder Enter), Konto, Rhythmus und Datum bleiben stehen.
+  - **Optional: Import aus YNAB-API-JSON** (`scheduled_transactions` mit `date_next`, `frequency`, `amount` in Milliunits, `payee_name`, `category_name`, `account_name`). Der Token gehört nie ins Repo; die Datei lädst du von Hand und die App liest sie nur lokal.
+- **Einmaliger YNAB-Import** (Mehr → YNAB-Import, oder im Einrichtungsassistenten), siehe unten.
+
+## YNAB-Import (einmalig)
+
+Dateien: in YNAB im Browser *Export Plan* → zwei Dateien, die **Plan-Datei** (`Month, Category Group/Category, Category Group, Category, Budgeted, Activity, Available`) und die **Register-Datei** (`Account, Flag, Date, Payee, Category Group/Category, Category Group, Category, Memo, Outflow, Inflow, Cleared`). Beide gleichzeitig oder nacheinander wählen; die App erkennt sie an den Spalten. Ziele, Notizen zu Kategorien und geplante Buchungen sind nicht im Export.
+
+Tolerant gelesen werden: Trennzeichen Komma, Semikolon oder Tab; Zeichensatz UTF-8, Windows-1252 und UTF-16; Spaltennamen ohne Beachtung der Schreibweise (unbekannte Spalten werden ignoriert); Beträge mit Apostroph, Punkt oder Komma, mit oder ohne «CHF»; Datum als `JJJJ-MM-TT`, `TT.MM.JJJJ`, `TT/MM/JJJJ` oder `MM/TT/JJJJ` (wird erkannt; ist es nicht eindeutig, steht ein Hinweis und man kann es von Hand wählen); Monate als `2026-12`, `Dec 2026`, `Dez 2026`, `12/2026`.
+
+Ablauf: Dateien wählen → Konten zuordnen (Typ, «im Budget»; Konten ohne Kategorien gelten als «ausserhalb», Vorschlag aus dem Namen) → **Kontrolle** (Anzahl, Kontosalden App gegen YNAB, Verfügbar je Kategorie gegen YNAB, Hinweise) → Importieren. Vorher lässt sich der bisherige Stand als Datei sichern, und er bleibt als «vorheriger Stand» erhalten (Mehr → «Vorherigen Stand wiederherstellen»).
+
+Zwei Modi:
+
+- **Neustart ab diesem Monat (empfohlen):** Pro Konto der Saldo bis Monatsende als *Startsaldo* (heute gebucht, bei Budget-Konten als Einnahme), pro Kategorie das *Verfügbar* dieses Monats aus der Plan-Datei als Startzuweisung, keine alten Buchungen. Bereits erfasste Buchungen und Zuweisungen für spätere Monate werden übernommen. Konten mit Saldo 0 und ohne spätere Buchungen sind vorab abgewählt. Die Kontrolle stimmt hier mit YNAB überein.
+- **Ganze Historie:** Alle Buchungen, alle monatlichen Zuweisungen (`Budgeted`). Weil die App ein Minus mitnimmt und YNAB es am Monatsende auf 0 setzt, können alte Monate bei «Verfügbar» abweichen; die Kontrolle listet jede Abweichung.
+
+Umsetzung: Payee «Transfer : Konto» wird eine verknüpfte Überweisung (jede Paarung nur einmal; bei Überweisungen zwischen Budget- und Ausserhalb-Konto trägt die Budget-Seite die Kategorie). «Inflow: Ready to Assign» wird Einnahme, «Starting Balance» wird Startsaldo. Splits (Memo `Split (1/2) …`) werden wenn vollständig zu einer Buchung mit Split zusammengeführt, sonst als einzelne Buchungen übernommen (mit Hinweis). Buchungen ohne Kategorie landen in «Importiert → Nicht zugeordnet». Die Gruppe «Hidden Categories» wird ausgeblendet. Alles Weitere (Überweisung ohne Gegenbuchung, Betrag 0, ungültige Zeilen) erscheint als Hinweis in der Kontrolle. Code und Tests: `js/ynab.js`, `tests/ynab.test.js` (nur selbst erzeugte Beispieldateien; echte Dateien gehören nicht ins Repo).
 
 ## Geld und Formate
 
@@ -38,16 +66,19 @@ css/app.css           Gestaltung (responsiv, hell/dunkel)
 icons/                App-Icons
 js/format.js          Zahlen- und Datumsformat
 js/model.js           Datenmodell, Berechnungen, Prüfungen (ohne Browser, testbar)
+js/goals.js           Sparziele: Status, nötiger Monatsbetrag, «Alle Ziele füllen» (rein, testbar)
+js/scheduled.js       Geplante Buchungen: Rhythmen, Fälligkeit, Verbuchen (rein, testbar)
+js/ynab.js            YNAB-Import: Dateien lesen, Zustand aufbauen, Kontrolle (rein, testbar)
 js/seed.js            Standardkategorien, Demo-Daten
 js/store.js, db.js    Zustand und IndexedDB
 js/drive.js           Google Drive (Anmeldung, Datei lesen/schreiben)
 js/syncdecision.js    Entscheidung beim Abgleich (rein, testbar)
 js/sync.js            Abgleich mit Drive
-js/ui-*.js, wizard.js, app.js   Oberfläche
+js/ui-*.js, wizard.js, app.js   Oberfläche (ui-goals, ui-scheduled, ui-import neu in Phase 2)
 tests/                Tests (node:test, ohne Abhängigkeiten)
 ```
 
-Das Datenmodell (`accounts`, `groups`, `categories` mit reserviertem Feld `goal`, `transactions`, `budgets` je `YYYY-MM`, `scheduled` für Phase 2, `settings`) trägt eine Schema-Version; `migrate()` in `model.js` hebt ältere Daten und Sicherungen an.
+Das Datenmodell (`accounts`, `groups`, `categories` mit `goal` `{type, amount, dueDate?}`, `transactions`, `budgets` je `YYYY-MM`, `scheduled` `{accountId, toAccountId, payee, categoryId, memo, amount, frequency, nextDate, anchorDay}`, `settings`) trägt eine Schema-Version (jetzt **2**); `migrate()` in `model.js` hebt ältere Daten und Sicherungen (Schema 1) an, ungültige Ziele werden verworfen. Eine Sicherung mit neuerem Schema lehnt die App ab.
 
 ## Tests
 
@@ -55,7 +86,7 @@ Das Datenmodell (`accounts`, `groups`, `categories` mit reserviertem Feld `goal`
 npm test        # oder: node --test tests/*.test.js
 ```
 
-Braucht nur Node 20 oder neuer, keine Pakete. Geprüft werden Betrags- und Datumsformat, Zu verteilen, Rollover, Überzogen-Regel (Minus über mehrere Monate), Geld verschieben, Überweisungen, Splits, Eingabeprüfung, Sicherungsdatei und der Drive-Abgleich gegen eine nachgebaute Drive-Schnittstelle (Sichern, Laden, Konflikt, nie still überschreiben).
+Braucht nur Node 20 oder neuer, keine Pakete. Geprüft werden Betrags- und Datumsformat, Zu verteilen, Rollover, Überzogen-Regel (Minus über mehrere Monate), Geld verschieben, Überweisungen, Splits, Eingabeprüfung, Sicherungsdatei, **Sparziele** (alle drei Arten, Aufrunden, Fälligkeitsmonat, «Alle Ziele füllen»), **Wiederholungen** (Monatsende, Schaltjahr, Jahreswechsel), Fälligkeit und Nachholen, **YNAB-Import** (Formate, Zeichensätze, Überweisungen, Splits, beide Modi, Kontrolle, API-JSON) und der Drive-Abgleich gegen eine nachgebaute Drive-Schnittstelle (Sichern, Laden, Konflikt, nie still überschreiben).
 
 ## Veröffentlichen (GitHub Pages)
 

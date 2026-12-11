@@ -92,3 +92,28 @@ export function monthRange(a, b) {
 export function escapeHtml(t) {
   return String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+
+// ---- Datumsrechnung (rein, ohne Zeitzonen: alles über UTC-Kalenderdaten)
+export function daysInMonth(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }   // m = 1..12
+/** «YYYY-MM-DD» um n Tage verschieben. */
+export function addDays(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + n));
+  return t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate());
+}
+/**
+ * Datum um n Monate verschieben. Der Tag bleibt der «Ankertag» (Standard: Tag des Datums), kürzere Monate
+ * nehmen den letzten Tag: 31.01. -> 28.02. -> 31.03. (Anker 31); 29.02.2028 -> 28.02.2029 -> ... -> 29.02.2032 (Anker 29).
+ */
+export function addMonthsToDate(iso, n, anchorDay) {
+  const d = +iso.slice(8, 10);
+  const ym = addMonths(iso.slice(0, 7), n);
+  const day = Math.min(anchorDay || d, daysInMonth(+ym.slice(0, 4), +ym.slice(5, 7)));
+  return ym + '-' + pad(day);
+}
+/** Anzahl Monate von a nach b (b - a), z. B. monthDiff('2026-03', '2026-05') = 2. */
+export function monthDiff(a, b) {
+  const [ya, ma] = a.split('-').map(Number), [yb, mb] = b.split('-').map(Number);
+  return (yb - ya) * 12 + (mb - ma);
+}
+export function lastDayOfMonth(ym) { return ym + '-' + pad(daysInMonth(+ym.slice(0, 4), +ym.slice(5, 7))); }

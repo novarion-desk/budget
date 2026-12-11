@@ -9,6 +9,7 @@ import { renderAccounts, renderAccount, renderAllTx } from './ui-accounts.js';
 import { renderMore, renderCategories, driveStatusText } from './ui-more.js';
 import { openTxDialog } from './ui-tx.js';
 import { openWizard } from './wizard.js';
+import { renderScheduled, maybePromptDue } from './ui-scheduled.js';
 
 const view = $('#view');
 
@@ -25,11 +26,11 @@ function render() {
   const rkey = name + '/' + (arg || '');
   const scroll = rkey === lastRoute ? window.scrollY : 0; lastRoute = rkey;
   const paneScroll = view.querySelector('.pane.budget')?.scrollTop || 0;
-  const fn = { budget: renderBudget, konten: renderAccounts, konto: (r) => renderAccount(r, arg), buchungen: renderAllTx, mehr: renderMore, kategorien: renderCategories }[name] || renderBudget;
-  view.className = 'view v-' + (name in { budget: 1, konten: 1, konto: 1, buchungen: 1, mehr: 1, kategorien: 1 } ? name : 'budget');
+  const fn = { budget: renderBudget, konten: renderAccounts, konto: (r) => renderAccount(r, arg), buchungen: renderAllTx, mehr: renderMore, kategorien: renderCategories, geplant: renderScheduled }[name] || renderBudget;
+  view.className = 'view v-' + (name in { budget: 1, konten: 1, konto: 1, buchungen: 1, mehr: 1, kategorien: 1, geplant: 1 } ? name : 'budget');
   view.innerHTML = ''; view._updateList = null;
   fn(view);
-  const active = { budget: 'budget', konten: 'konten', konto: 'konten', buchungen: 'buchungen', mehr: 'mehr', kategorien: 'mehr' }[name] || 'budget';
+  const active = { budget: 'budget', konten: 'konten', konto: 'konten', buchungen: 'buchungen', mehr: 'mehr', kategorien: 'mehr', geplant: 'mehr' }[name] || 'budget';
   $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === active));
   const fk = focusNext.key || keep; focusNext.key = '';
   if (fk) { const el = view.querySelector(`[data-fk="${fk}"]`); if (el) { el.focus(); if (el.select) el.select(); } }
@@ -89,7 +90,7 @@ function maybeCheck(force) {
   lastCheck = Date.now();
   sync.check({ interactive: false }).then(render);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) store.flush(); else maybeCheck(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) store.flush(); else { maybeCheck(false); maybePromptDue(); } });
 window.addEventListener('online', () => maybeCheck(true));
 window.addEventListener('pagehide', () => store.flush());
 
@@ -101,4 +102,5 @@ window.addEventListener('pagehide', () => store.flush());
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (!store.get().settings.wizardDone && store.isEmpty()) openWizard();
   maybeCheck(true);
+  maybePromptDue();
 })();

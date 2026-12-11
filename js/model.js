@@ -2,7 +2,7 @@
 // Alle Beträge sind ganze Rappen. Verfügbar, Zu verteilen usw. werden IMMER aus den Rohdaten berechnet, nie gespeichert.
 import { monthOf, monthRange, addMonths } from './format.js';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 /** Pseudo-Kategorie für Einnahmen: erhöht «Zu verteilen» im Monat der Buchung. */
 export const INCOME = 'income';
 export const ACCOUNT_TYPES = { checking: 'Girokonto', savings: 'Sparkonto', cash: 'Bargeld' };
@@ -20,10 +20,10 @@ export function emptyState() {
     updatedAt: new Date(0).toISOString(),
     accounts: [],            // {id, name, type, onBudget, closed}
     groups: [],              // {id, name, sort, hidden}
-    categories: [],          // {id, name, groupId, sort, hidden, goal: null}   (goal: für Phase 2 reserviert)
+    categories: [],          // {id, name, groupId, sort, hidden, goal: null}   (goal: {type: 'monthly'|'byDate'|'minimum', amount, dueDate?} oder null, siehe goals.js)
     transactions: [],        // {id, accountId, date, payee, categoryId, memo, amount, splits, transferAccountId, transferTxnId, kind}
     budgets: {},             // {'YYYY-MM': {categoryId: Rappen zugewiesen}}
-    scheduled: [],           // Phase 2 (geplante Transaktionen), jetzt leer
+    scheduled: [],           // geplante Buchungen, siehe scheduled.js
     settings: { wizardDone: false }
   };
 }
@@ -34,7 +34,15 @@ export function migrate(doc) {
   s.settings = Object.assign({ wizardDone: false }, s.settings || {});
   s.scheduled = s.scheduled || [];
   s.budgets = s.budgets || {};
-  s.categories.forEach((c) => { if (!('goal' in c)) c.goal = null; });
+  s.categories.forEach((c) => { if (!validGoal(c.goal)) c.goal = null; });
+  s.scheduled = s.scheduled.filter((x) => x && x.id && x.frequency && /^\d{4}-\d{2}-\d{2}$/.test(x.nextDate || ''));
+  s.scheduled.forEach((x) => {
+    if (!('toAccountId' in x)) x.toAccountId = null;
+    if (!('categoryId' in x)) x.categoryId = null;
+    if (!x.payee) x.payee = '';
+    if (!x.memo) x.memo = '';
+    if (!x.anchorDay) x.anchorDay = +x.nextDate.slice(8, 10);
+  });
   s.transactions.forEach((t) => {
     if (!t.splits) t.splits = null;
     if (!('transferAccountId' in t)) t.transferAccountId = null;
@@ -43,6 +51,13 @@ export function migrate(doc) {
   });
   s.schema = SCHEMA_VERSION;
   return s;
+}
+
+export const GOAL_TYPES = { monthly: 'Monatlich', byDate: 'Bis zu einem Datum', minimum: 'Mindestbestand' };
+export function validGoal(g) {
+  if (!g || typeof g !== 'object' || !GOAL_TYPES[g.type]) return false;
+  if (!Number.isInteger(g.amount) || g.amount <= 0) return false;
+  return g.type !== 'byDate' || /^\d{4}-\d{2}-\d{2}$/.test(g.dueDate || '');
 }
 
 // ---------------------------------------------------------------- Abfragen
@@ -115,6 +130,16 @@ export function renameCategory(s, id, name) {
   name = String(name || '').trim();
   if (!c || !name) throw new Error('Ungültiger Name.');
   c.name = name;
+}
+/** Sparziel einer Kategorie setzen (goal = null entfernt es). */
+export function setGoal(s, id, goal) {
+  const c = getCategory(s, id);
+  if (!c) throw new Error('Kategorie nicht gefunden.');
+  if (goal == null) { c.goal = null; return; }
+  if (!GOAL_TYPES[goal.type]) throw new Error('Unbekannte Zielart.');
+  if (!Number.isInteger(goal.amount) || goal.amount <= 0) throw new Error('Bitte einen Betrag grösser als 0 eingeben.');
+  if (goal.type === 'byDate' && !DATE_RE.test(goal.dueDate || '')) throw new Error('Bitte ein gültiges Datum angeben.');
+  c.goal = { type: goal.type, amount: goal.amount, ...(goal.type === 'byDate' ? { dueDate: goal.dueDate } : {}) };
 }
 export function setHidden(s, kind, id, hidden) {
   const o = (kind === 'group' ? s.groups : s.categories).find((x) => x.id === id);
@@ -379,6 +404,12 @@ export function validateDocument(doc) {
     if (t.splits && t.splits.reduce((n, p) => n + p.amount, 0) !== t.amount) return 'Ein Split stimmt nicht mit dem Betrag überein.';
   }
   for (const m of Object.values(d.budgets || {})) for (const v of Object.values(m)) if (!Number.isInteger(v)) return 'Ungültige Zuweisung im Budget.';
+  for (const c of d.categories) if (c.goal != null && !validGoal(c.goal)) return 'Ungültiges Sparziel in einer Kategorie.';
+  for (const x of d.scheduled || []) {
+    if (!x || !Number.isInteger(x.amount) || x.amount === 0) return 'Ungültiger Betrag in einer geplanten Buchung.';
+    if (!DATE_RE.test(x.nextDate || '')) return 'Ungültiges Datum in einer geplanten Buchung.';
+    if (!d.accounts.some((a) => a.id === x.accountId)) return 'Eine geplante Buchung verweist auf ein unbekanntes Konto.';
+  }
   return null;
 }
 

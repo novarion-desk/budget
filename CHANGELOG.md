@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0 – Phase 2 (2026-12-10)
+
+- **Sparziele pro Kategorie:** monatlich, bis Datum (zeigt den nötigen Monatsbetrag) und Mindestbestand. Fortschrittsbalken und Hinweis «Es fehlen CHF …» in der Monatsansicht, Zusammenfassung und Knopf «Alle Ziele füllen» (soweit Zu verteilen reicht).
+- **Geplante Buchungen:** einmalig bis jährlich (12 Rhythmen), Ausgabe/Einnahme/Überweisung, Liste mit den nächsten Terminen. Fällige Termine werden beim Öffnen zur Bestätigung vorgeschlagen (übernehmen, ändern, überspringen), verpasste Termine werden nachgeholt. Schnellerfassung zum Abtippen der YNAB-Liste und optionaler Import aus dem YNAB-API-JSON.
+- **Einmaliger YNAB-Import** aus den zwei Dateien von «Export Plan»: Neustart ab diesem Monat (empfohlen) oder ganze Historie, Vorschau mit Kontrolle gegen YNAB, Sicherung und Rückgängig-Möglichkeit, auch im Einrichtungsassistenten erreichbar.
+- Schema 2 mit Migration bestehender Daten und Sicherungen; die Regel «Minus wird mitgenommen» bleibt unverändert.
+- Service-Worker-Cache `budget-v2`.
+- Neue Tests für Ziele, Wiederholungen, Migration und den Import.
+
 ## 1.0.0 – Phase 1 (2026-12-10)
 
 Erste Version.

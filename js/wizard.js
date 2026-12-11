@@ -24,7 +24,8 @@ export function openWizard() {
       if (step === 0) {
         body = `<p>Willkommen! In vier kurzen Schritten richtest du dein Budget ein:</p>
           <ol><li>Konten anlegen (privat, Sparen, Bargeld …)</li><li>Aktuellen Kontostand pro Konto eintippen</li><li>Kategorien prüfen</li><li>Das Geld auf Kategorien verteilen</li></ol>
-          <p class="muted">Die Beträge tippst du von Hand ein. Alles bleibt auf deinem Gerät, optional mit Sicherung in deinem Google Drive.</p>${nav('Los geht\'s', false)}`;
+          <p class="muted">Die Beträge tippst du von Hand ein. Alles bleibt auf deinem Gerät, optional mit Sicherung in deinem Google Drive.</p>
+          <p><button class="btn" data-w="ynab">Ich komme von YNAB: Daten übernehmen …</button></p>${nav('Los geht\'s', false)}`;
       } else if (step === 1) {
         body = `<p>Welche Konten hast du? «Im Budget» bedeutet: Das Geld auf diesem Konto wird von dir verteilt (üblich für Giro-, Spar- und Bargeld-Konto).</p>
           <div class="card list">${s.accounts.map((a) => `<div class="arow static"><span><b>${esc(a.name)}</b><small>${ACCOUNT_TYPES[a.type]}${a.onBudget ? '' : ' · ausserhalb des Budgets'}</small></span>${s.transactions.some((t) => t.accountId === a.id) ? '' : `<button class="icon" data-w="rm" data-id="${a.id}" aria-label="Entfernen">✕</button>`}</div>`).join('') || '<p class="muted pad">Noch kein Konto.</p>'}</div>
@@ -67,10 +68,11 @@ export function openWizard() {
         box.className = 'rta mini ' + (v.toAssign === 0 ? 'ok' : v.toAssign > 0 ? 'warn' : 'bad'); box.querySelector('b').textContent = 'CHF ' + money(v.toAssign);
       }
     });
-    root.addEventListener('click', (e) => {
+    root.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-w]'); if (!b) return;
       const w = b.dataset.w;
       if (w === 'skip') return finish(true);
+      if (w === 'ynab') { const ok = await (await import('./ui-import.js')).openYnabImport(); if (ok) close(true); return; }
       if (w === 'back') { step--; return render(); }
       if (w === 'rm') { store.mutate((s) => { s.accounts = s.accounts.filter((a) => a.id !== b.dataset.id); }); return render(); }
       if (w === 'next') {
