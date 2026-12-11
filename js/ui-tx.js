@@ -1,7 +1,7 @@
 // Buchungen: Liste mit Filter und Erfassungsdialog (Ausgabe, Einnahme, Überweisung, Split).
 import { esc, modal, toast, confirmDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, monthView, futureMatches, applyCategoryToFuture, setGoal, INCOME, PAYCHECK } from './model.js';
+import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, monthView, futureMatches, applyCategoryToFuture, setGoal, INCOME, PAYCHECK, suggestCategory } from './model.js';
 import { parseAmount, amountToInput, formatDate, formatMonth, todayISO, parseDate, monthOf } from './format.js';
 import { addScheduled, FREQUENCIES, nextOccurrence } from './scheduled.js';
 import { addMonthsToDate, monthDiff, currentMonth, addMonths } from './format.js';
@@ -89,11 +89,6 @@ actions['more-tx'] = (el) => { filter.limit += 200; const r = el.closest('#view'
 actions['edit-tx'] = (el) => openTxDialog({ txnId: el.dataset.id });
 
 // ---------------------------------------------------------------- Dialog
-function lastCategoryByPayee(s) {
-  const m = new Map();
-  for (const t of s.transactions) if (t.payee && t.categoryId && t.categoryId !== INCOME && !t.transferTxnId) m.set(t.payee.toLowerCase(), t.categoryId);
-  return m;
-}
 function payeeList(s) {
   const set = new Set();
   for (const t of s.transactions) if (t.payee && !t.transferTxnId && t.kind !== 'start') set.add(t.payee);
@@ -124,7 +119,6 @@ export async function openTxDialog(opts = {}) {
     if (type === 'in') cat = INCOME;
   }
   toId = toId || (openAccounts.find((a) => a.id !== accountId) || {}).id || '';
-  const payeeCat = lastCategoryByPayee(s);
 
   const html = `<form id="txf" data-autosave autocomplete="off" novalidate>
     ${editing ? '' : '<div class="actions"><button type="button" class="btn small" id="ai-btn">✨ Mit KI ausfüllen</button></div>'}
@@ -136,6 +130,7 @@ export async function openTxDialog(opts = {}) {
     <label class="f amt"><span>Betrag (CHF)</span><input name="amount" inputmode="decimal" placeholder="0.00" value="${amount ? esc(amountToInput(amount)) : ''}" required autofocus></label>
     <div id="chips" class="catchips" role="group" aria-label="Favoriten-Kategorien" hidden></div>
     <label class="f" id="cat-row"><span id="l-cat">Kategorie</span><select name="category"></select></label>
+    <p class="muted" id="sugg" hidden></p>
     <label class="f" data-hide="transfer"><span>Empfänger / Zahler</span><input name="payee" list="payees" value="${esc(payee)}" placeholder="z. B. Migros"><datalist id="payees">${payeeList(s).map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label>
     <label class="f"><span id="l-acc">Konto</span><select name="account">${accountOptions(s, accountId)}</select></label>
     <label class="f" data-show="transfer"><span>Nach</span><select name="to">${accountOptions(s, toId)}</select></label>
@@ -237,13 +232,17 @@ export async function openTxDialog(opts = {}) {
       if (i !== undefined) { const r = splitRows[+i]; if (e.target.dataset.k === 'a') { const v = parseAmount(e.target.value); r.amount = v == null ? 0 : Math.abs(v); updateRest(); } else r.categoryId = e.target.value; return; }
       if (e.target.name === 'amount') updateRest();
       if (e.target.name === 'date') futureHint();
-      if (e.target.name === 'payee' && !userPickedCat && curType() === 'out') {
-        const c = payeeCat.get(e.target.value.trim().toLowerCase());
-        if (c && el('category').querySelector(`option[value="${c}"]`)) { el('category').value = c; layout(); }
+      if (e.target.name === 'payee' && !userPickedCat && curType() !== 'transfer') {
+        const sg = suggestCategory(s, e.target.value, { type: curType() });
+        const hint = f.querySelector('#sugg');
+        if (sg && el('category').querySelector(`option[value="${sg.categoryId}"]`)) {
+          el('category').value = sg.categoryId; layout();
+          hint.textContent = 'Vorschlag aus ' + sg.count + (sg.count === 1 ? ' früherer Buchung' : ' früheren Buchungen'); hint.hidden = false;
+        } else hint.hidden = true;
       }
     });
     f.addEventListener('change', (e) => {
-      if (e.target.name === 'category') userPickedCat = true;
+      if (e.target.name === 'category') { userPickedCat = true; f.querySelector('#sugg').hidden = true; }
       if (e.target.name === 'type' || e.target.name === 'account' || e.target.name === 'to' || e.target.name === 'split') {
         if (e.target.name === 'type') { el('category').value = ''; }
         if (e.target.name === 'to' || e.target.name === 'account') { if (el('to').value === el('account').value) { const o = openAccounts.find((a) => a.id !== el('account').value); if (o) el('to').value = o.id; } }

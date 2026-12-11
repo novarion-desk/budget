@@ -2,7 +2,7 @@
 // Prüfung fälliger Termine beim Öffnen der App, Import aus dem YNAB-API-JSON.
 import { esc, modal, toast, confirmDialog, pickTextFile, $ } from './dom.js';
 import * as store from './store.js';
-import { getAccount, categoryName, INCOME, isIncome } from './model.js';
+import { getAccount, categoryName, INCOME, isIncome, suggestCategory } from './model.js';
 import {
   FREQUENCIES, addScheduled, updateScheduled, deleteScheduled, skipScheduled, postScheduled, getScheduled, dueScheduled, upcomingScheduled
 } from './scheduled.js';
@@ -47,12 +47,6 @@ export function renderScheduled(root) {
 }
 
 // ---------------------------------------------------------------- Erfassen / Bearbeiten
-function lastCategoryByPayee(s) {
-  const m = new Map();
-  for (const t of s.transactions) if (t.payee && t.categoryId && t.categoryId !== INCOME && !t.transferTxnId) m.set(t.payee.toLowerCase(), t.categoryId);
-  for (const x of s.scheduled) if (x.payee && x.categoryId && x.categoryId !== INCOME) m.set(x.payee.toLowerCase(), x.categoryId);
-  return m;
-}
 function payeeList(s) {
   const set = new Set();
   for (const t of s.transactions) if (t.payee && !t.transferTxnId && t.kind !== 'start') set.add(t.payee);
@@ -70,7 +64,6 @@ export function openScheduledDialog(opts = {}) {
   let type = x ? (x.toAccountId ? 'transfer' : x.amount < 0 ? 'out' : 'in') : 'out';
   const accountId = x ? x.accountId : (open.find((a) => a.onBudget) || open[0]).id;
   const toId = x?.toAccountId || (open.find((a) => a.id !== accountId) || {}).id || '';
-  const payeeCat = lastCategoryByPayee(s);
   const html = `<form id="sf" data-autosave autocomplete="off" novalidate>
     ${quick ? '<p class="muted">Erfasse die Liste aus YNAB (Ansicht «Scheduled») Eintrag für Eintrag. Mit «Speichern + nächste» bleibt das Fenster offen, Konto, Rhythmus und Datum bleiben stehen.</p>' : ''}
     <div class="seg" role="radiogroup" aria-label="Art">
@@ -121,9 +114,9 @@ export function openScheduledDialog(opts = {}) {
       }
     });
     f.addEventListener('input', (e) => {
-      if (e.target.name === 'payee' && !userPicked && curType() === 'out') {
-        const c = payeeCat.get(e.target.value.trim().toLowerCase());
-        if (c && el('category').querySelector(`option[value="${c}"]`)) el('category').value = c;
+      if (e.target.name === 'payee' && !userPicked && curType() !== 'transfer') {
+        const sg = suggestCategory(s, e.target.value, { type: curType() });
+        if (sg && el('category').querySelector(`option[value="${sg.categoryId}"]`)) el('category').value = sg.categoryId;
       }
     });
     fillCategories(x?.categoryId || '');

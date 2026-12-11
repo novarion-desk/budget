@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.17.0 – Kategorie lernen (2026-12-11)
+
+- **Die App lernt die Kategorie zum Empfänger** aus deinen Buchungen und geplanten Buchungen: gleicher Empfänger (auch «MIGROS ZUERICH 4382» ≈ «Migros»), gleiches Anfangswort («Migros Basel»), die häufigste Kategorie gewinnt, bei Gleichstand die jüngste. Gilt für Ausgaben und für Einnahmen (auch «Lohn»). Unter der Kategorie steht «Vorschlag aus 3 früheren Buchungen». Wählst du selbst eine Kategorie, bleibt sie. Cache `budget-v25`.
+
 ## 3.16.0 – KI Teil 2: Fragen, Rückblick, Suche (2026-12-11)
 
 - **«✨ Frag dein Budget»** (Berichte): kleiner Chat, die KI antwortet mit deinen Zahlen. Gesendet wird nur eine Zusammenfassung (Monatssummen pro Kategorie der letzten 12 Monate, Kontostände), keine Buchungen, keine Empfänger. «Was wird gesendet?» zeigt sie vorher an.
