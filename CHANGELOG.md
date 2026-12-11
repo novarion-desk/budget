@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.1 – Updates kommen sicher an (2026-12-11)
+
+- Service Worker holt Dateien immer frisch (kein Zwischenspeicher des Browsers), lädt nach einem Update einmal neu und prüft beim Start auf eine neue Version. Version in «Mehr» angezeigt. Cache `budget-v12`.
+
 ## 3.4.0 – Registrieren in der App (2026-12-11)
 
 - Im Login: «Neu registrieren» (E-Mail, Passwort zweimal). Der Haushalt schlägt als zweite Person kevin.bregger@gmail.com vor (änderbar). Zugriff auf die Daten haben nur die zwei Adressen des Haushalts (Firestore-Regeln). Cache `budget-v11`.
