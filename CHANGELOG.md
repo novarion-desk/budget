@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.11.0 – Sicherung (2026-12-11)
+
+- **Neuer Bereich «Sicherung»** unter Mehr: «In Google Drive sichern» (eigene Datei mit Datum im Namen, die Abgleich-Datei bleibt unberührt), «Aus Google Drive wiederherstellen» (Liste der Sicherungen), «JSON herunterladen», «JSON hochladen und wiederherstellen».
+- **Wiederherstellen mit Unterschiedsliste:** Du siehst, was sich gegenüber der Sicherung unterscheidet (Buchungen, Konten, Gruppen, Kategorien, Budget-Zuweisungen), und kannst alles ersetzen oder nur einzelne Punkte übernehmen. Danach hilft ↶. Cache `budget-v19`.
+
 ## 3.10.0 – Vorwärts, Pop-ups schliessen (2026-12-11)
 
 - **Vorwärts-Knopf ↷** (auch Strg+Y) neben «Rückgängig».
