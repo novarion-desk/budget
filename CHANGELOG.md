@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.14.0 – Automatischer Abgleich bei jeder Anmeldung (2026-12-11)
+
+- **Wer sich mit seinem Konto anmeldet, gleicht überall automatisch ab.** Beim ersten Anmelden legt die App still einen Haushalt nur für dich an (oder nimmt den bestehenden). Handy und Laptop mit derselben E-Mail zeigen dieselben Daten, ohne Pop-up und ohne «Haushalt anlegen».
+- **Partnerin / Partner hinzufügen** ist jetzt optional unter Mehr → «Anmeldung und Abgleich». Cache `budget-v22`.
+
 ## 3.13.0 – KI-Assistent, Teil 1: Erfassen (2026-12-11)
 
 - **Mehr → «KI-Assistent»:** eigenen Gemini-Schlüssel eingeben (nur auf diesem Gerät, nie in Sicherung, Export oder Abgleich), «Testen», «Entfernen», Modell änderbar.

@@ -38,15 +38,15 @@ export function showGate(message = '', registering = false) {
   });
 }
 
-/** Erste Anmeldung ohne Haushalt: Partner-E-Mail erfassen. */
+/** Zweite Person hinzufügen (optional). */
 export function openHouseholdDialog() {
-  return modal('Gemeinsamen Haushalt anlegen', `<form id="hf" novalidate><p>Die Daten werden mit einer zweiten Person geteilt. Sie meldet sich mit ihrer eigenen E-Mail und ihrem eigenen Passwort an.</p>
+  return modal('Partnerin / Partner hinzufügen', `<form id="hf" novalidate><p>Die zweite Person meldet sich mit ihrer eigenen E-Mail und ihrem eigenen Passwort an und sieht dieselben Daten. Du selbst gleichst auf all deinen Geräten schon automatisch ab.</p>
     <label class="f"><span>E-Mail der Partnerin / des Partners</span><input name="p" type="email" inputmode="email" value="kevin.bregger@gmail.com" autofocus required></label>
-    <p class="err" id="herr" hidden></p><div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Haushalt anlegen</button></div></form>`, (d, close) => {
+    <p class="err" id="herr" hidden></p><div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Hinzufügen</button></div></form>`, (d, close) => {
     const f = d.querySelector('#hf');
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
-      try { await cloud.createHousehold(f.elements.p.value); toast('Haushalt angelegt.'); close(true); }
+      try { await cloud.addPartner(f.elements.p.value); toast('Hinzugefügt.'); close(true); }
       catch (x) { const p = d.querySelector('#herr'); p.textContent = x.message; p.hidden = false; }
     });
   });
@@ -57,10 +57,10 @@ export function cloudStatusText() {
   const st = cloud.status;
   switch (st.state) {
     case 'signedout': return 'Nicht angemeldet.';
-    case 'nohousehold': return 'Angemeldet als ' + st.email + '. Noch kein gemeinsamer Haushalt: deine Daten bleiben vorerst nur auf diesem Gerät. Mit «Haushalt anlegen» teilst du sie mit einer zweiten Person.';
+    case 'nohousehold': return 'Angemeldet als ' + st.email + '. Abgleich wird eingerichtet …';
     case 'syncing': return 'Gleiche ab …';
     case 'attention': case 'error': return '⚠ ' + st.message;
-    case 'idle': return `Angemeldet als ${st.email}. Teilt mit: ${st.members.filter((m) => m !== st.email).join(', ') || '–'}. Zuletzt abgeglichen: ${fmt(cloud.lastSync())}.`;
+    case 'idle': return `Angemeldet als ${st.email}. Teilt mit: ${st.members.filter((m) => m !== st.email).join(', ') || 'niemandem (nur deine Geräte)'}. Zuletzt abgeglichen: ${fmt(cloud.lastSync())}.`;
     default: return 'Lädt …';
   }
 }
@@ -69,8 +69,8 @@ export function cloudCardHtml() {
   if (!cloud.configured) return '';
   const st = cloud.status;
   return `<h2 class="sec">Anmeldung und Abgleich (Firebase)</h2><div class="card"><p id="cloudstatus">${esc(cloudStatusText())}</p>
-    <p class="muted">Dein Haushalt gleicht automatisch ab, sobald du online bist. Ohne Netz arbeitest du lokal weiter.</p>
-    <div class="actions wrap">${st.state === 'nohousehold' ? '<button class="btn primary" data-act="cloud-household">Haushalt anlegen</button>' : '<button class="btn primary" data-act="cloud-sync">Jetzt abgleichen</button>'}<button class="btn" data-act="cloud-logout">Abmelden</button></div></div>`;
+    <p class="muted">Wo du dich mit diesem Konto anmeldest, gleicht die App automatisch ab, sobald du online bist. Ohne Netz arbeitest du lokal weiter.</p>
+    <div class="actions wrap"><button class="btn primary" data-act="cloud-sync">Jetzt abgleichen</button>${st.state !== 'nohousehold' && st.members.length < 2 ? '<button class="btn" data-act="cloud-household">Partnerin / Partner hinzufügen</button>' : ''}<button class="btn" data-act="cloud-logout">Abmelden</button></div></div>`;
 }
 actions['cloud-sync'] = async () => { await cloud.syncNow(); rerender.fn(); };
 actions['cloud-household'] = async () => { await openHouseholdDialog(); rerender.fn(); };
