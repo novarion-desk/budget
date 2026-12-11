@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.16.0 – KI Teil 2: Fragen, Rückblick, Suche (2026-12-11)
+
+- **«✨ Frag dein Budget»** (Berichte): kleiner Chat, die KI antwortet mit deinen Zahlen. Gesendet wird nur eine Zusammenfassung (Monatssummen pro Kategorie der letzten 12 Monate, Kontostände), keine Buchungen, keine Empfänger. «Was wird gesendet?» zeigt sie vorher an.
+- **«✨ Rückblick»** (Berichte): Monatsrückblick mit Vergleich zu den Vormonaten und Spartipps.
+- **«✨ KI-Suche»** (Buchungen): «alles fürs Auto im Oktober» setzt die Filter der Buchungsliste (Kategorie, Konto, Monat, Art, Suchtext). Cache `budget-v24`.
+
 ## 3.15.0 – Einstellungen (2026-12-11)
 
 - **Zahnrad ⚙** oben auf jeder Seite (und neben der Wolke am Laptop) öffnet die neue Seite **Einstellungen**: KI-Assistent und Schlüssel, Anmeldung und Abgleich, Drive, Sicherung, Darstellung, Daten und ein Hinweis zur Lohn-Regel. Auch unter Mehr → «Einstellungen». Mehr enthält jetzt nur noch Kategorien, Konten, Geplantes, Einrichtungsassistent und YNAB-Import. Die Wolke führt zu den Einstellungen. Cache `budget-v23`.

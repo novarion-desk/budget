@@ -418,3 +418,21 @@ test('KI: Antwort wird auf Kategorien und Lohn abgebildet', () => {
   assert.equal(mapResult(s, { art: 'einnahme', betrag: 6000, empfaenger: 'AG', datum: 'x', kategorie: 'Lohn' }, '2026-12-11').categoryId, 'paycheck');
   assert.equal(mapResult(s, { art: 'ausgabe', betrag: 5, empfaenger: 'X', datum: '2026-12-11', kategorie: 'Gibtsnicht' }, '2026-12-11').unknownCategory, 'Gibtsnicht');
 });
+
+import { budgetSummary, mapFilter } from '../js/ai.js';
+test('KI Teil 2: Zusammenfassung ohne Empfänger, Filter-Abbildung', () => {
+  const s = emptyState();
+  const acc = addAccount(s, { name: 'Giro', type: 'checking', onBudget: true });
+  const g = addGroup(s, 'Alltag'); const c = addCategory(s, g.id, 'Auto');
+  addTransaction(s, { accountId: acc.id, date: '2026-12-02', payee: 'Geheimer Garagist', categoryId: c.id, amount: -15000 });
+  addTransaction(s, { accountId: acc.id, date: '2026-12-01', payee: 'AG', categoryId: INCOME, amount: 500000 });
+  setAssigned(s, '2026-12', c.id, 20000);
+  const sum = budgetSummary(s, '2026-12-11', 2);
+  assert.equal(sum.monate.length, 2);
+  const dez = sum.monate[1];
+  assert.equal(dez.einnahmen, 5000);
+  assert.deepEqual(dez.kategorien.find((k) => k.name === 'Auto'), { name: 'Auto', gruppe: 'Alltag', zugewiesen: 200, ausgegeben: 150, verfuegbar: 50 });
+  assert.doesNotMatch(JSON.stringify(sum), /Garagist/);
+  const f = mapFilter(s, { art: 'ausgaben', kategorie: 'auto', konto: 'Giro', monat: '2026-10', suche: ' x ' });
+  assert.deepEqual(f, { q: 'x', month: '2026-10', categoryId: c.id, accountId: acc.id, type: 'out' });
+});
