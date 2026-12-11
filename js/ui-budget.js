@@ -1,7 +1,7 @@
 // Budget-Ansicht: Zu verteilen, Monatstabelle (Zugewiesen / Aktivität / Verfügbar), Geld verschieben.
-import { esc, modal, toast, choiceDialog, $, $$ } from './dom.js';
+import { esc, modal, toast, choiceDialog, promptDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { addCategory, monthView, setAssigned, setAssignedScoped, applyRecurring, recurringPending, moveMoney, getCategory, copyFromPreviousMonth } from './model.js';
+import { addCategory, monthView, setAssigned, setAssignedScoped, applyRecurring, recurringPending, moveMoney, getCategory, previousMonthRows, applyPreviousMonth, addGroup } from './model.js';
 import { formatMonth, addMonths, currentMonth, parseAmount, amountToInput, lastDayOfMonth } from './format.js';
 import { actions, money, moneyCls, categoryOptions, emptyHint, focusNext, rerender, nav, pageHead, icon } from './ui-common.js';
 import { ageOfMoney } from './reports.js';
@@ -99,7 +99,7 @@ export function renderBudget(root) {
         ${rows || '<div class="empty small"><p>Keine Kategorien. Unter Mehr → Kategorien anlegen.</p></div>'}
         <div class="tfoot" role="row"><b>Total</b><span>${money(tAsg)}</span><span>${money(tAct)}</span><span>${money(tAv)}</span></div>
       </div>
-      <p><button class="btn small" data-act="add-cat-budget">+ Kategorie hinzufügen</button> <button class="btn small" data-act="goto-categories">Alle Kategorien verwalten</button></p>
+      <p><button class="btn small" data-act="add-group-budget">+ Gruppe hinzufügen</button> <button class="btn small" data-act="add-cat-budget">+ Kategorie hinzufügen</button> <button class="btn small" data-act="goto-categories">Alle Kategorien verwalten</button></p>
       <button class="btn mobile-only" data-act="to-list">Buchungen ${formatMonth(m)} anzeigen</button>
       <p class="hint">Tipp: In «Zugewiesen» tippen und den Betrag eingeben. Mit ↑ ↓ oder Enter springst du zur nächsten Zeile. Ein Tipp auf «Verfügbar» verschiebt Geld zwischen Kategorien. Ein Minus bleibt im Folgemonat bestehen. Sparziele setzt du unter Mehr → Kategorien (🎯) oder mit einem Tipp auf den Balken.</p>
     </section>
@@ -114,12 +114,17 @@ actions['next-month'] = () => { view.month = addMonths(view.month, 1); fillRecur
 actions['add-cat-budget'] = async () => {
   const s = store.get(), groups = [...s.groups].sort((a, b) => a.sort - b.sort);
   if (!groups.length) return toast('Bitte zuerst unter Mehr → Kategorien eine Gruppe anlegen.', 'err');
-  const r = await modal('Neue Kategorie', `<form id="nc"><label class="f"><span>Name</span><input name="n" autofocus required placeholder="z. B. Ferien"></label>
+  const r = await modal('Neue Kategorie', `<form id="nc" data-autosave><label class="f"><span>Name</span><input name="n" autofocus required placeholder="z. B. Ferien"></label>
     <label class="f"><span>Gruppe</span><select name="g">${groups.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></label>
     <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Anlegen</button></div></form>`,
     (d, close) => d.querySelector('#nc').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target; if (f.n.value.trim()) close({ n: f.n.value, g: f.g.value }); }));
   if (!r) return;
   try { store.mutate((st) => addCategory(st, r.g, r.n)); toast('Kategorie angelegt.'); } catch (e) { toast(e.message, 'err'); }
+};
+actions['add-group-budget'] = async () => {
+  const n = await promptDialog('Neue Gruppe', 'Name', '', 'Anlegen');
+  if (!n || !n.trim()) return;
+  try { store.mutate((st) => addGroup(st, n)); toast('Gruppe angelegt.', '', { label: 'Rückgängig', fn: () => store.undo() }); } catch (e) { toast(e.message, 'err'); }
 };
 actions['goto-categories'] = () => nav.go('#kategorien');
 actions['this-month'] = () => { view.month = currentMonth(); rerender.fn(); };
@@ -127,15 +132,28 @@ actions['sel-cat'] = (el) => { view.selected = view.selected === el.dataset.id ?
 actions['to-list'] = () => { filter.month = view.month; filter.categoryId = view.selected; filter.q = ''; filter.accountId = ''; filter.limit = 100; nav.go('#buchungen'); };
 actions['copy-prev'] = async () => {
   const m = view.month, s = store.get();
-  const has = Object.keys(s.budgets[m] || {}).length > 0;
-  const c = await choiceDialog('Vom Vormonat übernehmen', `Womit soll ${formatMonth(m)} gefüllt werden?${has ? '\nDie bisherigen Zuweisungen dieses Monats werden ersetzt.' : ''}`, [
-    { value: 'assigned', label: 'Budget des Vormonats (was zugewiesen war)', kind: 'primary' },
-    { value: 'spent', label: 'Effektive Ausgaben des Vormonats' },
-    { value: '', label: 'Abbrechen' }]);
-  if (!c) return;
-  let n = 0;
-  try { store.mutate((st) => { n = copyFromPreviousMonth(st, m, c); }); } catch (e) { return toast(e.message, 'err'); }
-  toast(n ? `${n} Kategorien übernommen.` : 'Im Vormonat gab es nichts zu übernehmen.');
+  const rows = previousMonthRows(s, m);
+  if (!rows.length) return toast('Im Vormonat gab es nichts zu übernehmen.');
+  const html = `<form id="pm" novalidate>
+    <p class="hint">Vormonat ${formatMonth(addMonths(m, -1))}. Gewählte Kategorien werden in ${formatMonth(m)} ersetzt.</p>
+    <div class="seg"><label><input type="radio" name="mode" value="assigned" checked> Budget des Vormonats</label>
+    <label><input type="radio" name="mode" value="spent"> Effektive Ausgaben</label></div>
+    <div class="tbl pm"><div class="thead"><span><input type="checkbox" id="pm-all" checked aria-label="Alle"> Kategorie</span><span>Zugewiesen</span><span>Aktivität</span><span>Verfügbar</span></div>
+    ${rows.map((r) => `<label class="trow"><span><input type="checkbox" name="c" value="${r.id}" checked> ${esc(r.name)}</span><span>${money(r.assigned)}</span><span>${money(r.activity)}</span><span>${money(r.available)}</span></label>`).join('')}</div>
+    <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Übernehmen</button></div></form>`;
+  await modal('Vom Vormonat holen', html, (d, close) => {
+    const f = d.querySelector('#pm');
+    d.querySelector('#pm-all').addEventListener('change', (e) => f.querySelectorAll('[name=c]').forEach((i) => { i.checked = e.target.checked; }));
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const ids = [...f.querySelectorAll('[name=c]:checked')].map((i) => i.value);
+      if (!ids.length) return toast('Keine Kategorie gewählt.', 'err');
+      let n = 0;
+      store.mutate((st) => { n = applyPreviousMonth(st, m, f.elements.mode.value, ids); });
+      close(true);
+      toast(n ? `${n} Kategorien übernommen.` : 'Nichts zu übernehmen.', '', { label: 'Rückgängig', fn: () => store.undo() });
+    });
+  }, { wide: true });
 };
 actions.wizard = () => import('./wizard.js').then((w) => w.openWizard());
 actions.move = (el) => openMoveDialog(el.dataset.id);
@@ -203,7 +221,7 @@ export function openMoveDialog(catId) {
   const over = av < 0;
   const amount = over ? -av : av > 0 ? av : 0;
   const optsFor = (sel) => categoryOptions(s, sel, { income: false }).replace(/(<option value="([^"]+)"[^>]*>)([^<]*)<\/option>/g, (all, open, id, label) => `${open}${label} (${money(v.available[id] || 0)})</option>`);
-  const html = `<form id="mv" novalidate>
+  const html = `<form id="mv" data-autosave novalidate>
     <p class="muted">Verschiebt Zuweisungen im ${formatMonth(m)}. «Zu verteilen» ändert sich dabei nicht.</p>
     <label class="f"><span>Von</span><select name="from"><option value="">Bitte wählen …</option>${optsFor(over ? '' : catId)}</select></label>
     <label class="f"><span>Nach</span><select name="to"><option value="">Bitte wählen …</option>${optsFor(over ? catId : '')}</select></label>

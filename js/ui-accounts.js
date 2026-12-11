@@ -59,7 +59,7 @@ export function openAccountDialog(id) {
   const s = store.get();
   const a = id ? getAccount(s, id) : null;
   const hasTx = a && s.transactions.some((t) => t.accountId === a.id);
-  const html = `<form id="af" novalidate>
+  const html = `<form id="af" data-autosave novalidate>
     <label class="f"><span>Name</span><input name="name" value="${esc(a ? a.name : '')}" placeholder="z. B. Privat" required autofocus></label>
     <label class="f"><span>Typ</span><select name="type">${Object.entries(ACCOUNT_TYPES).map(([k, v]) => `<option value="${k}"${a && a.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="chk"><input type="checkbox" name="onBudget" ${!a || a.onBudget ? 'checked' : ''} ${hasTx ? 'disabled' : ''}><span>Im Budget (Geld auf diesem Konto wird verteilt)${hasTx ? ' – nicht mehr änderbar, da Buchungen vorhanden sind' : ''}</span></label>

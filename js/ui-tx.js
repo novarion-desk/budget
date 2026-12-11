@@ -125,7 +125,7 @@ export async function openTxDialog(opts = {}) {
   toId = toId || (openAccounts.find((a) => a.id !== accountId) || {}).id || '';
   const payeeCat = lastCategoryByPayee(s);
 
-  const html = `<form id="txf" autocomplete="off" novalidate>
+  const html = `<form id="txf" data-autosave autocomplete="off" novalidate>
     <div class="seg" role="radiogroup" aria-label="Art">
       <label><input type="radio" name="type" value="out"><span>Ausgabe</span></label>
       <label><input type="radio" name="type" value="in"><span>Einnahme</span></label>
@@ -324,7 +324,7 @@ export async function openTxDialog(opts = {}) {
       const isT = !!editing.transferTxnId;
       if (!await confirmDialog(isT ? 'Diese Überweisung (beide Seiten) löschen?' : 'Diese Buchung löschen?', 'Löschen', { danger: true, title: 'Löschen' })) return;
       store.mutate((st) => deleteTransaction(st, editing.id));
-      toast('Gelöscht.'); close(true);
+      toast('Gelöscht.', '', { label: 'Rückgängig', fn: () => store.undo() }); close(true);
     });
   }, { wide: false });
 }

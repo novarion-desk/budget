@@ -6,6 +6,8 @@ let state = emptyState();
 const subs = new Set();
 const changeSubs = new Set();
 let saveTimer = 0, lastStamp = '';
+const history = [];                 // Zustände vor den letzten Änderungen (Text), für «Rückgängig»
+const HISTORY_MAX = 30;
 
 export const get = () => state;
 export const subscribe = (fn) => { subs.add(fn); return () => subs.delete(fn); };
@@ -41,9 +43,21 @@ export function mutate(fn) {
   try { fn(state); }
   catch (e) { state = migrate(JSON.parse(backup)); throw e; }
   state.updatedAt = stamp();
+  history.push(backup); if (history.length > HISTORY_MAX) history.shift();
   persist();
   subs.forEach((f) => f());
   changeSubs.forEach((f) => f());
+}
+export const canUndo = () => history.length > 0;
+/** Letzte Änderung zurücknehmen. Gibt false zurück, wenn nichts mehr da ist. */
+export function undo() {
+  if (!history.length) return false;
+  state = migrate(JSON.parse(history.pop()));
+  state.updatedAt = stamp();
+  persist();
+  subs.forEach((f) => f());
+  changeSubs.forEach((f) => f());
+  return true;
 }
 
 export function isEmpty() { return state.accounts.length === 0 && state.transactions.length === 0; }
@@ -58,6 +72,7 @@ export async function getSnapshot() { return dbGet('previous'); }
 /** Ganzen Zustand ersetzen (Import, Drive laden, Wiederherstellen). Der alte Stand wird vorher als «previous» abgelegt. */
 export async function replaceState(newData, { reason = 'Ersetzt', keepStamp = false } = {}) {
   await snapshot(reason);
+  history.length = 0;
   state = migrate(JSON.parse(JSON.stringify(newData)));
   if (!keepStamp) state.updatedAt = stamp(); else lastStamp = state.updatedAt;
   await flush();

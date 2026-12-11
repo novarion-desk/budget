@@ -245,6 +245,26 @@ export function copyFromPreviousMonth(s, month, mode) {
   s.budgets[month] = next;
   return Object.keys(next).length;
 }
+/** Vormonat je Kategorie: Zugewiesen, Aktivität (Ausgaben negativ), Verfügbar. Nur Kategorien mit irgendeiner Zahl. */
+export function previousMonthRows(s, month) {
+  const v = monthView(s, addMonths(month, -1));
+  return s.categories.map((c) => ({ id: c.id, name: c.name, assigned: v.assigned[c.id] || 0, activity: v.activity[c.id] || 0, available: v.available[c.id] || 0 }))
+    .filter((r) => r.assigned || r.activity || r.available);
+}
+/** Gewählte Kategorien aus dem Vormonat übernehmen (mode 'assigned' | 'spent'); nur diese werden im Monat ersetzt. */
+export function applyPreviousMonth(s, month, mode, ids) {
+  const rows = previousMonthRows(s, month), pick = new Set(ids);
+  const next = {};
+  for (const r of rows) {
+    if (!pick.has(r.id)) continue;
+    const amt = mode === 'spent' ? Math.max(0, -r.activity) : r.assigned;
+    if (amt > 0) next[r.id] = amt;
+  }
+  s.budgets[month] = Object.assign({}, s.budgets[month] || {});
+  for (const r of rows) if (pick.has(r.id)) delete s.budgets[month][r.id];
+  Object.assign(s.budgets[month], next);
+  return Object.keys(next).length;
+}
 /** Zukünftige (nach `today`) Buchungen und Vorlagen mit gleichem Empfänger in der alten Kategorie. */
 export function futureMatches(s, { payee, categoryId, today }) {
   const p = String(payee || '').trim().toLowerCase();

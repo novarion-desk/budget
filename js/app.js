@@ -71,6 +71,10 @@ document.addEventListener('click', (e) => {
 window.addEventListener('hashchange', render);
 bindBudgetInputs(view);
 bindSwipe(view);
+actions.undo = () => { if (store.undo()) toast('Rückgängig gemacht.'); else toast('Nichts zum Rückgängigmachen.'); };
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); actions.undo(); }
+});
 actions['new-tx-global'] = () => openTxDialog({ type: 'out' });
 document.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); openTxDialog({ type: 'out' }); }

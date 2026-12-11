@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   emptyState, addAccount, addGroup, addCategory, addTransaction, addTransfer, addStartBalance, updateTransaction,
   deleteTransaction, setAssigned, moveMoney, computeBudget, monthView, budgetAccountsTotal, accountBalance,
-  validateDocument, migrate, INCOME, deleteCategory
+  validateDocument, migrate, INCOME, deleteCategory, previousMonthRows, applyPreviousMonth
 } from '../js/model.js';
 import { parseAmount, formatAmount, parseDate, formatDate, addMonths, formatMonth } from '../js/format.js';
 import { decideSync } from '../js/syncdecision.js';
@@ -360,4 +360,14 @@ test('Zuweisung für immer: kommende Monate werden gefüllt, Monat übersprungen
   assert.equal(s.budgets['2027-05'][c.id], 40000);
   setAssignedScoped(s, '2027-05', c.id, 10000, 'stop');
   assert.equal(c.autoAssign, undefined); assert.equal(applyRecurring(s, '2027-08'), 0);
+});
+
+test('Vormonat: Zeilen und Auswahl', () => {
+  const s = emptyState();
+  const g = addGroup(s, 'G'); const a = addCategory(s, g.id, 'A'), b = addCategory(s, g.id, 'B');
+  s.budgets['2026-11'] = { [a.id]: 1000, [b.id]: 2000 };
+  const rows = previousMonthRows(s, '2026-12');
+  assert.equal(rows.length, 2);
+  assert.equal(applyPreviousMonth(s, '2026-12', 'assigned', [a.id]), 1);
+  assert.deepEqual(s.budgets['2026-12'], { [a.id]: 1000 });
 });
