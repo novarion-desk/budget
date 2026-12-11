@@ -4,7 +4,7 @@
 //   Ausgabe   = Buchungszeile mit einer echten Kategorie, netto (Rückerstattungen verringern die Ausgabe).
 // Überweisungen zwischen Budget-Konten haben keine Kategorie und zählen nirgends. Eine Überweisung auf ein Konto
 // ausserhalb des Budgets (mit Kategorie) zählt wie im Budget als Ausgabe dieser Kategorie.
-import { INCOME, getCategory } from './model.js';
+import { isIncome, getCategory } from './model.js';
 import { addMonths, lastDayOfMonth, monthOf } from './format.js';
 
 export const PERIODS = {
@@ -49,7 +49,7 @@ export function spendingByCategory(s, months) {
   const set = new Set(months);
   const sum = new Map();
   for (const l of lines(s)) {
-    if (l.categoryId === INCOME || !set.has(l.month)) continue;
+    if (isIncome(l.categoryId) || !set.has(l.month)) continue;
     sum.set(l.categoryId, (sum.get(l.categoryId) || 0) - l.amount);
   }
   const items = [];
@@ -78,7 +78,7 @@ export function incomeVsExpenses(s, months) {
   for (const l of lines(s)) {
     const r = rows.get(l.month);
     if (!r) continue;
-    if (l.categoryId === INCOME) { if (l.kind !== 'start') r.income += l.amount; }
+    if (isIncome(l.categoryId)) { if (l.kind !== 'start') r.income += l.amount; }
     else r.expenses -= l.amount;
   }
   const out = [...rows.values()];

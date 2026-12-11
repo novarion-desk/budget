@@ -1,7 +1,7 @@
 // Gemeinsame Bausteine der Oberfläche.
 import { esc } from './dom.js';
 import { canUndo, canRedo } from './store.js';
-import { INCOME, ACCOUNT_TYPES } from './model.js';
+import { INCOME, PAYCHECK, ACCOUNT_TYPES } from './model.js';
 import { formatAmount } from './format.js';
 
 export const actions = {};            // data-act -> Funktion(el, event)
@@ -41,7 +41,7 @@ export function categoryOptions(s, selected, { income = true, extra = [], showHi
   let h = extra.map((e) => `<option value="${esc(e.value)}"${e.value === selected ? ' selected' : ''}>${esc(e.label)}</option>`).join('');
   const favs = favorites.map((id) => s.categories.find((c) => c.id === id)).filter((c) => c && !c.hidden);
   if (favs.length) h += '<optgroup label="★ Favoriten">' + favs.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('') + '</optgroup>';
-  if (income) h += `<option value="${INCOME}"${selected === INCOME ? ' selected' : ''}>Einnahme (zu verteilen)</option>`;
+  if (income) h += `<option value="${INCOME}"${selected === INCOME ? ' selected' : ''}>Einnahme (zu verteilen)</option><option value="${PAYCHECK}"${selected === PAYCHECK ? ' selected' : ''}>Lohn (zählt für den Folgemonat)</option>`;
   for (const g of [...s.groups].sort((a, b) => a.sort - b.sort)) {
     const cats = s.categories.filter((c) => c.groupId === g.id && (showHidden || !c.hidden || c.id === selected)).sort((a, b) => a.sort - b.sort);
     if (!cats.length) continue;

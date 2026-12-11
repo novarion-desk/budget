@@ -5,6 +5,9 @@ import { monthOf, monthRange, addMonths } from './format.js';
 export const SCHEMA_VERSION = 2;
 /** Pseudo-Kategorie für Einnahmen: erhöht «Zu verteilen» im Monat der Buchung. */
 export const INCOME = 'income';
+/** «Lohn»: Einnahme, die immer für den Folgemonat zählt (bei «Zu verteilen»). */
+export const PAYCHECK = 'paycheck';
+export const isIncome = (id) => id === INCOME || id === PAYCHECK;
 export const ACCOUNT_TYPES = { checking: 'Girokonto', savings: 'Sparkonto', cash: 'Bargeld' };
 
 let counter = 0;
@@ -68,6 +71,7 @@ export const getTxn = (s, id) => s.transactions.find((t) => t.id === id);
 
 export function categoryName(s, id) {
   if (id === INCOME) return 'Einnahme';
+  if (id === PAYCHECK) return 'Lohn';
   const c = getCategory(s, id);
   return c ? c.name : '';
 }
@@ -275,7 +279,7 @@ export function futureMatches(s, { payee, categoryId, today }) {
   };
 }
 export function applyCategoryToFuture(s, { payee, fromCategoryId, toCategoryId, today }) {
-  if (!getCategory(s, toCategoryId) && toCategoryId !== INCOME) throw new Error('Kategorie nicht gefunden.');
+  if (!getCategory(s, toCategoryId) && !isIncome(toCategoryId)) throw new Error('Kategorie nicht gefunden.');
   const m = futureMatches(s, { payee, categoryId: fromCategoryId, today });
   m.txns.forEach((t) => { t.categoryId = toCategoryId; });
   m.scheduled.forEach((x) => { x.categoryId = toCategoryId; });
@@ -334,7 +338,7 @@ function checkSplits(s, account, amount, splits) {
   const out = splits.map((p) => {
     if (!Number.isInteger(p.amount)) throw new Error('Ungültiger Betrag im Split.');
     if (account.onBudget && !p.categoryId) throw new Error('Jede Split-Zeile braucht eine Kategorie.');
-    if (p.categoryId && p.categoryId !== INCOME && !getCategory(s, p.categoryId)) throw new Error('Kategorie im Split nicht gefunden.');
+    if (p.categoryId && !isIncome(p.categoryId) && !getCategory(s, p.categoryId)) throw new Error('Kategorie im Split nicht gefunden.');
     sum += p.amount;
     return { categoryId: p.categoryId || null, amount: p.amount, memo: p.memo || '' };
   });
@@ -357,7 +361,7 @@ export function addTransaction(s, { accountId, date, payee = '', categoryId = nu
   const sp = checkSplits(s, account, amount, splits);
   if (account.onBudget && !sp) {
     if (!categoryId) throw new Error('Bitte eine Kategorie wählen.');
-    if (categoryId !== INCOME && !getCategory(s, categoryId)) throw new Error('Kategorie nicht gefunden.');
+    if (!isIncome(categoryId) && !getCategory(s, categoryId)) throw new Error('Kategorie nicht gefunden.');
   }
   const t = {
     id: uid(), accountId, date, payee: String(payee || '').trim(),
@@ -389,7 +393,7 @@ export function addTransfer(s, { fromAccountId, toAccountId, date, amount, memo 
   const cross = from.onBudget !== to.onBudget;
   if (cross) {
     if (!categoryId) throw new Error('Bei einer Überweisung aus dem oder ins Budget braucht es eine Kategorie.');
-    if (categoryId !== INCOME && !getCategory(s, categoryId)) throw new Error('Kategorie nicht gefunden.');
+    if (!isIncome(categoryId) && !getCategory(s, categoryId)) throw new Error('Kategorie nicht gefunden.');
   }
   const mk = (account, other, amt, cat) => ({
     id: uid(), accountId: account.id, date, payee: 'Überweisung: ' + other.name,
@@ -437,7 +441,7 @@ export function updateTransaction(s, id, patch) {
   const sp = checkSplits(s, account, next.amount, next.splits);
   if (account.onBudget && !sp) {
     if (!next.categoryId) throw new Error('Bitte eine Kategorie wählen.');
-    if (next.categoryId !== INCOME && !getCategory(s, next.categoryId)) throw new Error('Kategorie nicht gefunden.');
+    if (!isIncome(next.categoryId) && !getCategory(s, next.categoryId)) throw new Error('Kategorie nicht gefunden.');
   }
   t.accountId = next.accountId; t.date = next.date; t.amount = next.amount; t.splits = sp;
   t.categoryId = account.onBudget && !sp ? next.categoryId : null;
@@ -491,7 +495,7 @@ export function computeBudget(s, upTo) {
     const lines = t.splits ? t.splits : [{ categoryId: t.categoryId, amount: t.amount }];
     for (const p of lines) {
       if (!p.categoryId) continue;                       // Überweisung zwischen Budget-Konten
-      if (p.categoryId === INCOME) income[m] = (income[m] || 0) + p.amount;
+      if (isIncome(p.categoryId)) { const im = p.categoryId === PAYCHECK ? addMonths(m, 1) : m; income[im] = (income[im] || 0) + p.amount; }
       else { const a = activity[m] || (activity[m] = {}); a[p.categoryId] = (a[p.categoryId] || 0) + p.amount; }
     }
   }

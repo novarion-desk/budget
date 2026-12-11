@@ -391,3 +391,18 @@ test('Backup-Unterschiede: wiederherstellen, entfernen, zurücksetzen', () => {
   applyDiff(cur, bak, d.map((x) => x.key));
   assert.equal(diffStates(cur, bak).length, 0);
 });
+
+import { PAYCHECK, isIncome } from '../js/model.js';
+test('Lohn zählt für den Folgemonat, Einnahme für den laufenden', () => {
+  const s = emptyState();
+  const acc = addAccount(s, { name: 'Giro', type: 'checking', onBudget: true });
+  addTransaction(s, { accountId: acc.id, date: '2026-12-25', payee: 'AG', categoryId: PAYCHECK, amount: 600000 });
+  addTransaction(s, { accountId: acc.id, date: '2026-12-10', payee: 'Verkauf', categoryId: INCOME, amount: 10000 });
+  const dez = monthView(s, '2026-12'), jan = monthView(s, '2027-01');
+  assert.equal(dez.income, 10000);
+  assert.equal(jan.income, 600000);
+  assert.equal(dez.toAssign, 10000);
+  assert.equal(jan.toAssign, 610000);
+  assert.ok(isIncome(PAYCHECK) && isIncome(INCOME) && !isIncome('x'));
+  assert.equal(accountBalance(s, acc.id), 610000);
+});

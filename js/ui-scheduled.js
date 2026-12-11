@@ -2,7 +2,7 @@
 // Prüfung fälliger Termine beim Öffnen der App, Import aus dem YNAB-API-JSON.
 import { esc, modal, toast, confirmDialog, pickTextFile, $ } from './dom.js';
 import * as store from './store.js';
-import { getAccount, categoryName, INCOME } from './model.js';
+import { getAccount, categoryName, INCOME, isIncome } from './model.js';
 import {
   FREQUENCIES, addScheduled, updateScheduled, deleteScheduled, skipScheduled, postScheduled, getScheduled, dueScheduled, upcomingScheduled
 } from './scheduled.js';
