@@ -72,7 +72,9 @@ window.addEventListener('hashchange', render);
 bindBudgetInputs(view);
 bindSwipe(view);
 actions.undo = () => { if (store.undo()) toast('Rückgängig gemacht.'); else toast('Nichts zum Rückgängigmachen.'); };
+actions.redo = () => { if (store.redo()) toast('Wiederholt.'); else toast('Nichts zu wiederholen.'); };
 document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z')) && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); actions.redo(); return; }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); actions.undo(); }
 });
 actions['new-tx-global'] = () => openTxDialog({ type: 'out' });

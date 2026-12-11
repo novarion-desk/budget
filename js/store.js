@@ -8,6 +8,7 @@ const changeSubs = new Set();
 let saveTimer = 0, lastStamp = '';
 const history = [];                 // Zustände vor den letzten Änderungen (Text), für «Rückgängig»
 const HISTORY_MAX = 30;
+const future = [];                  // zurückgenommene Zustände, für «Vorwärts»
 
 export const get = () => state;
 export const subscribe = (fn) => { subs.add(fn); return () => subs.delete(fn); };
@@ -44,15 +45,29 @@ export function mutate(fn) {
   catch (e) { state = migrate(JSON.parse(backup)); throw e; }
   state.updatedAt = stamp();
   history.push(backup); if (history.length > HISTORY_MAX) history.shift();
+  future.length = 0;
   persist();
   subs.forEach((f) => f());
   changeSubs.forEach((f) => f());
 }
 export const canUndo = () => history.length > 0;
+export const canRedo = () => future.length > 0;
 /** Letzte Änderung zurücknehmen. Gibt false zurück, wenn nichts mehr da ist. */
 export function undo() {
   if (!history.length) return false;
+  future.push(JSON.stringify(state));
   state = migrate(JSON.parse(history.pop()));
+  state.updatedAt = stamp();
+  persist();
+  subs.forEach((f) => f());
+  changeSubs.forEach((f) => f());
+  return true;
+}
+/** Zurückgenommene Änderung wiederholen. */
+export function redo() {
+  if (!future.length) return false;
+  history.push(JSON.stringify(state));
+  state = migrate(JSON.parse(future.pop()));
   state.updatedAt = stamp();
   persist();
   subs.forEach((f) => f());
@@ -72,7 +87,7 @@ export async function getSnapshot() { return dbGet('previous'); }
 /** Ganzen Zustand ersetzen (Import, Drive laden, Wiederherstellen). Der alte Stand wird vorher als «previous» abgelegt. */
 export async function replaceState(newData, { reason = 'Ersetzt', keepStamp = false } = {}) {
   await snapshot(reason);
-  history.length = 0;
+  history.length = 0; future.length = 0;
   state = migrate(JSON.parse(JSON.stringify(newData)));
   if (!keepStamp) state.updatedAt = stamp(); else lastStamp = state.updatedAt;
   await flush();
