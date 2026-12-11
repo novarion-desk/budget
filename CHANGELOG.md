@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.12.0 – Lohn zählt für den Folgemonat (2026-12-11)
+
+- **Neue Einnahme-Art «Lohn»** in der Kategorie-Auswahl (neben «Einnahme»). Ein Betrag mit «Lohn» erscheint immer im **Folgemonat** bei «Zu verteilen» (z. B. Lohn vom 25. Dezember im Januar). «Einnahme» und Beträge direkt auf eine Kategorie zählen wie bisher für den laufenden Monat. Das Konto-Saldo ändert sich nicht.
+- In der Buchungsliste steht bei Lohn «Lohn → Januar 2027». Wiederkehrende Buchungen mit «Lohn» funktionieren ebenso. Cache `budget-v20`.
+
 ## 3.11.0 – Sicherung (2026-12-11)
 
 - **Neuer Bereich «Sicherung»** unter Mehr: «In Google Drive sichern» (eigene Datei mit Datum im Namen, die Abgleich-Datei bleibt unberührt), «Aus Google Drive wiederherstellen» (Liste der Sicherungen), «JSON herunterladen», «JSON hochladen und wiederherstellen».

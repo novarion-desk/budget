@@ -3,7 +3,7 @@
 //   normale Buchung: amount mit Vorzeichen (Ausgabe negativ)
 //   Überweisung (toAccountId gesetzt): amount > 0, von accountId nach toAccountId
 //   nextDate: nächster noch nicht verbuchter Termin. anchorDay: Tag im Monat, auf den Monatsrhythmen zurückspringen (31. -> 28. -> 31.)
-import { uid, getAccount, getCategory, addTransaction, addTransfer, INCOME } from './model.js';
+import { uid, getAccount, getCategory, addTransaction, addTransfer, isIncome } from './model.js';
 import { addDays, addMonthsToDate } from './format.js';
 
 export const FREQUENCIES = {
@@ -51,7 +51,7 @@ function normalize(s, f, { allowIncomplete = false } = {}) {
     else if (!categoryId && !allowIncomplete) throw new Error('Bei einer Überweisung aus dem oder ins Budget braucht es eine Kategorie.');
   } else if (!account.onBudget) categoryId = null;
   else if (!categoryId && !allowIncomplete) throw new Error('Bitte eine Kategorie wählen.');
-  if (categoryId && categoryId !== INCOME && !getCategory(s, categoryId)) throw new Error('Kategorie nicht gefunden.');
+  if (categoryId && !isIncome(categoryId) && !getCategory(s, categoryId)) throw new Error('Kategorie nicht gefunden.');
   return {
     accountId: account.id, toAccountId: transfer ? f.toAccountId : null, payee: String(f.payee || '').trim(), categoryId,
     memo: String(f.memo || '').trim(), amount, frequency: f.frequency, nextDate: f.nextDate

@@ -1,10 +1,10 @@
 // Buchungen: Liste mit Filter und Erfassungsdialog (Ausgabe, Einnahme, Überweisung, Split).
 import { esc, modal, toast, confirmDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, monthView, futureMatches, applyCategoryToFuture, setGoal, INCOME } from './model.js';
+import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, monthView, futureMatches, applyCategoryToFuture, setGoal, INCOME, PAYCHECK } from './model.js';
 import { parseAmount, amountToInput, formatDate, formatMonth, todayISO, parseDate, monthOf } from './format.js';
 import { addScheduled, FREQUENCIES, nextOccurrence } from './scheduled.js';
-import { addMonthsToDate, monthDiff, currentMonth } from './format.js';
+import { addMonthsToDate, monthDiff, currentMonth, addMonths } from './format.js';
 import { actions, money, moneyCls, categoryOptions, accountOptions, listRow } from './ui-common.js';
 
 // ---------------------------------------------------------------- Liste
@@ -34,6 +34,7 @@ export function filterTxns(s, f) {
 function catLabel(s, t) {
   if (t.splits) return 'Split (' + t.splits.length + ')';
   if (t.transferTxnId && !t.categoryId) return 'Überweisung';
+  if (t.categoryId === PAYCHECK) return 'Lohn → ' + formatMonth(addMonths(monthOf(t.date), 1));
   return categoryName(s, t.categoryId) || (getAccount(s, t.accountId)?.onBudget ? '–' : '');
 }
 
