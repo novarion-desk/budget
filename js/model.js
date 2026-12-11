@@ -24,14 +24,15 @@ export function emptyState() {
     transactions: [],        // {id, accountId, date, payee, categoryId, memo, amount, splits, transferAccountId, transferTxnId, kind}
     budgets: {},             // {'YYYY-MM': {categoryId: Rappen zugewiesen}}
     scheduled: [],           // geplante Buchungen, siehe scheduled.js
-    settings: { wizardDone: false, showAge: true }
+    settings: { wizardDone: false, showAge: true, favorites: [], mainAccountId: null }
   };
 }
 
 /** Schema-Migration für gespeicherte Daten und Sicherungen. Fügt fehlende Felder hinzu. */
 export function migrate(doc) {
   const s = Object.assign(emptyState(), doc);
-  s.settings = Object.assign({ wizardDone: false, showAge: true }, s.settings || {});
+  s.settings = Object.assign({ wizardDone: false, showAge: true, favorites: [], mainAccountId: null }, s.settings || {});
+  if (!Array.isArray(s.settings.favorites)) s.settings.favorites = [];
   s.scheduled = s.scheduled || [];
   s.budgets = s.budgets || {};
   s.categories.forEach((c) => { if (!validGoal(c.goal)) c.goal = null; });
@@ -96,13 +97,51 @@ export function updateAccount(s, id, patch) {
   }
   return a;
 }
-export function accountBalance(s, accountId) {
+/** Kontostand. Mit asOf (YYYY-MM-DD) zählen nur Buchungen bis und mit diesem Tag; Zukunftsbuchungen sind «vorgemerkt». */
+export function accountBalance(s, accountId, asOf = null) {
   let sum = 0;
-  for (const t of s.transactions) if (t.accountId === accountId) sum += t.amount;
+  for (const t of s.transactions) if (t.accountId === accountId && (!asOf || t.date <= asOf)) sum += t.amount;
   return sum;
+}
+/** Summe der vorgemerkten (zukünftigen) Buchungen eines Kontos. */
+export function pendingTotal(s, accountId, asOf) {
+  let sum = 0;
+  for (const t of s.transactions) if (t.accountId === accountId && t.date > asOf) sum += t.amount;
+  return sum;
+}
+/** Hauptkonto: das gewählte (wenn offen), sonst das erste offene Budget-Konto, sonst das erste offene. */
+export function mainAccount(s) {
+  const open = s.accounts.filter((a) => !a.closed);
+  return open.find((a) => a.id === s.settings.mainAccountId) || open.find((a) => a.onBudget) || open[0] || null;
+}
+export function setMainAccount(s, id) {
+  const a = getAccount(s, id);
+  if (!a || a.closed) throw new Error('Konto nicht gefunden.');
+  s.settings.mainAccountId = id;
 }
 
 // ---------------------------------------------------------------- Kategorien
+
+/** Favoriten (Schnellwahl beim Erfassen): zuerst die markierten, sonst die am häufigsten genutzten Ausgabe-Kategorien der letzten 120 Tage. */
+export function favoriteCategories(s, today, limit = 8) {
+  const ok = (id) => { const c = getCategory(s, id); return c && !c.hidden; };
+  const marked = (s.settings.favorites || []).filter(ok);
+  if (marked.length) return marked.slice(0, limit);
+  const since = new Date(new Date(today + 'T00:00:00Z').getTime() - 120 * 86400000).toISOString().slice(0, 10);
+  const n = new Map();
+  for (const t of s.transactions) {
+    if (t.date < since || t.transferTxnId || t.amount >= 0) continue;
+    const lines = t.splits || [{ categoryId: t.categoryId }];
+    for (const p of lines) if (p.categoryId && ok(p.categoryId)) n.set(p.categoryId, (n.get(p.categoryId) || 0) + 1);
+  }
+  return [...n.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([id]) => id);
+}
+export function toggleFavorite(s, id) {
+  if (!getCategory(s, id)) throw new Error('Kategorie nicht gefunden.');
+  const f = s.settings.favorites;
+  const i = f.indexOf(id);
+  if (i >= 0) f.splice(i, 1); else f.push(id);
+}
 export function addGroup(s, name) {
   name = String(name || '').trim();
   if (!name) throw new Error('Bitte einen Namen eingeben.');

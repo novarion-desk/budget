@@ -131,3 +131,13 @@ Unter **Mehr → Mit Google Drive verbinden** meldest du dich mit Google an (Ber
   - Neues Gerät ohne Daten → fragt, ob der Drive-Stand geladen werden soll.
 - Das Anmelde-Token liegt nur im Arbeitsspeicher. Nach einem Neustart meldet sich die App still wieder an, wenn du früher zugestimmt hast; sonst genügt ein Tipp auf «Mit Drive abgleichen».
 - Verwendet wird dieselbe öffentliche Google-Client-ID wie in den anderen Apps (`novarion-desk.github.io`, `drive.file`). Die Zeitstempel kommen von den Geräteuhren; sind die Uhren stark verstellt, erkennt die App im Zweifel eher einen Konflikt und fragt.
+
+
+## Firebase-Login und gemeinsamer Abgleich
+
+1. Firebase Konsole → Projekteinstellungen → Meine Apps → Web-App «Budget» → `firebaseConfig` in `js/firebase-config.js` eintragen (öffentlich, keine Geheimnisse).
+2. Authentication: «E-Mail/Passwort» aktivieren, zwei Benutzer anlegen, Domain `novarion-desk.github.io` unter «Autorisierte Domains» ergänzen. Optional neue Registrierungen sperren.
+3. `firestore.rules` (Block für `households`) in die Firestore-Regeln einfügen und veröffentlichen.
+4. Beim ersten Login legt die App den Haushalt mit der E-Mail der zweiten Person an. Daten: `households/{id}` (Mitglieder) und `households/{id}/data/state` (gzip + Base64, Zeitstempel).
+
+Abgleich wie bei Drive: lokal bleibt IndexedDB die Hauptablage (offline nutzbar). Änderungen werden nach 1.5 s hochgeladen, Änderungen der anderen Person laden automatisch (der alte Stand wird zwischengespeichert, «Vorherigen Stand wiederherstellen»). Haben beide offline geändert, fragt die App. Die Drive-Sicherung bleibt als zusätzliche Sicherung.

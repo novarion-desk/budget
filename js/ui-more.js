@@ -3,12 +3,13 @@ import { esc, modal, toast, confirmDialog, choiceDialog, promptDialog, download,
 import * as store from './store.js';
 import * as sync from './sync.js';
 import * as drive from './drive.js';
-import { addGroup, addCategory, renameGroup, renameCategory, setHidden, moveSort, moveCategoryToGroup, deleteCategory, deleteGroup, categoryUsed, emptyState } from './model.js';
+import { addGroup, addCategory, renameGroup, renameCategory, setHidden, moveSort, moveCategoryToGroup, deleteCategory, deleteGroup, categoryUsed, emptyState, toggleFavorite } from './model.js';
 import { addDefaultCategories, demoState } from './seed.js';
 import { todayISO } from './format.js';
 import { dueScheduled } from './scheduled.js';
 import { goalLabel, openGoalDialog } from './ui-goals.js';
 import { actions, nav, rerender, emptyHint, pageHead, listRow, icon } from './ui-common.js';
+import { cloudCardHtml } from './ui-cloud.js';
 import { THEMES, getTheme, setTheme } from './theme.js';
 
 const fmtTime = (iso) => { if (!iso) return 'noch nie'; const d = new Date(iso); return d.toLocaleDateString('de-CH') + ' ' + d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }); };
@@ -42,6 +43,7 @@ export function renderMore(root) {
       <div class="seg" role="radiogroup" aria-label="Design">${Object.entries(THEMES).map(([k, v]) => `<label><input type="radio" name="theme" value="${k}"${k === theme ? ' checked' : ''}><span>${v}</span></label>`).join('')}</div>
       <label class="toggle"><span>Alter des Geldes im Budget anzeigen<br><small class="muted">Wie alt die zuletzt ausgegebenen Franken im Schnitt sind</small></span><input type="checkbox" id="showage"${s.settings.showAge !== false ? ' checked' : ''}></label>
     </div>
+    ${cloudCardHtml()}
     <h2 class="sec">Sicherung in Google Drive</h2>
     <div class="card" id="drivecard"><p id="drivestatus">${esc(driveStatusText())}</p>
       <p class="muted">Eine unverschlüsselte JSON-Datei «budget-backup.json» im Drive-Ordner «${esc(drive.folderName)}». Handy und Laptop nutzen dieselbe Datei. Bei einem neueren Stand fragt die App, bevor sie etwas überschreibt.</p>
@@ -92,7 +94,7 @@ actions.wipe = async () => {
 export function renderCategories(root) {
   const s = store.get();
   const groups = [...s.groups].sort((a, b) => a.sort - b.sort);
-  root.innerHTML = `<div class="page">${pageHead({ title: 'Kategorien', desc: 'Gruppen, Kategorien und Sparziele', back: 'goto-more', actions: '<button class="btn primary" data-act="add-group">+ Gruppe</button>' })}
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Kategorien', desc: '★ = Favorit: erscheint beim Erfassen als Ein-Tipp-Knopf', back: 'goto-more', actions: '<button class="btn primary" data-act="add-group">+ Gruppe</button>' })}
     ${!groups.length ? emptyHint('Noch keine Kategorien', 'Übernimm die Schweizer Standardliste oder lege Gruppen von Hand an.', 'Standardkategorien übernehmen', 'defaults') : ''}
     ${groups.map((g, gi) => {
       const cats = s.categories.filter((c) => c.groupId === g.id).sort((a, b) => a.sort - b.sort);
@@ -101,6 +103,7 @@ export function renderCategories(root) {
         <button class="icon" data-act="g-rename" data-id="${g.id}" aria-label="Umbenennen">✎</button><button class="icon" data-act="g-hide" data-id="${g.id}" aria-label="Ein-/Ausblenden">${g.hidden ? '👁' : '🚫'}</button>
         ${cats.length ? '' : `<button class="icon" data-act="g-del" data-id="${g.id}" aria-label="Löschen">🗑</button>`}</span></div>
         ${cats.map((c, ci) => `<div class="cr${c.hidden ? ' dim' : ''}"><span>${esc(c.name)}${c.hidden ? ' <small>(ausgeblendet)</small>' : ''}</span><span class="tools">
+          <button class="icon" data-act="c-fav" data-id="${c.id}" aria-label="Favorit (Schnellwahl beim Erfassen)" aria-pressed="${s.settings.favorites.includes(c.id)}">${s.settings.favorites.includes(c.id) ? '★' : '☆'}</button>
           <button class="icon" data-act="c-goal" data-id="${c.id}" aria-label="Sparziel">🎯</button>
           <button class="icon" data-act="c-up" data-id="${c.id}" ${ci === 0 ? 'disabled' : ''} aria-label="Nach oben">↑</button><button class="icon" data-act="c-down" data-id="${c.id}" ${ci === cats.length - 1 ? 'disabled' : ''} aria-label="Nach unten">↓</button>
           <button class="icon" data-act="c-rename" data-id="${c.id}" aria-label="Umbenennen">✎</button><button class="icon" data-act="c-group" data-id="${c.id}" aria-label="In andere Gruppe">⇄</button>
@@ -111,6 +114,7 @@ export function renderCategories(root) {
     ${groups.length ? '<p><button class="btn" data-act="defaults">Standardkategorien ergänzen</button></p>' : ''}</div>`;
 }
 const attempt = (fn) => { try { store.mutate(fn); } catch (e) { toast(e.message, 'err'); } };
+actions['c-fav'] = (el) => attempt((s) => toggleFavorite(s, el.dataset.id));
 actions['goto-more'] = () => nav.go('#mehr');
 actions.defaults = () => { store.mutate((s) => addDefaultCategories(s)); toast('Standardkategorien ergänzt.'); };
 actions['add-group'] = async () => { const n = await promptDialog('Neue Gruppe', 'Name der Gruppe', '', 'Anlegen'); if (n) attempt((s) => addGroup(s, n)); };

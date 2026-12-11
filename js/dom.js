@@ -29,7 +29,7 @@ export function modal(title, html, onMount, { wide = false, full = false } = {})
     d.addEventListener('cancel', () => { result = undefined; });
     d.showModal();
     if (onMount) onMount(d, close);
-    const first = d.querySelector('[autofocus], input:not([type=hidden]), select');
+    const first = d.querySelector('[autofocus]') || d.querySelector('input:not([type=hidden]), select');
     if (first && !matchMedia('(pointer: coarse)').matches) first.focus();
   });
 }

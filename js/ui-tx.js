@@ -1,8 +1,10 @@
 // Buchungen: Liste mit Filter und Erfassungsdialog (Ausgabe, Einnahme, Überweisung, Split).
 import { esc, modal, toast, confirmDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, INCOME } from './model.js';
+import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, monthView, INCOME } from './model.js';
 import { parseAmount, amountToInput, formatDate, formatMonth, todayISO, parseDate, monthOf } from './format.js';
+import { addScheduled } from './scheduled.js';
+import { addMonthsToDate } from './format.js';
 import { actions, money, moneyCls, categoryOptions, accountOptions, listRow } from './ui-common.js';
 
 // ---------------------------------------------------------------- Liste
@@ -37,8 +39,9 @@ export function txListHtml(s, f, { showAccount = true, compact = false } = {}) {
     const acc = showAccount ? (getAccount(s, t.accountId)?.name || '') : '';
     const transfer = !!t.transferTxnId;
     const desc = [formatDate(t.date).slice(0, compact ? 5 : 6) + (compact ? '' : t.date.slice(2, 4)), catLabel(s, t), acc, t.memo].filter(Boolean).map(esc).join(' · ');
+    const pending = t.date > todayISO();
     return listRow({ icon: transfer ? 'transfer' : t.amount > 0 ? 'down' : 'up', tone: transfer ? 'konten' : t.amount > 0 ? 'ok' : 'buchungen',
-      title: esc(t.payee || (t.kind === 'start' ? 'Startsaldo' : '–')), desc, value: money(t.amount), valueCls: moneyCls(t.amount), act: 'edit-tx', id: t.id });
+      title: esc(t.payee || (t.kind === 'start' ? 'Startsaldo' : '–')), desc: (pending ? '⏳ vorgemerkt · ' : '') + desc, value: money(t.amount), valueCls: moneyCls(t.amount), act: 'edit-tx', id: t.id, cls: pending ? 'pending' : '' });
   }).join('');
   const more = all.length > (f.limit || 100) ? `<button class="btn" data-act="more-tx">Weitere ${all.length - (f.limit || 100)} anzeigen</button>` : '';
   return `<div class="txlist">${rows}</div>${more}`;
@@ -96,7 +99,7 @@ export async function openTxDialog(opts = {}) {
       type = editing.amount < 0 ? 'out' : 'in'; accountId = editing.accountId; amount = Math.abs(editing.amount); cat = editing.categoryId || '';
     }
   } else {
-    if (!accountId || !openAccounts.some((a) => a.id === accountId)) accountId = (openAccounts.find((a) => a.onBudget) || openAccounts[0]).id;
+    if (!accountId || !openAccounts.some((a) => a.id === accountId)) accountId = mainAccount(s).id;
     if (type === 'in') cat = INCOME;
   }
   toId = toId || (openAccounts.find((a) => a.id !== accountId) || {}).id || '';
@@ -108,15 +111,18 @@ export async function openTxDialog(opts = {}) {
       <label><input type="radio" name="type" value="in"><span>Einnahme</span></label>
       <label><input type="radio" name="type" value="transfer"><span>Überweisung</span></label>
     </div>
+    <label class="f amt"><span>Betrag (CHF)</span><input name="amount" inputmode="decimal" placeholder="0.00" value="${amount ? esc(amountToInput(amount)) : ''}" required autofocus></label>
+    <div id="chips" class="catchips" role="group" aria-label="Favoriten-Kategorien" hidden></div>
+    <label class="f" id="cat-row"><span id="l-cat">Kategorie</span><select name="category"></select></label>
+    <label class="f" data-hide="transfer"><span>Empfänger / Zahler</span><input name="payee" list="payees" value="${esc(payee)}" placeholder="z. B. Migros"><datalist id="payees">${payeeList(s).map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label>
     <label class="f"><span id="l-acc">Konto</span><select name="account">${accountOptions(s, accountId)}</select></label>
     <label class="f" data-show="transfer"><span>Nach</span><select name="to">${accountOptions(s, toId)}</select></label>
     <label class="f"><span>Datum</span><input type="date" name="date" value="${esc(date)}" required></label>
-    <label class="f" data-hide="transfer"><span>Empfänger / Zahler</span><input name="payee" list="payees" value="${esc(payee)}" placeholder="z. B. Migros"><datalist id="payees">${payeeList(s).map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label>
-    <label class="f" id="cat-row"><span id="l-cat">Kategorie</span><select name="category"></select></label>
-    <label class="f"><span>Betrag (CHF)</span><input name="amount" inputmode="decimal" placeholder="0.00" value="${amount ? esc(amountToInput(amount)) : ''}" required></label>
+    <p class="muted" id="future" hidden>Zukunftsdatum: wird vorgemerkt und erst an diesem Tag auf dem Konto verbucht.</p>
     <label class="chk" id="split-row" data-hide="transfer"><input type="checkbox" name="split"><span>Auf mehrere Kategorien aufteilen (Split)</span></label>
     <div id="splits" class="splits" hidden></div>
     <label class="f"><span>Notiz</span><input name="memo" value="${esc(memo)}"></label>
+    ${editing ? '' : '<label class="chk" id="repeat-row"><input type="checkbox" name="repeat"><span>Jeden Monat wiederholen (Miete, Abo)</span></label>'}
     <p class="err" id="txerr" role="alert" hidden></p>
     <div class="actions">${editing ? '<button type="button" class="btn danger" id="del">Löschen</button>' : ''}<span class="grow"></span>
       ${editing ? '' : '<button type="button" class="btn" id="save-new">Speichern + neue</button>'}<button type="submit" class="btn primary">Speichern</button></div>
@@ -129,6 +135,14 @@ export async function openTxDialog(opts = {}) {
     let splitRows = splits ? splits.map((p) => ({ categoryId: p.categoryId, amount: Math.abs(p.amount) })) : [{ categoryId: '', amount: 0 }, { categoryId: '', amount: 0 }];
     el('split').checked = !!splits;
     let userPickedCat = !!editing;
+    let showAll = false;
+    const chipIds = favoriteCategories(s, todayISO());
+    const chipsEl = f.querySelector('#chips');
+    function paintChips() {
+      const cur = el('category').value;
+      chipsEl.innerHTML = chipIds.map((id) => `<button type="button" class="chip pick${id === cur ? ' on' : ''}" data-cat="${id}" aria-pressed="${id === cur}">${esc(categoryName(s, id))}</button>`).join('') +
+        `<button type="button" class="chip pick more${showAll ? ' on' : ''}" data-more="1">Alle …</button>`;
+    }
 
     const curType = () => f.querySelector('input[name=type]:checked').value;
     const acc = (id) => getAccount(s, id);
@@ -144,15 +158,22 @@ export async function openTxDialog(opts = {}) {
       el('category').innerHTML = '<option value="">Bitte wählen …</option>' + categoryOptions(s, keep, { income: t !== 'out' });
       if (t === 'in' && !keep) el('category').value = INCOME;
     }
+    function futureHint() { f.querySelector('#future').hidden = !(el('date').value > todayISO()); }
     function layout() {
+      futureHint();
       const t = curType();
       f.querySelectorAll('[data-show=transfer]').forEach((n) => { n.hidden = t !== 'transfer'; });
       f.querySelectorAll('[data-hide=transfer]').forEach((n) => { n.hidden = t === 'transfer'; });
       f.querySelector('#l-acc').textContent = t === 'transfer' ? 'Von Konto' : 'Konto';
       const isSplit = el('split').checked && t !== 'transfer';
+      const rr = f.querySelector('#repeat-row'); if (rr) rr.hidden = isSplit;
       f.querySelector('#split-row').hidden = t === 'transfer' || !acc(el('account').value)?.onBudget;
       const showCat = needsCategory() && !isSplit;
-      f.querySelector('#cat-row').hidden = !showCat;
+      const useChips = showCat && t === 'out' && chipIds.length > 0;
+      chipsEl.hidden = !useChips;
+      if (useChips) paintChips();
+      const cv = el('category').value;
+      f.querySelector('#cat-row').hidden = !showCat || (useChips && !showAll && (!cv || chipIds.includes(cv)));
       f.querySelector('#l-cat').textContent = t === 'transfer' ? 'Kategorie (Geld verlässt / kommt ins Budget)' : 'Kategorie';
       const sp = f.querySelector('#splits');
       sp.hidden = !(isSplit && needsCategory());
@@ -177,9 +198,10 @@ export async function openTxDialog(opts = {}) {
       const i = e.target.dataset.i;
       if (i !== undefined) { const r = splitRows[+i]; if (e.target.dataset.k === 'a') { const v = parseAmount(e.target.value); r.amount = v == null ? 0 : Math.abs(v); updateRest(); } else r.categoryId = e.target.value; return; }
       if (e.target.name === 'amount') updateRest();
+      if (e.target.name === 'date') futureHint();
       if (e.target.name === 'payee' && !userPickedCat && curType() === 'out') {
         const c = payeeCat.get(e.target.value.trim().toLowerCase());
-        if (c && el('category').querySelector(`option[value="${c}"]`)) el('category').value = c;
+        if (c && el('category').querySelector(`option[value="${c}"]`)) { el('category').value = c; layout(); }
       }
     });
     f.addEventListener('change', (e) => {
@@ -192,12 +214,16 @@ export async function openTxDialog(opts = {}) {
       if (e.target.dataset && e.target.dataset.k === 'c') splitRows[+e.target.dataset.i].categoryId = e.target.value;
     });
     f.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-cat]');
+      if (chip) { el('category').value = chip.dataset.cat; userPickedCat = true; layout(); if (!editing) { const v = parseAmount(el('amount').value); if (v != null && v !== 0) save(false); } return; }
+      if (e.target.closest('[data-more]')) { showAll = !showAll; layout(); return; }
       if (e.target.id === 'add-split') { splitRows.push({ categoryId: '', amount: 0 }); renderSplits(); }
       const rm = e.target.closest('[data-rm]'); if (rm) { splitRows.splice(+rm.dataset.rm, 1); renderSplits(); }
     });
     fillCategories();
     if (cat && el('category').querySelector(`option[value="${cat}"]`)) el('category').value = cat;
     layout();
+    if (!editing) el('amount').focus();
 
     function fail(msg) { const p = f.querySelector('#txerr'); p.textContent = msg; p.hidden = false; }
     function save(again) {
@@ -231,11 +257,24 @@ export async function openTxDialog(opts = {}) {
           }
         });
       } catch (err) { return fail(err.message); }
-      toast(editing ? 'Gespeichert.' : 'Buchung gespeichert.');
+      if (!editing && f.elements.repeat && f.elements.repeat.checked && !el('split').checked) {
+        try { store.mutate((st) => addScheduled(st, { accountId: accId, toAccountId: t === 'transfer' ? el('to').value : null, payee: payeeV, categoryId: el('category').value || null, memo: memoV, amount: t === 'out' ? -abs : abs, frequency: 'monthly', nextDate: addMonthsToDate(dt, 1, +dt.slice(8, 10)) })); }
+        catch (err) { return fail('Buchung gespeichert, aber die Wiederholung nicht: ' + err.message); }
+      }
+      let msg = editing ? 'Gespeichert.' : 'Buchung gespeichert.';
+      if (!editing && f.elements.repeat && f.elements.repeat.checked && !el('split').checked) msg += ' Wiederholt sich jeden Monat.';
+      if (t === 'out' && !el('split').checked) {
+        const cid = el('category').value, av = cid && acc(accId)?.onBudget ? monthView(store.get(), monthOf(dt)).available[cid] : 0;
+        if (av < 0) { toast(`Achtung: «${categoryName(store.get(), cid)}» ist überzogen (${money(av)}).`, 'err'); return finish(); }
+      }
+      toast(msg);
+      return finish();
+      function finish() {
       if (again) {
         el('amount').value = ''; el('payee').value = ''; el('memo').value = ''; splitRows = [{ categoryId: '', amount: 0 }, { categoryId: '', amount: 0 }];
-        el('split').checked = false; userPickedCat = false; layout(); (el('payee').hidden ? el('amount') : el('payee')).focus();
+        el('split').checked = false; userPickedCat = false; layout(); el('amount').focus();
       } else close(true);
+      }
     }
     f.addEventListener('submit', (e) => { e.preventDefault(); save(false); });
     const sn = d.querySelector('#save-new'); if (sn) sn.addEventListener('click', () => save(true));

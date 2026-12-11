@@ -12,6 +12,8 @@ import { openWizard } from './wizard.js';
 import { renderScheduled, maybePromptDue } from './ui-scheduled.js';
 import { renderReports } from './ui-reports.js';
 import { applyTheme } from './theme.js';
+import * as cloud from './cloud.js';
+import { showGate, hideGate, hasLoginHint, openHouseholdDialog } from './ui-cloud.js';
 
 applyTheme();
 const view = $('#view');
@@ -48,7 +50,11 @@ nav.go = (h) => { if (location.hash === h) render(); else location.hash = h; };
 function updateBadge() {
   const st = sync.status;
   const map = { off: ['☁︎', 'Drive: nicht verbunden', ''], idle: ['☁︎✓', 'Drive: gesichert', 'ok'], syncing: ['☁︎…', 'Drive: gleiche ab', ''], error: ['☁︎!', 'Drive: ' + st.message, 'bad'], attention: ['☁︎!', 'Drive: ' + st.message, 'warn'], needsLogin: ['☁︎?', 'Drive: Anmeldung nötig', 'warn'] };
-  const [txt, title, cls] = map[st.state] || map.off;
+  let [txt, title, cls] = map[st.state] || map.off;
+  if (cloud.configured) {
+    const cs = cloud.status, cmap = { idle: ['☁︎✓', 'Cloud: abgeglichen', 'ok'], syncing: ['☁︎…', 'Cloud: gleiche ab', ''], error: ['☁︎!', 'Cloud: ' + cs.message, 'bad'], attention: ['☁︎!', 'Cloud: ' + cs.message, 'warn'], nohousehold: ['☁︎?', 'Cloud: Haushalt fehlt', 'warn'], signedout: ['☁︎?', 'Cloud: nicht angemeldet', 'warn'] };
+    if (cmap[cs.state]) [txt, title, cls] = cmap[cs.state];
+  }
   $$('.syncbadge').forEach((b) => { b.textContent = txt; b.title = title; b.className = 'syncbadge ' + cls; b.setAttribute('aria-label', title); });
   const ds = $('#drivestatus'); if (ds) ds.textContent = driveStatusText();
 }
@@ -70,12 +76,12 @@ document.addEventListener('keydown', (e) => {
 // ---- Synchronisation
 const fmtTime = (iso) => { if (!iso || iso < '2001') return 'unbekannt'; const d = new Date(iso); return d.toLocaleDateString('de-CH') + ' ' + d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }); };
 sync.setHooks({
-  async decide(kind, { remoteStamp, localStamp }) {
+  async decide(kind, { remoteStamp, localStamp, source = 'Google Drive' }) {
     for (;;) {
       const conflict = kind === 'conflict';
       const text = conflict
-        ? `Auf diesem Gerät und in Google Drive wurden Daten geändert.\nDrive: ${fmtTime(remoteStamp)}\nDieses Gerät: ${fmtTime(localStamp)}\nWelcher Stand soll gelten? Der andere wird überschrieben.`
-        : `In Google Drive liegt ein neuerer Stand (${fmtTime(remoteStamp)}) als auf diesem Gerät (${fmtTime(localStamp)}). Jetzt laden?`;
+        ? `Auf diesem Gerät und in ${source} wurden Daten geändert.\nDort: ${fmtTime(remoteStamp)}\nDieses Gerät: ${fmtTime(localStamp)}\nWelcher Stand soll gelten? Der andere wird überschrieben.`
+        : `In ${source} liegt ein neuerer Stand (${fmtTime(remoteStamp)}) als auf diesem Gerät (${fmtTime(localStamp)}). Jetzt laden?`;
       const c = await choiceDialog(conflict ? 'Konflikt bei der Sicherung' : 'Neuere Version in Drive', text, [
         { value: 'download', label: 'Stand aus Drive laden', kind: 'primary' },
         ...(conflict ? [{ value: 'upload', label: 'Diesen Stand nach Drive sichern (Drive wird überschrieben)', kind: 'danger' }, { value: 'export', label: 'Erst diesen Stand als Datei exportieren' }] : []),
@@ -86,6 +92,16 @@ sync.setHooks({
   }
 });
 sync.onStatus(updateBadge);
+cloud.setHooks({ decide: (kind, info) => sync.decideHook(kind, info) });
+cloud.onStatus((st) => {
+  if (st.state === 'signedout') showGate();
+  else {
+    hideGate();
+    if (st.state === 'nohousehold') openHouseholdDialog().then(() => { render(); maybeWizard(); });
+    else if (st.state === 'idle' || st.state === 'error') maybeWizard();
+  }
+  updateBadge(); if (document.getElementById('cloudstatus')) render();
+});
 store.onChange(() => sync.scheduleUpload());
 let lastCheck = 0;
 function maybeCheck(force) {
@@ -98,13 +114,19 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) store
 window.addEventListener('online', () => maybeCheck(true));
 window.addEventListener('pagehide', () => store.flush());
 
+// Einrichtungsassistent nur bei leerem Gerät, und mit Cloud erst nach dem ersten Abgleich (sonst würde er vor dem Laden der Daten aufgehen)
+function maybeWizard() {
+  if (!store.get().settings.wizardDone && store.isEmpty() && !document.querySelector('dialog[open]') && !document.getElementById('gate')) openWizard();
+}
 // ---- Start
 (async function start() {
   await store.init();
   store.subscribe(render);
+  if (cloud.configured && !hasLoginHint()) showGate();
   render();
+  cloud.init();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  if (!store.get().settings.wizardDone && store.isEmpty()) openWizard();
+  if (!cloud.configured) maybeWizard();
   maybeCheck(true);
   maybePromptDue();
 })();

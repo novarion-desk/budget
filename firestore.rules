@@ -1,0 +1,18 @@
+// Diesen Block in die bestehenden Firestore-Regeln des Projekts einfügen (innerhalb von «match /databases/{database}/documents { … }»).
+// Er betrifft nur die Sammlung «households»; die Regeln deiner anderen Apps bleiben unberührt.
+
+    match /households/{hid} {
+      allow read: if request.auth != null && request.auth.token.email.lower() in resource.data.memberEmails;
+      allow create: if request.auth != null
+        && request.auth.token.email.lower() in request.resource.data.memberEmails
+        && request.resource.data.memberEmails.size() <= 2;
+      allow update: if request.auth != null
+        && request.auth.token.email.lower() in resource.data.memberEmails
+        && request.resource.data.memberEmails.size() <= 2;
+      allow delete: if false;
+
+      match /data/{docId} {
+        allow read, write: if request.auth != null
+          && request.auth.token.email.lower() in get(/databases/$(database)/documents/households/$(hid)).data.memberEmails;
+      }
+    }
