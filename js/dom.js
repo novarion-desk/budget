@@ -6,11 +6,16 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 let toastTimer = 0;
-export function toast(msg, kind = '') {
+export function toast(msg, kind = '', action = null) {
   const el = $('#toast');
   el.textContent = msg; el.className = 'show ' + kind;
+  if (action) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'toastbtn'; b.textContent = action.label;
+    b.addEventListener('click', () => { el.className = ''; action.fn(); });
+    el.append(' ', b);
+  }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.className = ''; }, kind === 'err' ? 6000 : 3000);
+  toastTimer = setTimeout(() => { el.className = ''; }, action ? 8000 : kind === 'err' ? 6000 : 3000);
 }
 
 /**
@@ -29,6 +34,28 @@ export function modal(title, html, onMount, { wide = false, full = false } = {})
     d.addEventListener('cancel', () => { result = undefined; });
     d.showModal();
     if (onMount) onMount(d, close);
+    // Formular-Dialoge mit data-autosave: Tipp neben das Fenster speichert (wenn die Eingabe gültig ist), «Abbrechen» verwirft
+    const af = d.querySelector('.mbody form[data-autosave]');
+    if (af) {
+      const act = af.querySelector('.actions');
+      if (act && !act.querySelector('[data-cancel]')) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.dataset.cancel = '1'; b.textContent = 'Abbrechen';
+        const grow = act.querySelector('.grow'); act.insertBefore(b, grow ? grow.nextSibling : act.firstChild);
+        b.addEventListener('click', () => close(undefined));
+      }
+      let down = null;
+      d.addEventListener('mousedown', (e) => { down = e.target; });
+      d.addEventListener('click', (e) => { if (e.target === d && down === d) af.requestSubmit(); });
+      // Zurück-Wischen/Zurück-Taste: wie ein Tipp daneben (speichert, wenn gültig; sonst schliesst es)
+      let popped = false;
+      history.pushState({ modal: 1 }, '');
+      const onPop = () => { popped = true; if (d.isConnected) { af.requestSubmit(); setTimeout(() => { if (d.isConnected) close(undefined); }, 60); } };
+      window.addEventListener('popstate', onPop);
+      d.addEventListener('close', () => {
+        window.removeEventListener('popstate', onPop);
+        if (!popped && history.state && history.state.modal) history.back();
+      });
+    }
     const first = d.querySelector('[autofocus]') || d.querySelector('input:not([type=hidden]), select');
     if (first && !matchMedia('(pointer: coarse)').matches) first.focus();
   });
@@ -79,6 +106,6 @@ export function pickFiles({ accept = '.csv,.tsv,.txt,text/csv', multiple = true 
 
 /** Texteingabe-Dialog. Gibt den Text zurück oder undefined beim Abbrechen. */
 export function promptDialog(title, label, value = '', okLabel = 'OK') {
-  return modal(title, `<form novalidate><label class="f"><span>${esc(label)}</span><input name="v" value="${esc(value)}" autofocus></label><div class="actions"><span class="grow"></span><button class="btn primary" type="submit">${esc(okLabel)}</button></div></form>`,
-    (d, close) => d.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); close(e.target.elements.v.value); }));
+  return modal(title, `<form data-autosave novalidate><label class="f"><span>${esc(label)}</span><input name="v" value="${esc(value)}" autofocus></label><div class="actions"><span class="grow"></span><button class="btn primary" type="submit">${esc(okLabel)}</button></div></form>`,
+    (d, close) => d.querySelector('.mbody form').addEventListener('submit', (e) => { e.preventDefault(); close(e.target.elements.v.value); }));
 }

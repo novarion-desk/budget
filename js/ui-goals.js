@@ -39,7 +39,7 @@ export function openGoalDialog(catId, month) {
   const c = getCategory(s, catId);
   if (!c) return;
   const g = c.goal || { type: 'monthly', amount: 0, dueDate: '' };
-  const html = `<form id="gf" novalidate>
+  const html = `<form id="gf" data-autosave novalidate>
     <label class="f"><span>Art des Ziels</span><select name="type">${Object.entries(GOAL_TYPES).map(([k, v]) => `<option value="${k}"${g.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <p class="muted" id="gdesc"></p>
     <label class="f"><span id="gamt">Betrag (CHF)</span><input name="amount" inputmode="decimal" placeholder="0.00" value="${g.amount ? esc(amountToInput(g.amount)) : ''}" autofocus></label>

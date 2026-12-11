@@ -71,7 +71,7 @@ export function openScheduledDialog(opts = {}) {
   const accountId = x ? x.accountId : (open.find((a) => a.onBudget) || open[0]).id;
   const toId = x?.toAccountId || (open.find((a) => a.id !== accountId) || {}).id || '';
   const payeeCat = lastCategoryByPayee(s);
-  const html = `<form id="sf" autocomplete="off" novalidate>
+  const html = `<form id="sf" data-autosave autocomplete="off" novalidate>
     ${quick ? '<p class="muted">Erfasse die Liste aus YNAB (Ansicht «Scheduled») Eintrag für Eintrag. Mit «Speichern + nächste» bleibt das Fenster offen, Konto, Rhythmus und Datum bleiben stehen.</p>' : ''}
     <div class="seg" role="radiogroup" aria-label="Art">
       <label><input type="radio" name="type" value="out"><span>Ausgabe</span></label>
@@ -165,7 +165,7 @@ export function openScheduledDialog(opts = {}) {
     const del = d.querySelector('#sdel');
     if (del) del.addEventListener('click', async () => {
       if (!await confirmDialog('Diese geplante Buchung löschen? Bereits verbuchte Termine bleiben erhalten.', 'Löschen', { danger: true })) return;
-      store.mutate((st) => deleteScheduled(st, x.id)); toast('Gelöscht.'); close(true);
+      store.mutate((st) => deleteScheduled(st, x.id)); toast('Gelöscht.', '', { label: 'Rückgängig', fn: () => store.undo() }); close(true);
     });
   });
 }
@@ -228,7 +228,7 @@ function editOccurrence(id) {
   const s = store.get();
   const x = getScheduled(s, id);
   const transfer = !!x.toAccountId;
-  const html = `<form id="of" novalidate>
+  const html = `<form id="of" data-autosave novalidate>
     <p class="muted">${esc(title(s, x))} · ${esc(getAccount(s, x.accountId)?.name || '')}. Gilt nur für diese Buchung, die Vorlage bleibt wie sie ist.</p>
     <label class="f"><span>Datum</span><input type="date" name="date" value="${esc(x.nextDate)}"></label>
     ${transfer ? '' : `<label class="f"><span>Empfänger / Zahler</span><input name="payee" value="${esc(x.payee)}"></label>`}

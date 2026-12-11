@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.9.0 – Gruppe, Rückgängig, Vormonat-Auswahl, Auto-Speichern (2026-12-11)
+
+- **«+ Gruppe hinzufügen»** im Budget.
+- **Rückgängig:** Knopf ↶ oben rechts (und Strg+Z) nimmt die letzte Änderung zurück, bis zu 30 Schritte; nach Löschen und «Vormonat holen» erscheint «Rückgängig» auch als Hinweis.
+- **Vormonat holen:** Liste aller Kategorien mit Zugewiesen, Aktivität und Verfügbar des Vormonats; alle sind vorgewählt, einzelne lassen sich abwählen.
+- **Dialoge speichern automatisch**, wenn man daneben tippt oder zurückwischt (sofern die Eingabe gültig ist). «Abbrechen» verwirft.
+- **Fix:** Umbenennen speicherte nicht (Formular im Eingabedialog wurde nicht abgefangen). Cache `budget-v17`.
+
 ## 3.8.0 – Monate wischen, kein Haushalt-Pop-up (2026-12-11)
 
 - **Monate im Budget per Wischen** wechseln (nach links = Folgemonat, nach rechts = Vormonat); die Pfeile bleiben. Wischen in Eingabefeldern und Dialogen wird ignoriert.
