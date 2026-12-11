@@ -1,6 +1,7 @@
 // KI-Assistent (Google Gemini) direkt aus dem Browser. Der Schlüssel liegt nur im localStorage dieses Geräts:
 // nie im Datenstand, nie in Sicherungen, nie im Abgleich. Reine Funktionen (buildPrompt, mapResult) sind ohne DOM testbar.
-import { INCOME, PAYCHECK } from './model.js';
+import { INCOME, PAYCHECK, monthView, accountBalance } from './model.js';
+import { addMonths } from './format.js';
 
 const K_KEY = 'budget.ai.key', K_MODEL = 'budget.ai.model';
 export const DEFAULT_MODEL = 'gemini-flash-latest';
@@ -100,4 +101,72 @@ export async function parseTransaction(s, { text = '', image = null, today }) {
   const m = mapResult(s, r, today);
   if (!m.amount) throw new Error('Die KI hat keinen Betrag gefunden. Bitte Text oder Foto prüfen.');
   return m;
+}
+
+// ---------------------------------------------------------------- Teil 2: Fragen, Rückblick, Suche
+const chf = (c) => Math.round(c) / 100;
+
+/** Kompakte Zusammenfassung für die KI: Monatssummen pro Kategorie und Kontostände. Keine einzelnen Buchungen, keine Empfänger. */
+export function budgetSummary(s, today, months = 12) {
+  const cur = today.slice(0, 7);
+  const groups = new Map(s.groups.map((g) => [g.id, g.name]));
+  const cats = s.categories.filter((c) => !c.hidden);
+  const out = { heute: today, waehrung: 'CHF', monate: [], konten: [] };
+  for (let i = months - 1; i >= 0; i--) {
+    const m = addMonths(cur, -i), v = monthView(s, m);
+    const kategorien = cats.map((c) => ({ name: c.name, gruppe: groups.get(c.groupId) || '', zugewiesen: chf(v.assigned[c.id] || 0), ausgegeben: chf(-(v.activity[c.id] || 0)), verfuegbar: chf(v.available[c.id] || 0) }))
+      .filter((k) => k.zugewiesen || k.ausgegeben || k.verfuegbar);
+    out.monate.push({ monat: m, einnahmen: chf(v.income), zuVerteilen: chf(v.toAssign), kategorien });
+  }
+  out.konten = s.accounts.filter((a) => !a.closed).map((a) => ({ name: a.name, imBudget: !!a.onBudget, saldo: chf(accountBalance(s, a.id)) }));
+  return out;
+}
+
+const SYS_ASK = `Du bist der Assistent einer Haushaltsbuch-App (Schweiz, CHF). Du bekommst eine Zusammenfassung des Budgets als JSON und eine Frage.
+Antworte auf Deutsch, kurz und konkret (höchstens etwa 8 Sätze), mit Zahlen aus der Zusammenfassung. Nenne Beträge als CHF mit zwei Nachkommastellen.
+«ausgegeben» sind Ausgaben (positiv), «zugewiesen» ist das Budget, «verfuegbar» das, was übrig ist (negativ = überzogen).
+Erfinde nichts. Wenn die Zusammenfassung die Antwort nicht hergibt, sag das und nenne, was fehlt.`;
+
+/** Frage ans Budget. history: [{role:'user'|'ai', text}] (bisheriges Gespräch, ohne die neue Frage). */
+export async function ask(s, question, { history = [], today } = {}) {
+  const summary = JSON.stringify(budgetSummary(s, today));
+  const chat = history.map((h) => (h.role === 'user' ? 'Frage: ' : 'Antwort: ') + h.text).join('\n');
+  const text = 'Zusammenfassung des Budgets (JSON):\n' + summary + (chat ? '\n\nBisheriges Gespräch:\n' + chat : '') + '\n\nNeue Frage: ' + question;
+  return (await generate([{ text }], { system: SYS_ASK })).trim();
+}
+
+/** Monatsrückblick (month = 'YYYY-MM') mit Vergleich zu den Vormonaten und Spartipps. */
+export async function review(s, month, today) {
+  const sum = budgetSummary(s, today, 6);
+  sum.monate = sum.monate.filter((m) => m.monat <= month).slice(-4);
+  const text = 'Zusammenfassung des Budgets (JSON):\n' + JSON.stringify(sum) +
+    '\n\nSchreibe einen Monatsrückblick für ' + month + ': 5 bis 8 Sätze. Was war auffällig gegenüber den Vormonaten (Ausgaben, Überzogenes, Einnahmen)? Dann 2 bis 3 konkrete, realistische Spartipps aus den Zahlen. Verwende «- » für Aufzählungen, kein anderes Markdown.';
+  return (await generate([{ text }], { system: SYS_ASK })).trim();
+}
+
+export const FILTER_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    suche: { type: 'STRING' }, kategorie: { type: 'STRING' }, konto: { type: 'STRING' },
+    monat: { type: 'STRING' }, art: { type: 'STRING', enum: ['alle', 'ausgaben', 'einnahmen', 'ueberweisungen', 'vorgemerkt'] }
+  },
+  required: ['art']
+};
+export function filterPrompt(s, today) {
+  return `Du übersetzt eine Suchanfrage in Filter für eine Buchungsliste. Heute ist ${today}.
+Felder: suche (Freitext für Empfänger oder Notiz, sonst leer), kategorie (genau einer dieser Namen oder leer: ${s.categories.filter((c) => !c.hidden).map((c) => c.name).join(', ') || '(keine)'}),
+konto (genau einer dieser Namen oder leer: ${s.accounts.filter((a) => !a.closed).map((a) => a.name).join(', ') || '(keine)'}), monat (YYYY-MM oder leer; «letzten Monat» ab heute rechnen), art (alle, ausgaben, einnahmen, ueberweisungen, vorgemerkt).
+Setze nur, was die Anfrage verlangt. Beispiel: «alles fürs Auto im Oktober» → passende Kategorie oder suche «Auto», monat 2026-10.`;
+}
+/** KI-Antwort in die Filterwerte der Buchungsliste umsetzen. */
+export function mapFilter(s, r) {
+  const norm2 = (x) => String(x || '').trim().toLowerCase();
+  const cat = r.kategorie ? s.categories.find((c) => norm2(c.name) === norm2(r.kategorie)) : null;
+  const acc = r.konto ? s.accounts.find((a) => norm2(a.name) === norm2(r.konto)) : null;
+  const type = { ausgaben: 'out', einnahmen: 'in', ueberweisungen: 'transfer', vorgemerkt: 'pending' }[r.art] || '';
+  return { q: String(r.suche || '').trim(), month: /^\d{4}-\d{2}$/.test(r.monat || '') ? r.monat : '', categoryId: cat ? cat.id : '', accountId: acc ? acc.id : '', type };
+}
+export async function parseFilter(s, text, today) {
+  const r = await generate([{ text }], { schema: FILTER_SCHEMA, system: filterPrompt(s, today) });
+  return mapFilter(s, r);
 }

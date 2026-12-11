@@ -305,3 +305,8 @@ body.gated .fab{display:none}
 .bkrow .chip{font-style:normal;font-size:.7rem;padding:2px 8px;border-radius:var(--r-pill);white-space:nowrap}
 a.icon.gear,.brand .gear{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-size:1.25rem;color:var(--muted)}
 .brand .gear{margin-left:var(--s2)}
+.aichat{max-height:45vh;overflow:auto;margin-bottom:var(--s3)}
+.aiq{margin:var(--s3) 0 var(--s1)}
+.aia{background:var(--soft);border-radius:var(--r-m,14px);padding:var(--s2) var(--s4);margin:var(--s1) 0}
+.aia p{margin:var(--s2) 0}.aia ul{margin:var(--s2) 0;padding-left:var(--s5)}
+pre.sent{white-space:pre-wrap;max-height:200px;overflow:auto;font-size:.7rem}

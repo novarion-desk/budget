@@ -73,7 +73,7 @@ export function renderReports(root) {
     line = chartBox('nw') + tableHtml(['Monatsende', 'CHF'], nw.map((p) => [formatMonth(p.month), money(p.total)]));
   }
 
-  root.innerHTML = `<div class="page">${pageHead({ title: 'Berichte', desc: 'Wohin dein Geld fliesst und wie es sich entwickelt' })}
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Berichte', desc: 'Wohin dein Geld fliesst und wie es sich entwickelt', actions: '<button class="btn small" data-act="ai-ask">✨ Frag dein Budget</button><button class="btn small" data-act="ai-review">✨ Rückblick</button>' })}
     <div class="seg" role="radiogroup" aria-label="Zeitraum">${Object.entries(PERIODS).map(([k, v]) => `<label><input type="radio" name="rperiod" value="${k}"${k === rep.period ? ' checked' : ''}><span>${v.label}</span></label>`).join('')}</div>
     <div class="monthbar"><button class="icon" data-act="rep-prev" aria-label="Früherer Zeitraum">${icon('back')}</button><h2>${esc(label)}</h2>
       ${rep.end !== currentMonth() ? '<button class="btn small" data-act="rep-today">Heute</button>' : ''}<button class="icon" data-act="rep-next" aria-label="Späterer Zeitraum">${icon('chev')}</button></div>

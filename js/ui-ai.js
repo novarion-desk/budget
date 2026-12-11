@@ -1,7 +1,7 @@
 // KI-Assistent: Schlüssel-Verwaltung unter Mehr und «Mit KI erfassen» (Foto, Text, Sprache).
 import { esc, modal, toast, confirmDialog } from './dom.js';
 import { actions, rerender } from './ui-common.js';
-import { todayISO } from './format.js';
+import { todayISO, addMonths, formatMonth } from './format.js';
 import * as store from './store.js';
 import * as ai from './ai.js';
 
@@ -90,3 +90,83 @@ export async function openAiCapture() {
     });
   });
 }
+
+// ---------------------------------------------------------------- Teil 2: Fragen, Rückblick, Suche
+const OK2 = 'budget.ai.consent2';
+async function consentSummary() {
+  if (!ai.hasKey()) { toast('Zuerst unter Einstellungen den KI-Schlüssel eingeben.', 'err'); return false; }
+  if (localStorage.getItem(OK2)) return true;
+  if (!await confirmDialog('Für Fragen und Rückblick sendet die App eine Zusammenfassung an Google (Gemini): Monatssummen pro Kategorie der letzten Monate und Kontostände. Keine einzelnen Buchungen, keine Empfänger. Du siehst vor dem Senden, was mitgeht.', 'Verstanden', { title: 'Was an Google geht' })) return false;
+  localStorage.setItem(OK2, '1'); return true;
+}
+/** Sehr einfache Darstellung: Absätze, «- »-Listen und **fett**, alles maskiert. */
+function richText(t) {
+  const inl = (x) => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const out = []; let list = [];
+  const flush = () => { if (list.length) { out.push('<ul>' + list.map((l) => '<li>' + inl(l) + '</li>').join('') + '</ul>'); list = []; } };
+  for (const line of String(t).split('\n')) {
+    const m = line.match(/^\s*[-*•]\s+(.*)$/);
+    if (m) list.push(m[1]); else { flush(); if (line.trim()) out.push('<p>' + inl(line.trim()) + '</p>'); }
+  }
+  flush(); return out.join('');
+}
+const sentPreview = () => `<details class="muted"><summary>Was wird gesendet?</summary><pre class="sent">${esc(JSON.stringify(ai.budgetSummary(store.get(), todayISO()), null, 1)).slice(0, 6000)}</pre></details>`;
+
+actions['ai-ask'] = async () => {
+  if (!await consentSummary()) return;
+  const history = [];
+  await modal('Frag dein Budget', `<div id="aichat" class="aichat"><p class="muted">Zum Beispiel: «Wieso war ich im November überzogen?» oder «Was gebe ich pro Monat fürs Auto aus?»</p></div>
+    <form id="aiq" novalidate><label class="f"><span>Deine Frage</span><textarea name="q" rows="2" autofocus></textarea></label>
+    <p class="err" id="aiqerr" role="alert" hidden></p>
+    <div class="actions"><span class="grow"></span><button class="btn primary" type="submit" id="aiqgo">Fragen</button></div></form>${sentPreview()}`, (d) => {
+    const f = d.querySelector('#aiq'), box = d.querySelector('#aichat'), err = d.querySelector('#aiqerr'), go = d.querySelector('#aiqgo');
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const q = f.q.value.trim(); if (!q) return;
+      err.hidden = true; go.disabled = true; go.textContent = 'Denkt nach …';
+      box.insertAdjacentHTML('beforeend', `<p class="aiq"><b>${esc(q)}</b></p>`); f.q.value = '';
+      try { const a = await ai.ask(store.get(), q, { history, today: todayISO() }); history.push({ role: 'user', text: q }, { role: 'ai', text: a }); box.insertAdjacentHTML('beforeend', '<div class="aia">' + richText(a) + '</div>'); box.scrollTop = box.scrollHeight; }
+      catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      go.disabled = false; go.textContent = 'Fragen';
+    });
+  }, { wide: true });
+};
+
+actions['ai-review'] = async () => {
+  if (!await consentSummary()) return;
+  const now = todayISO(), cur = now.slice(0, 7);
+  const months = [0, 1, 2, 3, 4, 5].map((i) => addMonths(cur, -i));
+  await modal('Monatsrückblick', `<form id="air" novalidate><label class="f"><span>Monat</span><select name="m">${months.map((m, i) => `<option value="${m}"${(i === 1 && Number(now.slice(8)) <= 10) || (i === 0 && Number(now.slice(8)) > 10) ? ' selected' : ''}>${esc(formatMonth(m))}</option>`).join('')}</select></label>
+    <div class="actions"><span class="grow"></span><button class="btn primary" type="submit" id="airgo">Rückblick erstellen</button></div></form>
+    <p class="err" id="airerr" role="alert" hidden></p><div id="airout" class="aia"></div>${sentPreview()}`, (d) => {
+    const f = d.querySelector('#air'), out = d.querySelector('#airout'), err = d.querySelector('#airerr'), go = d.querySelector('#airgo');
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault(); err.hidden = true; go.disabled = true; go.textContent = 'Schreibt …'; out.innerHTML = '';
+      try { out.innerHTML = richText(await ai.review(store.get(), f.m.value, todayISO())); }
+      catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      go.disabled = false; go.textContent = 'Neu erstellen';
+    });
+  }, { wide: true });
+};
+
+actions['ai-search'] = async () => {
+  if (!ai.hasKey()) return toast('Zuerst unter Einstellungen den KI-Schlüssel eingeben.', 'err');
+  if (!localStorage.getItem(OK)) {
+    if (!await confirmDialog('Dein Suchtext und die Namen deiner Kategorien und Konten werden an Google (Gemini) gesendet. Buchungen gehen nicht mit.', 'Verstanden', { title: 'Was an Google geht' })) return;
+    localStorage.setItem(OK, '1');
+  }
+  const r = await modal('Mit KI suchen', `<form id="ais" novalidate><label class="f"><span>Was suchst du?</span><input name="q" placeholder="z. B. alles fürs Auto im Oktober" autofocus></label>
+    <p class="err" id="aiserr" role="alert" hidden></p><div class="actions"><span class="grow"></span><button class="btn primary" type="submit" id="aisgo">Suchen</button></div></form>`, (d, close) => {
+    const f = d.querySelector('#ais'), err = d.querySelector('#aiserr'), go = d.querySelector('#aisgo');
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault(); const q = f.q.value.trim(); if (!q) return;
+      err.hidden = true; go.disabled = true; go.textContent = 'Sucht …';
+      try { close(await ai.parseFilter(store.get(), q, todayISO())); } catch (ex) { err.textContent = ex.message; err.hidden = false; go.disabled = false; go.textContent = 'Suchen'; }
+    });
+  });
+  if (!r) return;
+  const { filter } = await import('./ui-tx.js');
+  Object.assign(filter, { q: '', month: '', categoryId: '', accountId: '', type: '', limit: 100 }, r);
+  const { nav } = await import('./ui-common.js');
+  if (location.hash === '#buchungen') rerender.fn(); else nav.go('#buchungen');
+};

@@ -41,7 +41,7 @@ export function renderAccount(root, id) {
 
 export function renderAllTx(root) {
   const s = store.get();
-  root.innerHTML = `<div class="page">${pageHead({ title: 'Buchungen', desc: 'Alle Ein- und Ausgaben, mit Suche und Filter', actions: '<button class="btn primary" data-act="new-tx">+ Buchung</button>' })}${txBrowserHtml(s)}</div>`;
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Buchungen', desc: 'Alle Ein- und Ausgaben, mit Suche und Filter', actions: '<button class="btn small" data-act="ai-search">✨ KI-Suche</button><button class="btn primary" data-act="new-tx">+ Buchung</button>' })}${txBrowserHtml(s)}</div>`;
   bindTxBrowser(root);
 }
 
