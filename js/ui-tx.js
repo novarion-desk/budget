@@ -127,6 +127,7 @@ export async function openTxDialog(opts = {}) {
   const payeeCat = lastCategoryByPayee(s);
 
   const html = `<form id="txf" data-autosave autocomplete="off" novalidate>
+    ${editing ? '' : '<div class="actions"><button type="button" class="btn small" id="ai-btn">✨ Mit KI ausfüllen</button></div>'}
     <div class="seg" role="radiogroup" aria-label="Art">
       <label><input type="radio" name="type" value="out"><span>Ausgabe</span></label>
       <label><input type="radio" name="type" value="in"><span>Einnahme</span></label>
@@ -164,6 +165,23 @@ export async function openTxDialog(opts = {}) {
       chipsEl.innerHTML = chipIds.map((id) => `<button type="button" class="chip pick${id === cur ? ' on' : ''}" data-cat="${id}" aria-pressed="${id === cur}">${esc(categoryName(s, id))}</button>`).join('');
     }
 
+    const aiBtn = f.querySelector('#ai-btn');
+    if (aiBtn) aiBtn.addEventListener('click', async () => {
+      const { openAiCapture } = await import('./ui-ai.js');
+      const r = await openAiCapture();
+      if (!r) return;
+      const radio = f.querySelector(`input[name=type][value=${r.type}]`); radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true }));
+      el('amount').value = amountToInput(r.amount);
+      if (r.payee) el('payee').value = r.payee;
+      el('date').value = r.date; el('memo').value = r.memo || '';
+      cat = r.categoryId || ''; userPickedCat = true;
+      fillCategories();
+      if (r.categoryId) el('category').value = r.categoryId;
+      layout();
+      el('category').dispatchEvent(new Event('change', { bubbles: true }));
+      if (r.unknownCategory) toast('Kategorie «' + r.unknownCategory + '» gibt es nicht. Bitte wählen.');
+      else if (!r.categoryId) toast('Bitte die Kategorie prüfen.');
+    });
     const curType = () => f.querySelector('input[name=type]:checked').value;
     const acc = (id) => getAccount(s, id);
     function cross() { return curType() === 'transfer' && acc(el('account').value)?.onBudget !== acc(el('to').value)?.onBudget; }

@@ -70,18 +70,25 @@ async function findHousehold() {
   set('syncing');
   try {
     const snap = await fb.getDocs(fb.query(fb.collection(db, 'households'), fb.where('memberEmails', 'array-contains', status.email)));
-    if (snap.empty) { set('nohousehold'); return; }
-    hid = snap.docs[0].id; status.members = snap.docs[0].data().memberEmails || [];
+    let docs = snap.docs;
+    if (!docs.length) {                       // erster Login: Haushalt nur für diese Person anlegen, damit überall automatisch abgeglichen wird
+      await fb.addDoc(fb.collection(db, 'households'), { memberEmails: [status.email], createdAt: fb.serverTimestamp() });
+      docs = (await fb.getDocs(fb.query(fb.collection(db, 'households'), fb.where('memberEmails', 'array-contains', status.email)))).docs;
+    }
+    const pick = docs.slice().sort((a, b) => (a.id < b.id ? -1 : 1))[0];   // bei mehreren immer denselben (kleinste ID) nehmen
+    hid = pick.id; status.members = pick.data().memberEmails || [];
     start();
   } catch (e) { set('error', e.code === 'permission-denied' ? 'Keine Berechtigung: Firestore-Regeln prüfen (firestore.rules).' : e.message); }
 }
-export async function createHousehold(partnerEmail) {
+/** Zweite Person zum Haushalt hinzufügen (sie meldet sich mit dieser E-Mail an und sieht dieselben Daten). */
+export async function addPartner(partnerEmail) {
   const p = String(partnerEmail || '').trim().toLowerCase();
-  if (!/^\S+@\S+\.\S+$/.test(p)) throw new Error('Bitte die E-Mail-Adresse der Partnerin / des Partners eingeben.');
-  const memberEmails = [...new Set([status.email, p])];
-  const ref = await fb.addDoc(fb.collection(db, 'households'), { memberEmails, createdAt: fb.serverTimestamp() });
-  hid = ref.id; status.members = memberEmails;
-  start();
+  if (!/^\S+@\S+\.\S+$/.test(p)) throw new Error('Bitte eine gültige E-Mail-Adresse eingeben.');
+  if (!hid) throw new Error('Noch nicht angemeldet.');
+  const memberEmails = [...new Set([...status.members, status.email, p])];
+  if (memberEmails.length > 2) throw new Error('Ein Haushalt hat höchstens zwei Personen.');
+  await fb.setDoc(fb.doc(db, 'households', hid), { memberEmails }, { merge: true });
+  status.members = memberEmails; listeners.forEach((f) => f(status));
 }
 function start() {
   unsub = fb.onSnapshot(dataRef(), (snap) => { if (!snap.metadata.hasPendingWrites) check(snap); }, (e) => set('error', e.message));

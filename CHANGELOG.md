@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.14.0 – Automatischer Abgleich bei jeder Anmeldung (2026-12-11)
+
+- **Wer sich mit seinem Konto anmeldet, gleicht überall automatisch ab.** Beim ersten Anmelden legt die App still einen Haushalt nur für dich an (oder nimmt den bestehenden). Handy und Laptop mit derselben E-Mail zeigen dieselben Daten, ohne Pop-up und ohne «Haushalt anlegen».
+- **Partnerin / Partner hinzufügen** ist jetzt optional unter Mehr → «Anmeldung und Abgleich». Cache `budget-v22`.
+
+## 3.13.0 – KI-Assistent, Teil 1: Erfassen (2026-12-11)
+
+- **Mehr → «KI-Assistent»:** eigenen Gemini-Schlüssel eingeben (nur auf diesem Gerät, nie in Sicherung, Export oder Abgleich), «Testen», «Entfernen», Modell änderbar.
+- **«✨ Mit KI ausfüllen»** in der neuen Buchung: Foto vom Kassenzettel, Text («gestern 23.40 Migros») oder Sprache. Die KI füllt Art, Betrag, Empfänger, Datum und Kategorie (inkl. «Lohn»), du prüfst und speicherst. Vor der ersten Nutzung steht, was an Google geht (Text oder Foto und die Kategorienamen). Cache `budget-v21`.
+
 ## 3.12.0 – Lohn zählt für den Folgemonat (2026-12-11)
 
 - **Neue Einnahme-Art «Lohn»** in der Kategorie-Auswahl (neben «Einnahme»). Ein Betrag mit «Lohn» erscheint immer im **Folgemonat** bei «Zu verteilen» (z. B. Lohn vom 25. Dezember im Januar). «Einnahme» und Beträge direkt auf eine Kategorie zählen wie bisher für den laufenden Monat. Das Konto-Saldo ändert sich nicht.
