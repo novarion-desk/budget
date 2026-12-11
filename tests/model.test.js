@@ -255,3 +255,20 @@ test('Sync-Entscheidung: nie still überschreiben', () => {
   assert.equal(decideSync({ local: B, lastRemote: '', remote: null, localEmpty: false }), 'upload');      // noch keine Drive-Datei
   assert.equal(decideSync({ local: A, lastRemote: '', remote: null, localEmpty: true }), 'none');
 });
+
+test('favoriteCategories: markierte zuerst, sonst die meistgenutzten Ausgaben', async () => {
+  const { favoriteCategories, toggleFavorite } = await import('../js/model.js');
+  const s = emptyState();
+  const a = addAccount(s, { name: 'Privat' });
+  const g = addGroup(s, 'Alltag');
+  const food = addCategory(s, g.id, 'Essen'), fun = addCategory(s, g.id, 'Freizeit'), old = addCategory(s, g.id, 'Alt');
+  addTransaction(s, { accountId: a.id, date: '2026-12-01', categoryId: food.id, amount: -500 });
+  addTransaction(s, { accountId: a.id, date: '2026-12-02', categoryId: food.id, amount: -500 });
+  addTransaction(s, { accountId: a.id, date: '2026-12-03', categoryId: fun.id, amount: -500 });
+  addTransaction(s, { accountId: a.id, date: '2026-01-03', categoryId: old.id, amount: -500 });
+  assert.deepEqual(favoriteCategories(s, '2026-12-11'), [food.id, fun.id]);
+  toggleFavorite(s, old.id);
+  assert.deepEqual(favoriteCategories(s, '2026-12-11'), [old.id]);
+  toggleFavorite(s, old.id);
+  assert.deepEqual(favoriteCategories(s, '2026-12-11'), [food.id, fun.id]);
+});
