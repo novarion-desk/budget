@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.0 – Registrieren in der App (2026-12-11)
+
+- Im Login: «Neu registrieren» (E-Mail, Passwort zweimal). Der Haushalt schlägt als zweite Person kevin.bregger@gmail.com vor (änderbar). Zugriff auf die Daten haben nur die zwei Adressen des Haushalts (Firestore-Regeln). Cache `budget-v11`.
+
 ## 3.3.0 – Schnell erfassen, Konten, Cloud-Login (2026-12-11)
 
 - **Schnell erfassen:** Betrag zuerst mit Fokus, Favoriten-Kategorien (★ unter Mehr → Kategorien, sonst die meistgenutzten) als Ein-Tipp-Knöpfe; Tipp auf Favorit speichert sofort, wenn der Betrag steht. Hinweis, wenn eine Kategorie dadurch überzogen wird. Schalter «Jeden Monat wiederholen».
