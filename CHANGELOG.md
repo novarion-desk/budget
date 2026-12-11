@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.7.0 – Budgetposten verwalten, «für immer» (2026-12-11)
+
+- **Neue Ausgabe:** Die Kategorie-Auswahl ist immer sichtbar (zusätzlich zu den Favoriten-Knöpfen); «Wiederholen» steht direkt unter dem Datum.
+- **Budgetposten im Budget verwalten:** Tipp auf eine Kategorie zeigt Umbenennen, Favorit, Ziel, Löschen; «+ Kategorie hinzufügen» unter der Tabelle.
+- **Löschen:** Die Zuweisungen der Kategorie fallen weg, der Rest geht zurück in «Zu verteilen»; Buchungen und geplante Buchungen wandern in eine gewählte Kategorie.
+- **Betrag in einer Kategorie:** Nach der Eingabe die Wahl «Nur dieser Monat» oder «Für alle kommenden Monate» (Automatik, wird beim Öffnen und beim Blättern in neue Monate eingetragen; ein Monat mit 0 wird übersprungen; «Automatik beenden» möglich). Cache `budget-v15`.
+
 ## 3.6.0 – Suche, Filter, kompaktes Budget (2026-12-11)
 
 - **Suche und Filter** unter Buchungen: Suche nach Empfänger, Notiz, Kategorie, Konto, Betrag oder Datum (mehrere Wörter), zusätzlich Art (Ausgaben, Einnahmen, Überweisungen, nur vorgemerkte), Anzahl Treffer und Summe, «Filter zurücksetzen».

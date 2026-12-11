@@ -139,10 +139,10 @@ export async function openTxDialog(opts = {}) {
     <label class="f" data-show="transfer"><span>Nach</span><select name="to">${accountOptions(s, toId)}</select></label>
     <label class="f"><span>Datum</span><input type="date" name="date" value="${esc(date)}" required></label>
     <p class="muted" id="future" hidden>Zukunftsdatum: wird vorgemerkt und erst an diesem Tag auf dem Konto verbucht.</p>
+    ${editing ? '' : `<label class="f" id="repeat-row"><span>Wiederholen</span><select name="repeat"><option value="">Nicht wiederholen</option>${Object.entries(FREQUENCIES).filter(([k]) => k !== 'once').map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label>`}
     <label class="chk" id="split-row" data-hide="transfer"><input type="checkbox" name="split"><span>Auf mehrere Kategorien aufteilen (Split)</span></label>
     <div id="splits" class="splits" hidden></div>
     <label class="f"><span>Notiz</span><input name="memo" value="${esc(memo)}"></label>
-    ${editing ? '' : `<label class="f" id="repeat-row"><span>Wiederholen</span><select name="repeat"><option value="">Nicht wiederholen</option>${Object.entries(FREQUENCIES).filter(([k]) => k !== 'once').map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label>`}
     <p class="err" id="txerr" role="alert" hidden></p>
     <div class="actions">${editing ? '<button type="button" class="btn danger" id="del">Löschen</button>' : ''}<span class="grow"></span>
       ${editing ? '' : '<button type="button" class="btn" id="save-new">Speichern + neue</button>'}<button type="submit" class="btn primary">Speichern</button></div>
@@ -160,8 +160,7 @@ export async function openTxDialog(opts = {}) {
     const chipsEl = f.querySelector('#chips');
     function paintChips() {
       const cur = el('category').value;
-      chipsEl.innerHTML = chipIds.map((id) => `<button type="button" class="chip pick${id === cur ? ' on' : ''}" data-cat="${id}" aria-pressed="${id === cur}">${esc(categoryName(s, id))}</button>`).join('') +
-        `<button type="button" class="chip pick more${showAll ? ' on' : ''}" data-more="1">Alle …</button>`;
+      chipsEl.innerHTML = chipIds.map((id) => `<button type="button" class="chip pick${id === cur ? ' on' : ''}" data-cat="${id}" aria-pressed="${id === cur}">${esc(categoryName(s, id))}</button>`).join('');
     }
 
     const curType = () => f.querySelector('input[name=type]:checked').value;
@@ -193,7 +192,7 @@ export async function openTxDialog(opts = {}) {
       chipsEl.hidden = !useChips;
       if (useChips) paintChips();
       const cv = el('category').value;
-      f.querySelector('#cat-row').hidden = !showCat || (useChips && !showAll && (!cv || chipIds.includes(cv)));
+      f.querySelector('#cat-row').hidden = !showCat;
       f.querySelector('#l-cat').textContent = t === 'transfer' ? 'Kategorie (Geld verlässt / kommt ins Budget)' : 'Kategorie';
       const sp = f.querySelector('#splits');
       sp.hidden = !(isSplit && needsCategory());
@@ -236,7 +235,6 @@ export async function openTxDialog(opts = {}) {
     f.addEventListener('click', (e) => {
       const chip = e.target.closest('[data-cat]');
       if (chip) { el('category').value = chip.dataset.cat; userPickedCat = true; layout(); if (!editing) { const v = parseAmount(el('amount').value); if (v != null && v !== 0) save(false); } return; }
-      if (e.target.closest('[data-more]')) { showAll = !showAll; layout(); return; }
       if (e.target.id === 'add-split') { splitRows.push({ categoryId: '', amount: 0 }); renderSplits(); }
       const rm = e.target.closest('[data-rm]'); if (rm) { splitRows.splice(+rm.dataset.rm, 1); renderSplits(); }
     });

@@ -1,7 +1,7 @@
 // Budget-Ansicht: Zu verteilen, Monatstabelle (Zugewiesen / Aktivität / Verfügbar), Geld verschieben.
 import { esc, modal, toast, choiceDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { monthView, setAssigned, moveMoney, getCategory, copyFromPreviousMonth } from './model.js';
+import { addCategory, monthView, setAssigned, setAssignedScoped, applyRecurring, recurringPending, moveMoney, getCategory, copyFromPreviousMonth } from './model.js';
 import { formatMonth, addMonths, currentMonth, parseAmount, amountToInput, lastDayOfMonth } from './format.js';
 import { actions, money, moneyCls, categoryOptions, emptyHint, focusNext, rerender, nav, pageHead, icon } from './ui-common.js';
 import { ageOfMoney } from './reports.js';
@@ -88,11 +88,18 @@ export function renderBudget(root) {
       ${rtaBox(v)}
       ${ageChip(s, m)}
       ${goalSummaryHtml(gsum, m)}
+      ${sel ? `<div class="selbar card"><b>${esc(sel.name)}</b><span class="tools">
+        <button class="btn small" data-act="c-rename" data-id="${sel.id}">Umbenennen</button>
+        <button class="btn small" data-act="c-fav" data-id="${sel.id}">${(s.settings.favorites || []).includes(sel.id) ? '★ Favorit' : '☆ Favorit'}</button>
+        <button class="btn small" data-act="c-goal" data-id="${sel.id}">Ziel</button>
+        <button class="btn small danger" data-act="c-del" data-id="${sel.id}">Löschen</button>
+        <button class="btn small" data-act="sel-cat" data-id="">Schliessen</button></span></div>` : ''}
       <div class="tbl" role="table">
         <div class="thead" role="row"><span>Kategorie</span><span>Zugewiesen</span><span>Aktivität</span><span>Verfügbar</span></div>
         ${rows || '<div class="empty small"><p>Keine Kategorien. Unter Mehr → Kategorien anlegen.</p></div>'}
         <div class="tfoot" role="row"><b>Total</b><span>${money(tAsg)}</span><span>${money(tAct)}</span><span>${money(tAv)}</span></div>
       </div>
+      <p><button class="btn small" data-act="add-cat-budget">+ Kategorie hinzufügen</button> <button class="btn small" data-act="goto-categories">Alle Kategorien verwalten</button></p>
       <button class="btn mobile-only" data-act="to-list">Buchungen ${formatMonth(m)} anzeigen</button>
       <p class="hint">Tipp: In «Zugewiesen» tippen und den Betrag eingeben. Mit ↑ ↓ oder Enter springst du zur nächsten Zeile. Ein Tipp auf «Verfügbar» verschiebt Geld zwischen Kategorien. Ein Minus bleibt im Folgemonat bestehen. Sparziele setzt du unter Mehr → Kategorien (🎯) oder mit einem Tipp auf den Balken.</p>
     </section>
@@ -102,7 +109,19 @@ export function renderBudget(root) {
 
 // ---- Aktionen
 actions['prev-month'] = () => { view.month = addMonths(view.month, -1); rerender.fn(); };
-actions['next-month'] = () => { view.month = addMonths(view.month, 1); rerender.fn(); };
+const fillRecurring = () => { if (recurringPending(store.get(), view.month)) store.mutate((st) => applyRecurring(st, view.month)); };
+actions['next-month'] = () => { view.month = addMonths(view.month, 1); fillRecurring(); rerender.fn(); };
+actions['add-cat-budget'] = async () => {
+  const s = store.get(), groups = [...s.groups].sort((a, b) => a.sort - b.sort);
+  if (!groups.length) return toast('Bitte zuerst unter Mehr → Kategorien eine Gruppe anlegen.', 'err');
+  const r = await modal('Neue Kategorie', `<form id="nc"><label class="f"><span>Name</span><input name="n" autofocus required placeholder="z. B. Ferien"></label>
+    <label class="f"><span>Gruppe</span><select name="g">${groups.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></label>
+    <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Anlegen</button></div></form>`,
+    (d, close) => d.querySelector('#nc').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target; if (f.n.value.trim()) close({ n: f.n.value, g: f.g.value }); }));
+  if (!r) return;
+  try { store.mutate((st) => addCategory(st, r.g, r.n)); toast('Kategorie angelegt.'); } catch (e) { toast(e.message, 'err'); }
+};
+actions['goto-categories'] = () => nav.go('#kategorien');
 actions['this-month'] = () => { view.month = currentMonth(); rerender.fn(); };
 actions['sel-cat'] = (el) => { view.selected = view.selected === el.dataset.id ? '' : el.dataset.id; rerender.fn(); };
 actions['to-list'] = () => { filter.month = view.month; filter.categoryId = view.selected; filter.q = ''; filter.accountId = ''; filter.limit = 100; nav.go('#buchungen'); };
@@ -120,6 +139,21 @@ actions['copy-prev'] = async () => {
 };
 actions.wizard = () => import('./wizard.js').then((w) => w.openWizard());
 actions.move = (el) => openMoveDialog(el.dataset.id);
+
+/** Nach der Eingabe eines Betrags: nur dieser Monat oder für alle kommenden Monate? */
+async function chooseScope(catId, cents, inp) {
+  const s = store.get(), c = getCategory(s, catId), m = view.month;
+  if (cents === (s.budgets[m] && s.budgets[m][catId]) || (!cents && !(s.budgets[m] && s.budgets[m][catId]))) return;
+  const auto = !!c.autoAssign;
+  const choices = [{ value: 'month', label: 'Nur ' + formatMonth(m), kind: 'primary' }];
+  if (cents > 0) choices.push({ value: 'always', label: 'Für alle kommenden Monate' });
+  if (auto) choices.push({ value: 'stop', label: 'Nur diesen Monat, Automatik beenden' });
+  choices.push({ value: '', label: 'Abbrechen' });
+  const scope = await choiceDialog(`${esc(c.name)}: CHF ${money(cents)}`, `Soll der Betrag nur im ${formatMonth(m)} gelten oder auch in allen kommenden Monaten?${auto ? '\nFür diese Kategorie läuft schon eine automatische Zuweisung.' : ''}`, choices);
+  if (!scope) { inp.value = inp.defaultValue; return; }
+  try { store.mutate((st) => setAssignedScoped(st, m, catId, cents, scope, addMonths(currentMonth(), 1) > m ? addMonths(currentMonth(), 1) : m)); if (scope === 'always') toast('Gilt jetzt für alle kommenden Monate.'); }
+  catch (err) { toast(err.message, 'err'); inp.value = inp.defaultValue; }
+}
 
 /** Zugewiesen-Eingabe: speichern beim Verlassen, Pfeiltasten und Enter springen zeilenweise. */
 export function bindBudgetInputs(root) {
@@ -142,8 +176,7 @@ export function bindBudgetInputs(root) {
     const raw = inp.value.trim();
     const cents = raw === '' ? 0 : parseAmount(raw);
     if (cents == null) { toast('Ungültiger Betrag: «' + raw + '». Beispiel: 250 oder 1\'234.50', 'err'); inp.value = inp.defaultValue; return; }
-    try { store.mutate((st) => setAssigned(st, view.month, inp.dataset.cat, cents)); }
-    catch (err) { toast(err.message, 'err'); }
+    chooseScope(inp.dataset.cat, cents, inp);
   });
 }
 

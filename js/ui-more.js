@@ -5,6 +5,9 @@ import * as sync from './sync.js';
 import * as drive from './drive.js';
 import { addGroup, addCategory, renameGroup, renameCategory, setHidden, moveSort, moveCategoryToGroup, deleteCategory, deleteGroup, categoryUsed, deleteCategoryMoving, emptyState, toggleFavorite } from './model.js';
 import { addDefaultCategories, demoState } from './seed.js';
+import { monthView } from './model.js';
+import { currentMonth } from './format.js';
+import { money } from './ui-common.js';
 import { todayISO } from './format.js';
 import { dueScheduled } from './scheduled.js';
 import { goalLabel, openGoalDialog } from './ui-goals.js';
@@ -56,7 +59,7 @@ export function renderMore(root) {
       <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 3.6 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.7 · ${s.transactions.length} Buchungen</p></div>`;
   root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
   root.querySelector('#showage').addEventListener('change', (e) => store.mutate((st) => { st.settings.showAge = e.target.checked; }));
   store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });
@@ -132,8 +135,13 @@ actions['c-del'] = async (el) => {
   const s = store.get(), c = s.categories.find((x) => x.id === el.dataset.id);
   if (!c) return;
   const used = categoryUsed(s, c.id) || s.scheduled.some((x) => x.categoryId === c.id);
-  if (!used) { if (await confirmDialog(`Die Kategorie «${c.name}» löschen?`, 'Löschen', { danger: true })) attempt((st) => deleteCategory(st, c.id)); return; }
-  const target = await modal(`«${c.name}» löschen`, `<form id="dc"><p>Die Kategorie hat Buchungen, Zuweisungen oder geplante Buchungen. Sie werden in eine andere Kategorie verschoben, bevor «${esc(c.name)}» gelöscht wird.</p>
+  const hasTxn = s.transactions.some((t) => t.categoryId === c.id || (t.splits || []).some((p) => p.categoryId === c.id)) || s.scheduled.some((x) => x.categoryId === c.id);
+  if (!hasTxn) {
+    const rest = monthView(s, currentMonth()).available[c.id] || 0;
+    if (await confirmDialog(`Die Kategorie «${c.name}» löschen?${rest ? ` Die CHF ${money(rest)} gehen zurück in «Zu verteilen».` : ''}`, 'Löschen', { danger: true })) attempt((st) => deleteCategoryMoving(st, c.id, null));
+    return;
+  }
+  const target = await modal(`«${c.name}» löschen`, `<form id="dc"><p>Die Buchungen und geplanten Buchungen von «${esc(c.name)}» wandern in die Kategorie, die du wählst. Was dieser Kategorie zugewiesen war, geht zurück in «Zu verteilen» (jetzt CHF ${money(monthView(s, currentMonth()).available[c.id] || 0)} verfügbar).</p>
     <label class="f"><span>Verschieben nach</span><select name="t"><option value="">Bitte wählen …</option>${categoryOptions(s, '', { income: false }).replace(new RegExp(`<option value="${c.id}"[^>]*>[^<]*</option>`), '')}</select></label>
     <div class="actions"><span class="grow"></span><button class="btn danger" type="submit">Verschieben und löschen</button></div></form>`,
     (d, close) => d.querySelector('#dc').addEventListener('submit', (e) => { e.preventDefault(); const v = d.querySelector('select').value; if (v) close(v); }));

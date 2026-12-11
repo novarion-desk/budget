@@ -210,24 +210,22 @@ export function deleteCategory(s, id) {
   s.categories = s.categories.filter((c) => c.id !== id);
 }
 /**
- * Kategorie mit Daten löschen: Buchungen (auch Split-Zeilen), Zuweisungen und geplante Buchungen wandern in die Zielkategorie.
- * Ohne Daten genügt targetId = null.
+ * Kategorie löschen: Buchungen (auch Split-Zeilen) und geplante Buchungen wandern in die Zielkategorie (Pflicht, wenn es welche gibt).
+ * Die Zuweisungen der Kategorie fallen weg, ein Rest-Saldo geht dadurch zurück in «Zu verteilen».
  */
 export function deleteCategoryMoving(s, id, targetId) {
   if (!getCategory(s, id)) throw new Error('Kategorie nicht gefunden.');
-  const used = categoryUsed(s, id) || s.scheduled.some((x) => x.categoryId === id);
+  const used = s.transactions.some((t) => t.categoryId === id || (t.splits || []).some((p) => p.categoryId === id)) || s.scheduled.some((x) => x.categoryId === id);
   if (used) {
     if (!targetId || targetId === id || !getCategory(s, targetId)) throw new Error('Bitte eine andere Kategorie wählen, in die alles verschoben wird.');
     for (const t of s.transactions) {
       if (t.categoryId === id) t.categoryId = targetId;
       if (t.splits) t.splits.forEach((p) => { if (p.categoryId === id) p.categoryId = targetId; });
     }
-    for (const m of Object.keys(s.budgets)) if (s.budgets[m][id]) {
-      s.budgets[m][targetId] = (s.budgets[m][targetId] || 0) + s.budgets[m][id];
-      delete s.budgets[m][id];
-    }
     s.scheduled.forEach((x) => { if (x.categoryId === id) x.categoryId = targetId; });
   }
+  // Zuweisungen der Kategorie fallen weg: der Rest geht zurück in «Zu verteilen»
+  for (const m of Object.keys(s.budgets)) { delete s.budgets[m][id]; if (!Object.keys(s.budgets[m]).length) delete s.budgets[m]; }
   s.settings.favorites = (s.settings.favorites || []).filter((f) => f !== id);
   s.categories = s.categories.filter((c) => c.id !== id);
 }
@@ -262,6 +260,44 @@ export function applyCategoryToFuture(s, { payee, fromCategoryId, toCategoryId, 
   m.txns.forEach((t) => { t.categoryId = toCategoryId; });
   m.scheduled.forEach((x) => { x.categoryId = toCategoryId; });
   return m.txns.length + m.scheduled.length;
+}
+/**
+ * Zuweisung eines Monats setzen. scope 'month': nur dieser Monat (eine laufende Automatik bleibt, dieser Monat wird bei 0 übersprungen);
+ * 'always': dieser Monat und alle kommenden Monate (Automatik ab diesem Monat, schon vorhandene spätere Monate werden überschrieben);
+ * 'stop': nur dieser Monat und die Automatik beenden.
+ */
+export function setAssignedScoped(s, month, catId, cents, scope, through) {
+  const c = getCategory(s, catId);
+  if (!c) throw new Error('Kategorie nicht gefunden.');
+  setAssigned(s, month, catId, cents);
+  const auto = c.autoAssign;
+  if (scope === 'always') {
+    if (cents <= 0) throw new Error('Für «immer» bitte einen Betrag grösser als 0 eingeben.');
+    c.autoAssign = { amount: cents, from: month, skip: [] };
+    for (const m of monthRange(addMonths(month, 1), through > month ? through : month)) if (m > month) setAssigned(s, m, catId, cents);
+  } else if (scope === 'stop') {
+    delete c.autoAssign;
+  } else if (auto) {
+    auto.skip = (auto.skip || []).filter((m) => m !== month);
+    if (cents === 0 && month >= auto.from) auto.skip.push(month);
+  }
+}
+/** Gibt es Monate bis `through`, in denen eine Automatik noch nicht eingetragen ist? */
+export function recurringPending(s, through) {
+  return s.categories.some((c) => c.autoAssign && monthRange(c.autoAssign.from, through).some((m) => !(s.budgets[m] && catHas(s.budgets[m], c.id)) && !(c.autoAssign.skip || []).includes(m)));
+}
+const catHas = (m, id) => Object.prototype.hasOwnProperty.call(m, id);
+/** Automatische Zuweisungen in alle Monate bis `through` eintragen, die noch keinen Eintrag haben. */
+export function applyRecurring(s, through) {
+  let n = 0;
+  for (const c of s.categories) {
+    const a = c.autoAssign; if (!a || a.from > through) continue;
+    for (const m of monthRange(a.from, through)) {
+      if ((a.skip || []).includes(m) || (s.budgets[m] && catHas(s.budgets[m], c.id))) continue;
+      setAssigned(s, m, c.id, a.amount); n++;
+    }
+  }
+  return n;
 }
 export function deleteGroup(s, id) {
   if (s.categories.some((c) => c.groupId === id)) throw new Error('Die Gruppe enthält noch Kategorien.');

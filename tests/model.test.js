@@ -304,12 +304,13 @@ test('Kategorie mit Daten löschen verschiebt Buchungen, Splits, Zuweisungen und
   assert.throws(() => deleteCategoryMoving(s, c1.id, null));
   deleteCategoryMoving(s, c1.id, c2.id);
   assert.equal(getCategory(s, c1.id), undefined);
-  assert.equal(s.budgets['2026-12'][c2.id], 6000);
+  assert.equal(s.budgets['2026-12'][c2.id], 1000);   // Zuweisung der gelöschten Kategorie fällt weg
   assert.equal(s.transactions[1].categoryId, c2.id);
   assert.equal(s.transactions[2].splits[0].categoryId, c2.id);
   assert.equal(s.scheduled[0].categoryId, c2.id);
   assert.deepEqual(s.settings.favorites, []);
-  assert.equal(monthView(s, '2026-12').available[c2.id], 6000 - 1000 - 1000);
+  assert.equal(monthView(s, '2026-12').available[c2.id], 1000 - 1000 - 1000);
+  assert.equal(monthView(s, '2026-12').toAssign, 100000 - 1000);   // der Rest (5000) ist wieder zu verteilen
 });
 
 test('Vormonat übernehmen: Zuweisungen oder effektive Ausgaben', async () => {
@@ -340,4 +341,23 @@ test('Kategorie für zukünftige Buchungen des Empfängers ändern', async () =>
   assert.equal(m.txns.length, 1); assert.equal(m.scheduled.length, 1);
   assert.equal(applyCategoryToFuture(s, { payee: 'CSS', fromCategoryId: c1.id, toCategoryId: c2.id, today: '2026-12-11' }), 2);
   assert.equal(s.transactions[0].categoryId, c2.id); assert.equal(s.transactions[1].categoryId, c1.id); assert.equal(s.transactions[2].categoryId, c1.id);
+});
+
+test('Zuweisung für immer: kommende Monate werden gefüllt, Monat übersprungen', async () => {
+  const { setAssignedScoped, applyRecurring, recurringPending } = await import('../js/model.js');
+  const s = emptyState();
+  addAccount(s, { name: 'Privat' });
+  const g = addGroup(s, 'X'), c = addCategory(s, g.id, 'Essen');
+  setAssignedScoped(s, '2026-12', c.id, 40000, 'always', '2027-02');
+  assert.deepEqual([s.budgets['2026-12'][c.id], s.budgets['2027-01'][c.id], s.budgets['2027-02'][c.id]], [40000, 40000, 40000]);
+  assert.equal(recurringPending(s, '2027-02'), false);
+  assert.equal(recurringPending(s, '2027-04'), true);
+  setAssignedScoped(s, '2027-03', c.id, 0, 'month');           // März aussetzen
+  assert.equal(applyRecurring(s, '2027-04'), 1);                // nur April kommt dazu
+  assert.equal(s.budgets['2027-03'], undefined); assert.equal(s.budgets['2027-04'][c.id], 40000);
+  setAssignedScoped(s, '2027-04', c.id, 30000, 'month');        // nur dieser Monat anders
+  assert.equal(s.budgets['2027-05'], undefined); applyRecurring(s, '2027-05');
+  assert.equal(s.budgets['2027-05'][c.id], 40000);
+  setAssignedScoped(s, '2027-05', c.id, 10000, 'stop');
+  assert.equal(c.autoAssign, undefined); assert.equal(applyRecurring(s, '2027-08'), 0);
 });
