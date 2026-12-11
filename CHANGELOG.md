@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.0 – Blaue Farbpalette (2026-12-11)
+
+- Kein Grün und Gelb mehr: Akzente, «gedeckt»/«fehlt», positive Beträge, Diagramme und die neutralen Flächen sind jetzt in Blautönen (Hell, Dunkel und Schwarz). Rot bleibt nur für Minusbeträge und Warnungen.
+- Diagramme: Einnahmen in kräftigem Blau, Ausgaben in Hellblau (im dunklen Design Hellblau und Dunkelblau; Farben mit dem Prüfskript validiert).
+- App-Symbol und Themenfarbe in Blau. Service-Worker-Cache `budget-v4`.
+
 ## 3.0.0 – Phase 3 (2026-12-11)
 
 - **Berichte** mit selbst gezeichneten SVG-Diagrammen (ohne Bibliothek): Ausgaben nach Kategorie, Einnahmen gegen Ausgaben pro Monat, Verlauf des Vermögens der Budget-Konten. Zeitraum Monat, 3 Monate oder Jahr, Tippen zeigt den genauen Betrag, Tabellenansicht unter jedem Diagramm.

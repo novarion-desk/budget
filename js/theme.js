@@ -1,7 +1,7 @@
 // Darstellung: Automatisch (folgt dem System), Hell, Dunkel oder reines Schwarz. Gilt pro Gerät (nicht in der Sicherung).
 export const THEMES = { auto: 'Automatisch', light: 'Hell', dark: 'Dunkel', black: 'Schwarz' };
 const KEY = 'budget-theme';
-const BAR = { light: '#f3f5f4', dark: '#121514', black: '#000000' };
+const BAR = { light: '#f2f5fa', dark: '#0f141b', black: '#000000' };
 
 export function getTheme() {
   try { const t = localStorage.getItem(KEY); return THEMES[t] ? t : 'auto'; } catch { return 'auto'; }
