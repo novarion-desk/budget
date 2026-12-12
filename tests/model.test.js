@@ -854,17 +854,23 @@ test('Kontostand korrigieren: Differenz als Korrekturbuchung, Rückgängig, Erin
   assert.equal(M.reconcileDue(s, '2026-12-12').length, 1);
   assert.equal(M.reconcileDue(s, '2026-05-01').length, 0);
   s.settings.reconcileMonths = 0; assert.equal(M.reconcileDue(s, '2026-12-12').length, 0); s.settings.reconcileMonths = 6;
-  // echter Stand 75000 → Ausgabe 5000 auf «Nicht erfasst»
+  // echter Stand 75000 → Ausgabe 5000, standardmässig gegen «Zu verteilen» (Einnahme-Kategorie)
+  const before = M.monthView(s, '2026-12').toAssign;
   const t = M.correctBalance(s, a.id, 75000, '2026-12-12');
   assert.equal(t.amount, -5000); assert.equal(M.accountBalance(s, a.id, '2026-12-12'), 75000);
-  assert.equal(s.categories.find((x) => x.id === t.categoryId).name, 'Nicht erfasst'); assert.ok(t.cleared);
+  assert.equal(t.categoryId, M.INCOME); assert.ok(t.cleared);
+  assert.equal(M.monthView(s, '2026-12').toAssign, before - 5000);
   assert.equal(M.reconcileDue(s, '2026-12-12').length, 0);   // gerade abgeglichen
   assert.equal(M.reconcileDue(s, '2027-06-13').length, 1);   // 6 Monate später wieder
-  // zweite Korrektur nutzt dieselbe Kategorie; mehr Geld als gebucht = Einnahme
+  // mehr Geld als gebucht = «Zu verteilen» steigt; Gesamtgeld = Zu verteilen + Verfügbar
   const t2 = M.correctBalance(s, a.id, 76000, '2026-12-12');
-  assert.equal(t2.amount, 1000); assert.equal(t2.categoryId, t.categoryId);
-  assert.equal(s.categories.filter((x) => x.name === 'Nicht erfasst').length, 1);
+  assert.equal(t2.amount, 1000); assert.equal(M.monthView(s, '2026-12').toAssign, before - 4000);
+  assertInvariant(s, '2026-12');
+  assert.equal(s.categories.filter((x) => x.name === 'Nicht erfasst').length, 0);
   assert.throws(() => M.correctBalance(s, a.id, 76000, '2026-12-12'), /stimmt schon/);
+  // Wer eine Kategorie wählt (z. B. «Nicht erfasst»), bekommt sie
+  const t3 = M.correctBalance(s, a.id, 75000, '2026-12-12', M.unrecordedCategory(s).id);
+  assert.equal(s.categories.find((x) => x.id === t3.categoryId).name, 'Nicht erfasst');
   // Konto ausserhalb des Budgets braucht keine Kategorie
   const b = addAccount(s, { name: 'Sparen', type: 'savings', onBudget: false });
   addStartBalance(s, b.id, 5000, '2026-01-01');
@@ -955,7 +961,7 @@ test('KI-Import Start-Budget: pro Zeile Neu anlegen, Aktualisieren oder Nichts t
   assert.equal(accountBalance(s, a.id, '2026-12-12'), 150000);
   assert.equal(s.transactions.filter((t) => t.payee === 'Korrektur Kontostand').length, 1);
   assert.equal(getAssigned(s, '2026-12', miete.id), 145000); assert.equal(getAssigned(s, '2026-12', strom.id), 8000);
-  assert.equal(s.accounts.length, 2); assert.equal(s.categories.length, 4);   // + «Nicht erfasst» für die Korrektur
+  assert.equal(s.accounts.length, 2); assert.equal(s.categories.length, 3);
   // «Nichts tun» ändert nichts, Konto ohne genannten Saldo wird nie auf 0 gesetzt
   const before = JSON.stringify(s);
   const p2 = m.parseStartImport('{"konten":[{"name":"Privat","art":"giro"}],"gruppen":[]}', s, { today: '2026-12-12', month: '2026-12' });
@@ -1058,4 +1064,63 @@ test('Unterpunkte: Kategoriewechsel und Split entfernen die Beschriftung, altes 
   assert.equal(t.sub, undefined);
   assert.equal(food.subs.length, 1);
   assert.equal(fun.subs, undefined);
+});
+
+test('Alte Korrekturen aus «Nicht erfasst» nach «Zu verteilen» verschieben', async () => {
+  const M = await import('../js/model.js');
+  const s = emptyState();
+  const a = addAccount(s, { name: 'Gemeinsam', type: 'checking', onBudget: true });
+  addAccount(s, { name: 'Privat', type: 'checking', onBudget: true });
+  const c = M.unrecordedCategory(s);
+  M.correctBalance(s, a.id, 5900000, '2026-12-12', c.id);   // wie bei Patrick: +59'000 landet in «Nicht erfasst»
+  addTransaction(s, { accountId: a.id, date: '2026-12-13', payee: 'Kiosk', categoryId: c.id, amount: -100 });
+  let v = M.monthView(s, '2026-12');
+  assert.equal(v.toAssign, 0); assert.equal(v.available[c.id], 5899900);
+  const pv = M.movedCorrectionsPreview(s);
+  assert.equal(pv.count, 1); assert.equal(pv.sum, 5900000);
+  const r = M.moveCorrectionsToIncome(s);
+  assert.deepEqual(r, { count: 1, sum: 5900000 });
+  v = M.monthView(s, '2026-12');
+  assert.equal(v.toAssign, 5900000); assert.equal(v.available[c.id], -100);   // normale Buchung bleibt in der Kategorie
+  assert.equal(s.transactions.length, 2);
+  assert.equal(M.budgetAccountsTotal(s), 5899900);
+  assertInvariant(s, '2026-12');
+  assert.equal(M.moveCorrectionsToIncome(s).count, 0);   // zweimal tut nichts
+});
+
+test('Konto auch mit Buchungen ausserhalb des Budgets führen (und zurück)', async () => {
+  const M = await import('../js/model.js');
+  const s = emptyState();
+  const giro = addAccount(s, { name: 'Giro', type: 'checking', onBudget: true });
+  const spar = addAccount(s, { name: 'Sparen', type: 'savings', onBudget: true });
+  const g = addGroup(s, 'G'); const sparCat = addCategory(s, g.id, 'Sparen');
+  addStartBalance(s, giro.id, 100000, '2026-12-01');
+  addStartBalance(s, spar.id, 3996600, '2026-12-01');
+  addTransfer(s, { fromAccountId: giro.id, toAccountId: spar.id, date: '2026-12-05', amount: 20000 });
+  assert.equal(M.monthView(s, '2026-12').toAssign, 4096600);
+  const info = M.accountSwitchInfo(s, spar.id);
+  assert.equal(info.count, 2); assert.equal(info.transfers, 1); assert.equal(info.balance, 4016600);
+  assert.throws(() => M.setAccountOnBudget(s, spar.id, false), /Kategorie/);   // Überweisung braucht eine Kategorie
+  assert.equal(M.setAccountOnBudget(s, spar.id, false, sparCat.id), 2);
+  // Sparen zählt nicht mehr bei «Zu verteilen»; 200 sind als Ausgabe in «Sparen» aus dem Budget geflossen
+  const v = M.monthView(s, '2026-12');
+  assert.equal(v.toAssign, 100000); assert.equal(v.available[sparCat.id], -20000);
+  assert.equal(M.accountBalance(s, spar.id), 4016600);          // Kontostand unverändert
+  assert.equal(M.budgetAccountsTotal(s), 80000);
+  assertInvariant(s, '2026-12');
+  assert.equal(M.getAccount(s, spar.id).onBudget, false);
+  // zurück ins Budget: Startsaldo wird wieder Einnahme, Überweisung wieder kategorielos
+  M.setAccountOnBudget(s, spar.id, true);
+  assert.equal(M.monthView(s, '2026-12').toAssign, 4096600);
+  assertInvariant(s, '2026-12');
+  assert.equal(M.setAccountOnBudget(s, spar.id, true), 0);       // schon so: nichts zu tun
+});
+
+test('Konto umstellen: Split-Buchungen verhindern es', async () => {
+  const M = await import('../js/model.js');
+  const { s, giro, food, fun } = setup();
+  addStartBalance(s, giro.id, 100000, '2026-01-01');
+  addTransaction(s, { accountId: giro.id, date: '2026-01-05', amount: -3000, splits: [{ categoryId: food.id, amount: -1000 }, { categoryId: fun.id, amount: -2000 }] });
+  assert.throws(() => M.setAccountOnBudget(s, giro.id, false), /Split/);
+  assert.equal(M.getAccount(s, giro.id).onBudget, true);
 });
