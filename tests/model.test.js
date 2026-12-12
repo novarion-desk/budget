@@ -464,3 +464,24 @@ test('describeChange beschreibt Änderungen', async () => {
   assert.equal(describeChange(diffStates(before, a)).includes('gelöscht'), true);
   assert.equal(describeChange([]), 'Einstellungen oder Plan geändert');
 });
+
+test('KI: schnelle Anfrage probiert Denk-Einstellungen der Reihe nach', async () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  const ai = await import('../js/ai.js');
+  ai.setKey('k', '');
+  ai._resetThink();
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    const g = JSON.parse(init.body).generationConfig;
+    seen.push(g.thinkingConfig || null);
+    if (g.thinkingConfig && 'thinkingLevel' in g.thinkingConfig) return { ok: false, status: 400, json: async () => ({ error: { message: 'Thinking level is not supported for this model' } }) };
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"a":1}' }] } }] }) };
+  };
+  const schema = { type: 'OBJECT', properties: { a: { type: 'NUMBER' } } };
+  assert.deepEqual(await ai.generate([{ text: 'x' }], { schema, fast: true, maxTokens: 400 }), { a: 1 });
+  assert.deepEqual(seen, [{ thinkingLevel: 'minimal' }, { thinkingBudget: 0 }]);
+  await ai.generate([{ text: 'x' }], { schema, fast: true });
+  assert.deepEqual(seen[2], { thinkingBudget: 0 });  // gemerkt
+  ai._resetThink();
+});

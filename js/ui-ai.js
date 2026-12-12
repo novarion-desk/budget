@@ -37,13 +37,13 @@ actions['ai-test'] = async (el) => {
   el.disabled = false;
 };
 
-/** Foto verkleinern (max. 1600 px, JPEG), damit Upload und Kosten klein bleiben. */
-async function imageToJpeg(file, max = 1600) {
+/** Foto verkleinern (max. 1024 px, JPEG), damit Upload und Wartezeit klein bleiben. */
+async function imageToJpeg(file, max = 1024) {
   const bmp = await createImageBitmap(file);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  const url = c.toDataURL('image/jpeg', 0.85);
+  const url = c.toDataURL('image/jpeg', 0.75);
   return { mime: 'image/jpeg', data: url.split(',')[1], url };
 }
 
@@ -60,6 +60,7 @@ export async function openAiCapture() {
     <div class="actions wrap"><button type="button" class="btn" id="ai-photo">📷 Foto / Kassenzettel</button>${SR ? '<button type="button" class="btn" id="ai-mic">🎤 Sprechen</button>' : ''}</div>
     <input type="file" id="ai-file" accept="image/*" capture="environment" hidden>
     <img id="ai-prev" alt="Vorschau" hidden style="max-width:100%;max-height:200px;border-radius:12px;margin:8px 0">
+    <div class="aibar" id="ai-bar" hidden role="status"><span></span><i></i></div>
     <p class="err" id="ai-err" role="alert" hidden></p>
     <div class="actions"><span class="grow"></span><button class="btn primary" type="submit" id="ai-go">Auslesen</button></div></form>`;
   return modal('Mit KI erfassen', html, (d, close) => {
@@ -84,9 +85,18 @@ export async function openAiCapture() {
       e.preventDefault();
       const text = f.t.value.trim();
       if (!text && !image) { err.textContent = 'Bitte Text eingeben oder ein Foto machen.'; err.hidden = false; return; }
-      go.disabled = true; go.textContent = 'Liest …'; err.hidden = true;
-      try { close(await ai.parseTransaction(store.get(), { text, image: image && { mime: image.mime, data: image.data }, today: todayISO() })); }
-      catch (ex) { err.textContent = ex.message; err.hidden = false; go.disabled = false; go.textContent = 'Auslesen'; }
+      go.disabled = true; err.hidden = true;
+      const t0 = performance.now(), bar = d.querySelector('#ai-bar');
+      bar.hidden = false;
+      const tick = () => { const sec = Math.floor((performance.now() - t0) / 1000); bar.querySelector('span').textContent = (image ? 'Foto wird gesendet und gelesen' : 'Wird gelesen') + ' … ' + sec + ' s'; go.textContent = 'Liest … ' + sec + ' s'; };
+      tick(); const timer = setInterval(tick, 500);
+      try {
+        const r = await ai.parseTransaction(store.get(), { text, image: image && { mime: image.mime, data: image.data }, today: todayISO() });
+        toast('Erkannt in ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s.');
+        close(r);
+      }
+      catch (ex) { err.textContent = ex.message; err.hidden = false; go.disabled = false; go.textContent = 'Auslesen'; bar.hidden = true; }
+      finally { clearInterval(timer); }
     });
   });
 }
