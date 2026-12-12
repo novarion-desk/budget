@@ -15,6 +15,7 @@ import { actions, nav, rerender, emptyHint, pageHead, listRow, icon, categoryOpt
 import { cloudCardHtml } from './ui-cloud.js';
 import { backupCardHtml } from './ui-backup.js';
 import { aiImportCardHtml } from './ui-aiimport.js';
+import { getLang, setLang } from './i18n.js';
 import { bankImportCardHtml } from './ui-bankimport.js';
 import { aiCardHtml } from './ui-ai.js';
 import { THEMES, getTheme, setTheme } from './theme.js';
@@ -48,7 +49,7 @@ export function renderMore(root) {
     <h2 class="sec">Von YNAB umsteigen</h2>
     <div class="card"><p class="muted">Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.</p>
       <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
-    <p class="muted center">Budget · Version 3.24 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.25 · ${s.transactions.length} Buchungen</p></div>`;
 }
 
 function changeLogHtml() {
@@ -82,16 +83,19 @@ export function renderSettings(root) {
     <div class="card" id="changelog">${changeLogHtml()}</div>
     <h2 class="sec">Darstellung</h2>
     <div class="card">
+      <div class="actions wrap"><span>Sprache</span><button class="btn${getLang() === 'de' ? ' primary' : ''}" data-act="lang-de">Deutsch</button><button class="btn${getLang() === 'en' ? ' primary' : ''}" data-act="lang-en">English</button></div>
       <div class="seg" role="radiogroup" aria-label="Design">${Object.entries(THEMES).map(([k, v]) => `<label><input type="radio" name="theme" value="${k}"${k === theme ? ' checked' : ''}><span>${v}</span></label>`).join('')}</div>
       <label class="toggle"><span>Alter des Geldes im Budget anzeigen<br><small class="muted">Wie alt die zuletzt ausgegebenen Franken im Schnitt sind</small></span><input type="checkbox" id="showage"${s.settings.showAge !== false ? ' checked' : ''}></label>
     </div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 3.24 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.25 · ${s.transactions.length} Buchungen</p></div>`;
   root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
   root.querySelector('#showage').addEventListener('change', (e) => store.mutate((st) => { st.settings.showAge = e.target.checked; }));
   store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });}
 
+actions['lang-de'] = () => setLang('de');
+actions['lang-en'] = () => setLang('en');
 actions['goto-categories'] = () => nav.go('#kategorien');
 actions['goto-tx'] = () => nav.go('#buchungen');
 actions['goto-settings'] = () => nav.go('#einstellungen');

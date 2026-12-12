@@ -1,4 +1,5 @@
 // Start der App: Routing, Navigation, Neuzeichnen, Synchronisation.
+import { initI18n } from './i18n.js';
 import * as store from './store.js';
 import { recurringPending, applyRecurring } from './model.js';
 import { addMonths, currentMonth } from './format.js';
@@ -145,3 +146,5 @@ function maybeWizard() {
   maybeCheck(true);
   maybePromptDue();
 })();
+
+initI18n();

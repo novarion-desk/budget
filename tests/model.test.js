@@ -596,3 +596,14 @@ test('Bank-Import: CSV (Lastschrift/Gutschrift), CSV mit Betrag, camt.053', asyn
   assert.throws(() => b.readBankFile('k.csv', new TextEncoder().encode('Hallo;Welt\n1;2\n')), /Datum und Betrag/);
   assert.throws(() => b.readBankFile('k.xml', new TextEncoder().encode('<a></a>')), /camt/);
 });
+
+test('Sprache: Übersetzung ins Englische, Deutsch bleibt unverändert', async () => {
+  const { translate } = await import('../js/i18n.js');
+  assert.equal(translate('Zu verteilen', 'de'), 'Zu verteilen');
+  assert.equal(translate('Zu verteilen', 'en'), 'To assign');
+  assert.equal(translate('  Konten ', 'en'), '  Accounts ');
+  assert.equal(translate('Dezember 2026', 'en'), 'December 2026');
+  assert.equal(translate('Rückgängig: Buchung «Migros» (-23.40) hinzugefügt', 'en'), 'Undone: Transaction “Migros” (-23.40) added');
+  assert.equal(translate('Unbekannter Satz', 'en'), 'Unbekannter Satz');
+  assert.equal(translate('Erkannt in 2.8 s.', 'en'), 'Recognised in 2.8 s.');
+});

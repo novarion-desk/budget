@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.25.0 – Englisch (2026-12-12)
+
+- **Sprache DE/EN**: kleiner Schalter oben (links, am Laptop rechts) und unter Einstellungen → Darstellung. Deutsch bleibt Standard, die Wahl wird pro Gerät gespeichert.
+- Übersetzt sind die Hauptoberfläche (Navigation, Budget, Konten, Buchungen, Berichte, Einstellungen, Meldungen, Monate). Lange Hilfetexte sind grösstenteils übersetzt, einzelne Texte bleiben noch Deutsch. Cache `budget-v34`.
+
 ## 3.24.0 – Bank-Import (2026-12-12)
 
 - **Kontoauszug importieren** (Einstellungen und Konten-Seite): CSV (PostFinance, UBS, Raiffeisen, ZKB und ähnliche; Datum, Text, Betrag oder Belastung/Gutschrift, Metazeilen vor der Kopfzeile werden übersprungen) und **camt.053 (XML)**.
