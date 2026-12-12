@@ -48,7 +48,7 @@ export function normPos(p) {
   if (clean(p.note)) o.note = clean(p.note);
   if (clean(p.group)) o.group = clean(p.group);
   const cur = clean(p.currency).toUpperCase(); if (cur) o.currency = cur;
-  if (p.price) { o.price = Math.round(p.price); if (p.priceDate) o.priceDate = p.priceDate; if (p.priceSource) o.priceSource = clean(p.priceSource); }
+  if (p.price) { o.price = Math.round(p.price); if (p.priceDate) o.priceDate = p.priceDate; if (p.priceSource) o.priceSource = clean(p.priceSource); if (p.priceNative) { o.priceNative = Number(p.priceNative); o.priceCur = clean(p.priceCur).toUpperCase(); } }
   return o;
 }
 /** ISIN: 2 Buchstaben, 9 Zeichen, 1 Prüfziffer (Luhn über die in Zahlen umgewandelten Zeichen). */
@@ -94,37 +94,45 @@ export function applyPrices(s, depotId, updates, date) {
     const p = d.positions.find((x) => x.id === u.posId);
     if (!p || !Number.isFinite(u.value) || u.value < 0) continue;
     p.value = Math.round(u.value);
-    if (u.price) { p.price = Math.round(u.price); p.priceDate = u.date || date; if (u.source) p.priceSource = clean(u.source).slice(0, 120); }
+    if (u.price) { p.price = Math.round(u.price); p.priceDate = u.date || date; if (u.source) p.priceSource = clean(u.source).slice(0, 120); if (u.native && u.cur && u.cur !== 'CHF') { p.priceNative = Number(u.native); p.priceCur = u.cur; } else { delete p.priceNative; delete p.priceCur; } }
     n++;
   }
   if (n) { d.value = d.positions.reduce((t, p) => t + p.value, 0); note(d, date, d.value); }
   return n;
 }
 
-// ---------------------------------------------------------------- Kurse aktualisieren (KI mit Websuche)
-export const pricePrompt = (positions, today) => `Heute ist ${today}. Suche mit der Websuche den aktuellen Kurs (letzter Schlusskurs oder Börsenkurs) pro Stück für diese Wertpapiere und gib NUR ein JSON-Objekt zurück, ohne Text davor oder danach:
-{"kurse":[{"id":"<id>","kurs":123.45,"waehrung":"CHF","kurs_chf":123.45,"datum":"YYYY-MM-DD","quelle":"Seite oder Börse","sicher":true}]}
-Regeln: Nimm den Kurs der Börsenkotierung in der Währung der Position, wenn möglich in CHF (SIX). kurs_chf ist der Kurs umgerechnet in CHF (bei CHF gleich kurs). datum ist das Datum des Kurses. «sicher» ist false, wenn das Wertpapier nicht eindeutig gefunden wurde, der Kurs älter als eine Woche ist oder du unsicher bist. Kein Kurs gefunden: kurs null. Erfinde nie einen Kurs.
+// ---------------------------------------------------------------- Kurse aktualisieren (KI), Umrechnung in CHF mit EZB-Kursen
+/** mode: 'search' (Websuche) oder 'knowledge' (nur Wissen der KI, evtl. veraltet). Die KI nennt den Kurs in der Börsenwährung, die App rechnet um. */
+export const pricePrompt = (positions, today, mode = 'search') => `Heute ist ${today}. ${mode === 'search' ? 'Suche mit der Websuche' : 'Nenne aus deinem Wissen (ohne Websuche)'} den ${mode === 'search' ? 'aktuellen Kurs (letzter Schlusskurs oder Börsenkurs)' : 'zuletzt bekannten Kurs'} pro Stück für diese Wertpapiere und gib NUR ein JSON-Objekt zurück, ohne Text davor oder danach:
+{"kurse":[{"id":"<id>","kurs":123.45,"waehrung":"USD","datum":"YYYY-MM-DD","quelle":"Seite oder Börse","sicher":true}]}
+Regeln: kurs ist der Kurs pro Stück in der Währung der Börsenkotierung. Ist bei der Position eine Währung angegeben, nimm die Kotierung in dieser Währung. Rechne NICHT in CHF um, das macht die App. Kurse in Pence (GBX) bitte als GBX angeben. datum ist das Datum des Kurses (${mode === 'search' ? 'heute oder letzter Handelstag' : 'so genau wie du es weisst, sonst leer'}). «sicher» ist false, wenn das Wertpapier nicht eindeutig gefunden wurde${mode === 'search' ? ', der Kurs älter als eine Woche ist' : ' oder dein Wissen veraltet sein kann'} oder du unsicher bist. Kein Kurs bekannt: kurs null. Erfinde nie einen Kurs.
 Wertpapiere:
 ${positions.map((p) => `- id ${p.id}: ${p.name}${p.isin ? ', ISIN ' + p.isin : ''}${p.currency ? ', Währung ' + p.currency : ''}`).join('\n')}`;
 
-/** Antwort der KI (bereits als Objekt) in Vorschläge übersetzen: [{posId, price, value, date, source, sure, currency, warning}]. */
-export function mapPrices(r, positions) {
+/**
+ * Antwort der KI (Objekt) in Vorschläge übersetzen. fx: {USD: CHF pro 1 USD, …} (EZB), optional.
+ * Ergebnis je Position: {posId, price (CHF-Rappen pro Stück), value, native, cur, date, source, sure, warning, none}.
+ */
+export function mapPrices(r, positions, fx = {}) {
   const out = [];
   const list = r && Array.isArray(r.kurse) ? r.kurse : [];
+  const none = (p, k, warning) => out.push({ posId: p.id, price: 0, value: p.value, date: clean(k && k.datum), source: clean(k && k.quelle), sure: false, warning, none: true });
   for (const p of positions) {
     const k = list.find((x) => String(x.id) === String(p.id));
-    if (!k || k.kurs == null || !isFinite(Number(k.kurs))) { out.push({ posId: p.id, price: 0, value: p.value, date: '', source: '', sure: false, warning: 'Kein Kurs gefunden.', none: true }); continue; }
-    const cur = clean(k.waehrung).toUpperCase() || p.currency || 'CHF';
-    const chf = cur === 'CHF' ? Number(k.kurs) : Number(k.kurs_chf);
+    if (!k || k.kurs == null || !isFinite(Number(k.kurs)) || Number(k.kurs) <= 0) { none(p, k, 'Kein Kurs gefunden.'); continue; }
+    let native = Number(k.kurs), cur = clean(k.waehrung).toUpperCase() || clean(p.currency).toUpperCase() || 'CHF';
+    if (cur === 'GBX' || clean(k.waehrung) === 'GBp') { native /= 100; cur = 'GBP'; }
+    let rate = cur === 'CHF' ? 1 : fx[cur];
     let warning = '';
-    if (!isFinite(chf) || chf <= 0) { out.push({ posId: p.id, price: 0, value: p.value, date: clean(k.datum), source: clean(k.quelle), sure: false, warning: 'Kurs in ' + cur + ' ohne Umrechnung in CHF.', none: true }); continue; }
-    if (cur !== 'CHF') warning = 'Umgerechnet aus ' + cur + ' (ungefähr).';
-    if (p.qty == null || !(p.qty > 0)) { out.push({ posId: p.id, price: Math.round(chf * 100), value: p.value, date: clean(k.datum), source: clean(k.quelle), sure: false, warning: 'Anzahl fehlt, der Wert kann nicht berechnet werden.', none: true }); continue; }
-    out.push({ posId: p.id, price: Math.round(chf * 100), value: Math.round(chf * p.qty * 100), date: /^\d{4}-\d{2}-\d{2}$/.test(clean(k.datum)) ? clean(k.datum) : '', source: clean(k.quelle), sure: k.sicher !== false, warning, currency: cur });
+    if (!(rate > 0)) { none(p, k, 'Wechselkurs ' + cur + '→CHF nicht verfügbar.'); continue; }
+    if (cur !== 'CHF') warning = `${native.toFixed(2)} ${cur} × ${rate.toFixed(4)} (EZB-Kurs).`;
+    if (p.qty == null || !(p.qty > 0)) { none(p, k, 'Anzahl fehlt, der Wert kann nicht berechnet werden.'); continue; }
+    const chf = native * rate;
+    out.push({ posId: p.id, price: Math.round(chf * 100), value: Math.round(chf * p.qty * 100), native, cur, date: /^\d{4}-\d{2}-\d{2}$/.test(clean(k.datum)) ? clean(k.datum) : '', source: clean(k.quelle), sure: k.sicher !== false, warning });
   }
   return out;
 }
+
 /** Positionen ersetzen. Der Gesamtwert ist die Summe der Positionen. */
 export function setDepotPositions(s, id, positions, date) {
   const d = need(s, id);

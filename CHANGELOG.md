@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.35.0 – Kurse reparieren, Währung in CHF (2026-12-12)
+
+- **«Kurse aktualisieren»**: Meldet Google ein Limit, zeigt die App jetzt Googles echte Meldung (statt nur «KI-Limit erreicht»). Es werden höchstens 4 schnelle Modelle versucht (kein Pro mehr in der Auto-Kette).
+- **Fallback ohne Websuche**: Klappt die Google-Suche nicht (z. B. Kontingent 0 beim kostenlosen Schlüssel), fragt die App das Wissen der KI. Diese Kurse sind als «evtl. veraltet» markiert und standardmässig nicht angehakt.
+- **Währung pro Aktie**: Kurs wird in der Währung der Aktie gelesen und mit dem aktuellen EZB-Kurs (frankfurter.dev, ohne Schlüssel) in CHF umgerechnet. Kurs und Datum stehen in der Liste, der Wert ist von Hand überschreibbar. Gespeichert wird erst mit «Übernehmen». Gesendet werden nur Name, ISIN, Währung, nie Mengen oder Werte.
+- Knopf «Nach Währung» auf der Depots-Seite entfernt. Cache `budget-v44`.
+
 ## 3.34.0 – Vermögen (2026-12-12)
 
 - **Neue Seite «Vermögen»** (Konten-Seite → «Vermögen», Mehr → Vermögen): Nettovermögen = Aktiven minus Passiven. Aktiven: Konten, Depots, Haus/Immobilie, Pensionskasse, 3. Säule, weiteres Vermögen (je mehrere Posten möglich). Passiven: Hypothek (mehrere Tranchen, mit Zinssatz und Fälligkeit) und andere Schulden.

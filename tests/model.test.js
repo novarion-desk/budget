@@ -753,10 +753,17 @@ test('Depots: ISIN, Gruppen, Umschalter, Kurs-Vorschlag', async () => {
   assert.equal(D.groupPositions(s, 'depot', 'Kinder').total, 120000);
   assert.equal(D.groupPositions(s, 'currency').groups.find((g) => g.key === 'USD').value, 50000);
   assert.equal(D.groupPositions(s, 'group', D.NO_GROUP).total, 80000);
-  const ups = D.mapPrices({ kurse: [{ id: a.positions[0].id, kurs: 105.5, waehrung: 'CHF', datum: '2026-12-11', quelle: 'SIX', sicher: true }, { id: a.positions[1].id, kurs: 100, waehrung: 'USD' }] }, a.positions);
-  assert.equal(ups[0].value, 105500); assert.equal(ups[0].sure, true); assert.equal(ups[1].none, true);   // USD ohne CHF-Kurs
+  const ups = D.mapPrices({ kurse: [{ id: a.positions[0].id, kurs: 105.5, waehrung: 'CHF', datum: '2026-12-11', quelle: 'SIX', sicher: true }, { id: a.positions[1].id, kurs: 100, waehrung: 'USD', datum: '2026-12-11' }] }, a.positions, { CHF: 1, USD: 0.86 });
+  assert.equal(ups[0].value, 105500); assert.equal(ups[0].sure, true);
+  assert.deepEqual([ups[1].price, ups[1].value, ups[1].cur, ups[1].native], [8600, 43000, 'USD', 100]);   // 100 USD × 0.86 = 86 CHF, 5 Stk.
+  assert.match(ups[1].warning, /EZB/);
+  assert.equal(D.mapPrices({ kurse: [{ id: a.positions[1].id, kurs: 100, waehrung: 'USD' }] }, [a.positions[1]], {})[0].none, true);   // ohne Wechselkurs kein Vorschlag
+  const gbx = D.mapPrices({ kurse: [{ id: a.positions[1].id, kurs: 2500, waehrung: 'GBX' }] }, [a.positions[1]], { GBP: 1.1 })[0];
+  assert.deepEqual([gbx.cur, gbx.native, gbx.price], ['GBP', 25, 2750]);   // Pence → Pfund
   assert.equal(D.applyPrices(s, a.id, [{ posId: a.positions[0].id, price: 10550, value: 105500, date: '2026-12-11', source: 'SIX' }], '2026-12-12'), 1);
   assert.equal(a.value, 155500); assert.equal(a.positions[0].priceDate, '2026-12-11');
+  D.applyPrices(s, a.id, [{ posId: a.positions[1].id, price: 8600, value: 43000, native: 100, cur: 'USD', date: '2026-12-11' }], '2026-12-12');
+  assert.deepEqual([a.positions[1].priceNative, a.positions[1].priceCur], [100, 'USD']);
   assert.ok(D.pricePrompt(a.positions, '2026-12-12').includes('CH0038863350'));
   assert.ok(!D.pricePrompt(a.positions, '2026-12-12').includes('105500'));   // keine Werte an die KI
 });
@@ -790,4 +797,20 @@ test('Vermögen: Posten, Nettovermögen, Verlauf, Ausweis-Mapping, Migration', a
   const diffs = B.diffStates(s2, s).filter((x) => x.kind === 'asset');
   assert.equal(diffs.length, 3);
   B.applyDiff(s2, s, diffs.map((x) => x.key)); assert.equal(s2.assets.length, 3);
+});
+
+test('Wechselkurse (EZB über Frankfurter) und Google-Fehlermeldung bei Limit', async () => {
+  const F = await import('../js/fx.js');
+  const r = F.chfPerUnit({ USD: 1.16, EUR: 1.075 });
+  assert.equal(r.CHF, 1); assert.ok(Math.abs(r.USD - 0.862069) < 1e-5);
+  globalThis.fetch = async (url) => ({ ok: true, status: 200, json: async () => ({ date: '2026-12-11', rates: { USD: 1.25 } }), url });
+  const f = await F.fetchFx(['usd', 'CHF', 'USD']);
+  assert.equal(f.rates.USD, 0.8); assert.equal(f.date, '2026-12-11');
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  const ai = await import('../js/ai.js');
+  ai.setKey('k', ''); ai._resetModels(); ai._resetThink();
+  globalThis.fetch = async (url) => /\/models\?/.test(url) ? { ok: false, status: 500, json: async () => ({}) } : { ok: false, status: 429, json: async () => ({ error: { message: 'Quota exceeded for metric generate_content_free_tier_requests, limit: 0' } }) };
+  await assert.rejects(() => ai.generate([{ text: 'x' }], { tools: [{ google_search: {} }] }), (e) => e.modelFail && /limit: 0/.test(e.message) && /Modelle versucht/.test(e.message));
+  ai._resetModels();
 });
