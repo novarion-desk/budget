@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.42.0 – Start-Budget-Import: pro Zeile entscheiden (2026-12-12)
+
+- Im KI-Import «Start-Budget» wählst du pro Zeile **Neu anlegen**, **Aktualisieren** oder **Nichts tun**. Bei bestehenden Konten und Kategorien steht «Heute X, neu Y» daneben.
+- **Aktualisieren** bucht bei einem Konto die Differenz zum genannten Saldo als «Korrektur Kontostand» (Kategorie «Nicht erfasst», Rückgängig möglich) und ersetzt bei einer Kategorie die Zuteilung des laufenden Monats. Steht im Text kein Saldo oder Betrag, bleibt der Wert unverändert.
+- Vorgabe: Neues wird angelegt, bestehende Konten bleiben, bestehende Kategorien werden nur aktualisiert, wenn der Betrag abweicht. Gelöscht wird nie etwas. Cache `budget-v52`.
+
 ## 3.41.0 – Automatische Sicherung und Erinnerung (2026-12-12)
 
 - **Täglich automatisch in Google Drive sichern** (Einstellungen → Sicherung, vorgeschaltet an): Nach einer Änderung höchstens eine Sicherung pro Kalendertag, als eigene Datei «budget-auto-…json» im Ordner «Budget Backups». Nur wenn Drive verbunden und ohne Anmeldefenster möglich ist; sonst wird nichts gesendet. Die Datei kannst du wie jede Sicherung wiederherstellen. Die Abgleich-Datei bleibt wie bisher.

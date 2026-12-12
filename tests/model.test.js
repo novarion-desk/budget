@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   emptyState, addAccount, addGroup, addCategory, addTransaction, addTransfer, addStartBalance, updateTransaction,
   deleteTransaction, setAssigned, moveMoney, computeBudget, monthView, budgetAccountsTotal, accountBalance,
-  validateDocument, migrate, INCOME, deleteCategory, previousMonthRows, applyPreviousMonth
+  getAssigned, validateDocument, migrate, INCOME, deleteCategory, previousMonthRows, applyPreviousMonth
 } from '../js/model.js';
 import { parseAmount, formatAmount, parseDate, formatDate, addMonths, formatMonth } from '../js/format.js';
 import { decideSync } from '../js/syncdecision.js';
@@ -514,7 +514,7 @@ test('KI-Import: Start-Budget aus JSON-Antwort', async () => {
   assert.equal(prep.accounts.length, 2); assert.equal(prep.accounts[1].onBudget, false); assert.equal(prep.accounts[1].balance, 1234550);
   assert.equal(prep.categories.length, 2);
   const made = m.applyStartImport(s, prep, [...prep.accounts, ...prep.categories].map((x) => x.key), { today: '2026-12-12', month: '2026-12' });
-  assert.deepEqual(made, { accounts: 2, categories: 2, groups: 1, assigned: 2 });
+  assert.deepEqual(made, { accounts: 2, categories: 2, groups: 1, assigned: 2, corrected: 0 });
   assert.equal(accountBalance(s, s.accounts[0].id), 250000);
   assert.equal(s.groups.length, 1);
   // zweites Mal: nichts doppelt
@@ -933,4 +933,33 @@ test('Automatische Sicherung: höchstens einmal pro Tag, nur nach Änderung; Eri
   assert.equal(await A.maybeAutoBackup(drive, st, new Date('2026-12-13T09:00:00')), true);                                    // nächster Tag
   drive.hasToken = () => false; stamp = 'c'; assert.equal(await A.maybeAutoBackup(drive, st, new Date('2026-12-14T09:00:00')), false);   // kein stilles Token: kein Fenster
   assert.ok(A.lastAny());
+});
+
+test('KI-Import Start-Budget: pro Zeile Neu anlegen, Aktualisieren oder Nichts tun, nie löschen', async () => {
+  const m = await import('../js/aiimport.js');
+  const s = emptyState();
+  const a = addAccount(s, { name: 'Privat', type: 'checking', onBudget: true });
+  addStartBalance(s, a.id, 100000, '2026-01-01');
+  const g = addGroup(s, 'Wohnen'); const miete = addCategory(s, g.id, 'Miete'); const strom = addCategory(s, g.id, 'Strom');
+  setAssigned(s, '2026-12', miete.id, 140000); setAssigned(s, '2026-12', strom.id, 8000);
+  const reply = '{"konten":[{"name":"Privat","art":"giro","saldo":1500},{"name":"Spar","art":"spar","saldo":300}],"gruppen":[{"name":"Wohnen","kategorien":[{"name":"Miete","monat":1450},{"name":"Strom","monat":80},{"name":"Internet","monat":60}]}]}';
+  const prep = m.parseStartImport(reply, s, { today: '2026-12-12', month: '2026-12' });
+  const [pr, sp] = prep.accounts, [cm, cs, ci] = prep.categories;
+  assert.ok(pr.exists && pr.current === 100000 && !sp.exists);
+  assert.ok(cm.exists && cm.current === 140000 && cm.monthly === 145000);
+  assert.equal(m.defaultMode(pr, true), 'skip'); assert.equal(m.defaultMode(sp, true), 'new');
+  assert.equal(m.defaultMode(cm, false), 'update'); assert.equal(m.defaultMode(cs, false), 'skip'); assert.equal(m.defaultMode(ci, false), 'new');
+  // Aktualisieren: Kontostand per Korrekturbuchung, Monatsbetrag ersetzt; Strom «Nichts tun»; Internet neu
+  const made = m.applyStartImport(s, prep, { [pr.key]: 'update', [sp.key]: 'new', [cm.key]: 'update', [cs.key]: 'skip', [ci.key]: 'new' }, { today: '2026-12-12', month: '2026-12' });
+  assert.equal(made.corrected, 1); assert.equal(made.accounts, 1); assert.equal(made.categories, 1);
+  assert.equal(accountBalance(s, a.id, '2026-12-12'), 150000);
+  assert.equal(s.transactions.filter((t) => t.payee === 'Korrektur Kontostand').length, 1);
+  assert.equal(getAssigned(s, '2026-12', miete.id), 145000); assert.equal(getAssigned(s, '2026-12', strom.id), 8000);
+  assert.equal(s.accounts.length, 2); assert.equal(s.categories.length, 4);   // + «Nicht erfasst» für die Korrektur
+  // «Nichts tun» ändert nichts, Konto ohne genannten Saldo wird nie auf 0 gesetzt
+  const before = JSON.stringify(s);
+  const p2 = m.parseStartImport('{"konten":[{"name":"Privat","art":"giro"}],"gruppen":[]}', s, { today: '2026-12-12', month: '2026-12' });
+  m.applyStartImport(s, p2, { [p2.accounts[0].key]: 'update' }, { today: '2026-12-12', month: '2026-12' });
+  assert.equal(accountBalance(s, a.id, '2026-12-12'), 150000);
+  m.applyStartImport(s, prep, { [pr.key]: 'skip' }, { today: '2026-12-12', month: '2026-12' });
 });

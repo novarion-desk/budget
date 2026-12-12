@@ -2,7 +2,7 @@
 // und fügst die JSON-Antwort wieder ein. Die Antwort wird streng geprüft; nichts wird gespeichert, bevor du bestätigst.
 // Reine Funktionen (ohne DOM), damit sie testbar sind.
 import { parseAmount } from './format.js';
-import { ACCOUNT_TYPES, addAccount, addStartBalance, addGroup, addCategory, setAssigned, addTransaction, getAccount, mainAccount, INCOME, PAYCHECK } from './model.js';
+import { ACCOUNT_TYPES, addAccount, addStartBalance, addGroup, addCategory, setAssigned, addTransaction, getAccount, mainAccount, accountBalance, getAssigned, correctBalance, INCOME, PAYCHECK } from './model.js';
 
 const norm = (x) => String(x || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const ART_TO_TYPE = { giro: 'checking', girokonto: 'checking', spar: 'savings', sparkonto: 'savings', bar: 'cash', bargeld: 'cash' };
@@ -50,7 +50,7 @@ Meine Angaben:
 }
 
 /** Antwort prüfen. Gibt {accounts, categories, warnings} zurück; jeder Eintrag hat key, name, … und exists (gibt es schon). */
-export function parseStartImport(text, s) {
+export function parseStartImport(text, s, { today = '', month = '' } = {}) {
   const j = extractJson(text);
   if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('Erwartet wird ein JSON-Objekt mit «konten» und «gruppen».');
   const warnings = [];
@@ -64,7 +64,8 @@ export function parseStartImport(text, s) {
     const type = ART_TO_TYPE[norm(k.art)] || (ACCOUNT_TYPES[k.art] ? k.art : 'checking');
     const balance = k.saldo == null ? 0 : toCents(k.saldo);
     if (balance == null) { warnings.push(`Konto «${name}»: Saldo nicht lesbar, wird auf 0 gesetzt.`); }
-    accounts.push({ key: 'a' + i, name, type, onBudget: k.imBudget !== false, balance: balance || 0, exists: s.accounts.some((a) => norm(a.name) === norm(name)) });
+    const ex = s.accounts.find((a) => norm(a.name) === norm(name));
+    accounts.push({ key: 'a' + i, name, type, onBudget: k.imBudget !== false, balance: balance || 0, hasBalance: k.saldo != null && balance != null, exists: !!ex, existingId: ex ? ex.id : '', current: ex ? accountBalance(s, ex.id, today || undefined) : 0 });
   });
   gruppen.forEach((g, gi) => {
     const gname = String(g?.name || '').trim();
@@ -75,31 +76,48 @@ export function parseStartImport(text, s) {
       if (!name) return;
       const monthly = typeof c === 'object' && c.monat != null ? toCents(c.monat) : 0;
       if (monthly == null) warnings.push(`Kategorie «${name}»: Betrag nicht lesbar, wird auf 0 gesetzt.`);
-      const exists = s.categories.some((x) => norm(x.name) === norm(name));
-      categories.push({ key: `c${gi}_${ci}`, group: gname, name, monthly: Math.max(0, monthly || 0), exists });
+      const ex = s.categories.find((x) => norm(x.name) === norm(name));
+      categories.push({ key: `c${gi}_${ci}`, group: gname, name, monthly: Math.max(0, monthly || 0), hasMonthly: typeof c === 'object' && c.monat != null && monthly != null, exists: !!ex, existingId: ex ? ex.id : '', current: ex && month ? getAssigned(s, month, ex.id) : 0 });
     });
     if (!cats.length) categories.push({ key: `g${gi}`, group: gname, name: '', monthly: 0, exists: s.groups.some((x) => norm(x.name) === norm(gname)), onlyGroup: true });
   });
   return { accounts, categories, warnings };
 }
 
-/** Gewählte Einträge (Schlüssel) in den Zustand übernehmen. Bestehende Namen werden nicht doppelt angelegt. */
-export function applyStartImport(s, prep, keys, { today, month }) {
-  const pick = new Set(keys);
-  const made = { accounts: 0, categories: 0, groups: 0, assigned: 0 };
-  for (const a of prep.accounts.filter((x) => pick.has(x.key))) {
-    if (s.accounts.some((x) => norm(x.name) === norm(a.name))) continue;
+/** Vorgabe pro Zeile: Neues wird angelegt, Bestehendes nur aktualisiert, wenn sich etwas ändert (Konten: nie ohne Auswahl). */
+export function defaultMode(row, isAccount) {
+  if (!row.exists) return 'new';
+  if (isAccount) return 'skip';
+  return row.hasMonthly && row.monthly !== row.current ? 'update' : 'skip';
+}
+/**
+ * Übernehmen. modes: {key: 'new' | 'update' | 'skip'} (oder eine Liste von Schlüsseln: Neues anlegen, Bestehendes aktualisieren).
+ * 'new' legt an (gibt es den Namen schon, wird nichts doppelt angelegt). 'update' ersetzt bei Konten den Kontostand (als Korrekturbuchung «Nicht erfasst», nur wenn ein Saldo genannt ist)
+ * und bei Kategorien die Zuteilung des Monats. Gelöscht wird nie etwas.
+ */
+export function applyStartImport(s, prep, modes, { today, month }) {
+  const m = Array.isArray(modes) ? Object.fromEntries(modes.map((k) => { const r = prep.accounts.find((x) => x.key === k) || prep.categories.find((x) => x.key === k); return [k, r && r.exists ? 'update' : 'new']; })) : modes;
+  const made = { accounts: 0, categories: 0, groups: 0, assigned: 0, corrected: 0 };
+  for (const a of prep.accounts) {
+    const mode = m[a.key]; if (!mode || mode === 'skip') continue;
+    const ex = s.accounts.find((x) => norm(x.name) === norm(a.name));
+    if (ex) {
+      if (mode === 'update' && a.hasBalance && accountBalance(s, ex.id, today) !== a.balance) { correctBalance(s, ex.id, a.balance, today); made.corrected++; }
+      continue;
+    }
     const acc = addAccount(s, { name: a.name, type: a.type, onBudget: a.onBudget });
     if (a.balance) addStartBalance(s, acc.id, a.balance, today);
     made.accounts++;
   }
-  for (const c of prep.categories.filter((x) => pick.has(x.key))) {
+  for (const c of prep.categories) {
+    const mode = m[c.key]; if (!mode || mode === 'skip') continue;
     let g = s.groups.find((x) => norm(x.name) === norm(c.group));
-    if (!g) { g = addGroup(s, c.group); made.groups++; }
+    let cat = c.name ? s.categories.find((x) => norm(x.name) === norm(c.name)) : null;
+    if (!g && !cat) { g = addGroup(s, c.group); made.groups++; }
     if (c.onlyGroup || !c.name) continue;
-    let cat = s.categories.find((x) => norm(x.name) === norm(c.name));
+    const isNew = !cat;
     if (!cat) { cat = addCategory(s, g.id, c.name); made.categories++; }
-    if (c.monthly > 0) { setAssigned(s, month, cat.id, c.monthly); made.assigned++; }
+    if (isNew ? c.monthly > 0 : (mode === 'update' && c.hasMonthly)) { setAssigned(s, month, cat.id, c.monthly); made.assigned++; }
   }
   return made;
 }

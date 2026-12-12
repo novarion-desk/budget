@@ -1,10 +1,10 @@
 // KI-Import: Prompt kopieren, Antwort der KI einfügen, prüfen, einzeln anpassen, übernehmen.
 import { esc, modal, toast } from './dom.js';
 import * as store from './store.js';
-import { actions, categoryOptions, accountOptions, rerender } from './ui-common.js';
+import { actions, categoryOptions, accountOptions, rerender, money } from './ui-common.js';
 import { todayISO, currentMonth, amountToInput, parseAmount } from './format.js';
 import { ACCOUNT_TYPES } from './model.js';
-import { startPrompt, parseStartImport, applyStartImport, txPrompt, parseTxImport, applyTxImport } from './aiimport.js';
+import { startPrompt, parseStartImport, applyStartImport, defaultMode, txPrompt, parseTxImport, applyTxImport } from './aiimport.js';
 
 export function aiImportCardHtml() {
   return `<h2 class="sec">Mit KI importieren</h2>
@@ -22,7 +22,7 @@ export function mountReview({ s1, s2, close, prep, listHtml, collect, apply, don
   s2.innerHTML = listHtml(prep, store.get()) + `<p class="err" id="aerr" role="alert" hidden></p>
     <div class="actions"><button type="button" class="btn" id="back">Zurück</button><span class="grow"></span><button type="button" class="btn primary" id="go">Übernehmen</button></div>`;
   s1.hidden = true; s2.hidden = false;
-  const count = () => { const n = s2.querySelectorAll('input.pick:checked').length; s2.querySelector('#go').textContent = `Übernehmen (${n})`; s2.querySelector('#go').disabled = !n; };
+  const count = () => { const n = s2.querySelectorAll('input.pick:checked').length + [...s2.querySelectorAll('select.mode')].filter((x) => x.value !== 'skip').length; s2.querySelector('#go').textContent = `Übernehmen (${n})`; s2.querySelector('#go').disabled = !n; };
   s2.addEventListener('change', count); count();
   s2.querySelector('#back').addEventListener('click', () => { s2.hidden = true; s1.hidden = false; });
   s2.querySelector('#go').addEventListener('click', () => {
@@ -87,26 +87,33 @@ actions['aiimp-start'] = () => openImport({
   title: 'Start-Budget mit KI importieren',
   intro: 'Schreibe deine Konten, Kategorien und Beträge frei hin, hänge sie hinten an den Prompt an und gib alles der KI. Sie macht daraus Konten, Gruppen und Kategorien.',
   prompt: startPrompt(),
-  parse: (t, s) => parseStartImport(t, s),
-  listHtml: (p) => `${warn(p.warnings)}
-    ${p.accounts.length ? `<h3>Konten</h3><table class="tbl pm aitbl"><thead><tr><th></th><th>Name</th><th>Art</th><th>Im Budget</th><th class="num">Saldo</th></tr></thead><tbody>${p.accounts.map((a) => `<tr data-key="${a.key}"><td><input type="checkbox" class="pick" ${a.exists ? '' : 'checked'} aria-label="Übernehmen"></td>
-      <td><input name="name" value="${esc(a.name)}">${a.exists ? '<br><small class="muted">gibt es schon, wird übersprungen</small>' : ''}</td>
+  parse: (t, s) => parseStartImport(t, s, { today: todayISO(), month: currentMonth() }),
+  listHtml: (p, s) => {
+    const modeSel = (row, isAcc) => { const m = defaultMode(row, isAcc), up = row.exists; return `<select name="mode" class="mode" aria-label="Was tun"><option value="${up ? 'update' : 'new'}"${m !== 'skip' ? ' selected' : ''}>${up ? 'Aktualisieren' : 'Neu anlegen'}</option><option value="skip"${m === 'skip' ? ' selected' : ''}>Nichts tun</option></select>`; };
+    const onlyApp = (list, what) => '';
+    return `${warn(p.warnings)}
+    <p class="muted">Pro Zeile entscheidest du: <b>Neu anlegen</b> (gibt es noch nicht), <b>Aktualisieren</b> (gibt es schon, der Wert aus deinem Text ersetzt den heutigen) oder <b>Nichts tun</b>. Gelöscht wird nie etwas. Was in der App steht und nicht in deinem Text, bleibt wie es ist.</p>
+    ${p.accounts.length ? `<h3>Konten</h3><table class="tbl pm aitbl"><thead><tr><th>Name und Aktion</th><th>Art</th><th>Im Budget</th><th class="num">Saldo</th></tr></thead><tbody>${p.accounts.map((a) => `<tr data-key="${a.key}">
+      <td><input name="name" value="${esc(a.name)}"><br>${modeSel(a, true)}${a.exists ? `<br><small class="muted">gibt es schon. Heute CHF ${money(a.current)}${a.hasBalance ? ', neu CHF ' + money(a.balance) + (a.balance !== a.current ? ' (Aktualisieren bucht die Differenz als «Korrektur Kontostand»)' : ' (gleich)') : ', im Text steht kein Saldo'}</small>` : ''}</td>
       <td><select name="type">${Object.entries(ACCOUNT_TYPES).map(([k, v]) => `<option value="${k}"${a.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
       <td><input type="checkbox" name="on" ${a.onBudget ? 'checked' : ''}></td><td class="num"><input name="bal" inputmode="decimal" value="${esc(amountToInput(a.balance))}"></td></tr>`).join('')}</tbody></table>` : ''}
-    ${p.categories.length ? `<h3>Gruppen und Kategorien</h3><table class="tbl pm aitbl"><thead><tr><th></th><th>Gruppe</th><th>Kategorie</th><th class="num">Pro Monat</th></tr></thead><tbody>${p.categories.map((c) => `<tr data-key="${c.key}"><td><input type="checkbox" class="pick" checked aria-label="Übernehmen"></td>
-      <td><input name="group" value="${esc(c.group)}"></td><td><input name="cname" value="${esc(c.name)}">${c.exists ? '<br><small class="muted">gibt es schon: nur Betrag setzen</small>' : ''}</td><td class="num"><input name="monthly" inputmode="decimal" value="${esc(amountToInput(c.monthly))}"></td></tr>`).join('')}</tbody></table>` : ''}
-    <p class="muted">Salden werden als Startsaldo mit heutigem Datum gebucht, «Pro Monat» als Zuteilung für den laufenden Monat.</p>`,
+    ${p.categories.length ? `<h3>Gruppen und Kategorien</h3><table class="tbl pm aitbl"><thead><tr><th>Kategorie und Aktion</th><th>Gruppe</th><th class="num">Pro Monat</th></tr></thead><tbody>${p.categories.map((c) => `<tr data-key="${c.key}">
+      <td><input name="cname" value="${esc(c.name)}"><br>${modeSel(c, false)}${c.exists && c.name ? `<br><small class="muted">gibt es schon. Heute CHF ${money(c.current)} pro Monat${c.hasMonthly ? ', neu CHF ' + money(c.monthly) : ', im Text steht kein Betrag'}</small>` : ''}</td>
+      <td><input name="group" value="${esc(c.group)}"></td><td class="num"><input name="monthly" inputmode="decimal" value="${esc(amountToInput(c.monthly))}"></td></tr>`).join('')}</tbody></table>` : ''}
+    <p class="muted">Neue Konten bekommen den Saldo als Startsaldo mit heutigem Datum. «Pro Monat» ist die Zuteilung für den laufenden Monat.</p>`;
+  },
   collect: (p, root) => {
-    const keys = [];
+    const keys = []; p._modes = {};
     root.querySelectorAll('tr[data-key]').forEach((tr) => {
       const key = tr.dataset.key, a = p.accounts.find((x) => x.key === key), c = p.categories.find((x) => x.key === key);
       if (a) { a.name = tr.querySelector('[name=name]').value.trim(); a.type = tr.querySelector('[name=type]').value; a.onBudget = tr.querySelector('[name=on]').checked; a.balance = cents(tr.querySelector('[name=bal]').value); }
       if (c) { c.group = tr.querySelector('[name=group]').value.trim(); c.name = tr.querySelector('[name=cname]').value.trim(); c.monthly = Math.max(0, cents(tr.querySelector('[name=monthly]').value)); }
-      if (tr.querySelector('input.pick').checked) keys.push(key);
+      const mode = tr.querySelector('select.mode').value;
+      p._modes[key] = mode; if (mode !== 'skip') keys.push(key);
     });
     return keys;
   },
-  apply: (st, p, keys) => { const m = applyStartImport(st, p, keys, { today: todayISO(), month: currentMonth() }); return `Übernommen: ${m.accounts} Konten, ${m.groups} Gruppen, ${m.categories} Kategorien, ${m.assigned} Zuteilungen.`; },
+  apply: (st, p, keys) => { const m = applyStartImport(st, p, p._modes, { today: todayISO(), month: currentMonth() }); return `Übernommen: ${m.accounts} neue Konten, ${m.corrected} Kontostände korrigiert, ${m.groups} neue Gruppen, ${m.categories} neue Kategorien, ${m.assigned} Zuteilungen.`; },
   doneText: 'Übernommen.'
 });
 
