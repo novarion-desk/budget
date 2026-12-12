@@ -6,6 +6,7 @@ import { todayISO, parseAmount, amountToInput, formatDate } from './format.js';
 import { actions, money, moneyCls, rerender, listRow, pageHead } from './ui-common.js';
 import { addDepot, updateDepot, deleteDepot, setDepotValue, setDepotPositions, applyPrices, getDepot, overview, depotPrompt, DEPOT_SCHEMA, mapDepotResult, groupPositions, NO_GROUP, pricePrompt, mapPrices, validIsin } from './depots.js';
 import { extractJson } from './aiimport.js';
+import { fetchFx } from './fx.js';
 import { uid } from './model.js';
 import * as ai from './ai.js';
 import { imageToJpeg } from './ui-ai.js';
@@ -55,7 +56,7 @@ export function renderDepots(root) {
       <div class="dbar"><i style="width:${Math.max(2, Math.round(x.share * 100))}%"></i></div>
       <table class="tbl pm"><tbody>${x.items.map((p) => `<tr><td>${esc(p.name)}${p.isin ? ` <small class="muted">${esc(p.isin)}</small>` : ''}<br><small class="muted">${[ov.by !== 'depot' ? esc(p.depotName) : '', ov.by !== 'group' && p.group ? esc(p.group) : '', p.qty != null ? p.qty + ' Stk.' : '', p.price ? 'Kurs ' + money(p.price) + (p.priceDate ? ' (' + esc(formatDate(p.priceDate)) + ')' : '') : '', p.note ? esc(p.note) : ''].filter(Boolean).join(' · ')}</small></td><td class="num">${money(p.value)}</td></tr>`).join('')}</tbody></table></details>`).join('');
   root.innerHTML = `<div class="page">${pageHead({ title: 'Depots', desc: 'Aktien, Fonds und Portfolios', back: 'goto-accounts' })}
-    ${g.total || g.groups.length ? `<div class="seg" role="radiogroup" aria-label="Darstellung">${[['depot', 'Nach Depot'], ['group', 'Nach Gruppe'], ['currency', 'Nach Währung']].map(([k, l]) => `<button type="button" class="segb${ov.by === k ? ' on' : ''}" data-act="dep-by" data-by="${k}">${l}</button>`).join('')}</div>
+    ${g.total || g.groups.length ? `<div class="seg" role="radiogroup" aria-label="Darstellung">${[['depot', 'Nach Depot'], ['group', 'Nach Gruppe']].map(([k, l]) => `<button type="button" class="segb${ov.by === k ? ' on' : ''}" data-act="dep-by" data-by="${k}">${l}</button>`).join('')}</div>
     ${g.allGroups.length ? chips(g.allGroups) : '<p class="muted">Tipp: Gib Positionen eine Gruppe (z. B. «Kinder»), dann siehst du sie mit einem Klick einzeln.</p>'}
     <div class="card bal"><span>${ov.only ? (ov.only === NO_GROUP ? 'Ohne Gruppe' : esc(ov.only)) : 'Alle Positionen'}</span><b>CHF ${money(g.total)}</b></div>
     ${blocks || '<p class="muted">Keine Positionen in dieser Auswahl.</p>'}
@@ -63,10 +64,10 @@ export function renderDepots(root) {
     ${depotsCardHtml(s)}</div>`;
 }
 
-const posRow = (p = {}) => `<div class="pos" data-id="${esc(p.id || uid())}" data-price="${p.price || ''}" data-pdate="${esc(p.priceDate || '')}" data-psrc="${esc(p.priceSource || '')}">
+const posRow = (p = {}) => `<div class="pos" data-id="${esc(p.id || uid())}" data-price="${p.price || ''}" data-pdate="${esc(p.priceDate || '')}" data-psrc="${esc(p.priceSource || '')}" data-pnat="${p.priceNative || ''}" data-pcurx="${esc(p.priceCur || '')}">
   <div class="prow"><input name="pname" value="${esc(p.name || '')}" placeholder="Name, z. B. Nestlé N" aria-label="Name"><input name="pqty" inputmode="decimal" value="${p.qty == null ? '' : esc(String(p.qty))}" placeholder="Anzahl" aria-label="Anzahl" class="narrow"><input name="pval" inputmode="decimal" value="${p.value ? esc(amountToInput(p.value)) : ''}" placeholder="Wert CHF" aria-label="Wert in CHF" class="narrow"><button type="button" class="btn small" data-rm aria-label="Position entfernen">×</button></div>
   <div class="prow"><input name="pisin" value="${esc(p.isin || '')}" placeholder="ISIN" aria-label="ISIN" autocapitalize="characters" spellcheck="false"><input name="pgroup" value="${esc(p.group || '')}" list="dgroups" placeholder="Gruppe, z. B. Kinder" aria-label="Gruppe"><input name="pcur" value="${esc(p.currency || '')}" placeholder="CHF" aria-label="Währung" class="tiny"></div>
-  <div class="prow"><input name="pnote" value="${esc(p.note || '')}" placeholder="Notiz" aria-label="Notiz"></div>${p.price ? `<small class="muted pinfo">Kurs ${money(p.price)}${p.priceDate ? ' vom ' + esc(formatDate(p.priceDate)) : ''}${p.priceSource ? ' · ' + esc(p.priceSource) : ''} (KI, ungeprüft)</small>` : ''}</div>`;
+  <div class="prow"><input name="pnote" value="${esc(p.note || '')}" placeholder="Notiz" aria-label="Notiz"></div>${p.price ? `<small class="muted pinfo">Kurs ${p.priceNative ? esc(p.priceCur) + ' ' + p.priceNative.toFixed(2) + ' = CHF ' : 'CHF '}${money(p.price)}${p.priceDate ? ' vom ' + esc(formatDate(p.priceDate)) : ''}${p.priceSource ? ' · ' + esc(p.priceSource) : ''} (KI, ungeprüft)</small>` : ''}</div>`;
 
 /** Kurse per KI mit Websuche holen und als Vorschlag zeigen. onApply(updates) bekommt nur die abgehakten. */
 export async function openPriceReview(positions, onApply) {
@@ -74,23 +75,31 @@ export async function openPriceReview(positions, onApply) {
   if (!list.length) { toast('Es braucht Positionen mit Name und Anzahl.', 'err'); return; }
   if (!ai.hasKey()) { toast('Zuerst unter Mehr → Einstellungen den KI-Schlüssel eingeben.', 'err'); return; }
   if (!localStorage.getItem(OK_PRICE)) {
-    if (!await confirmDialog('Name, ISIN und Währung deiner Positionen gehen an Google (Gemini), und die KI sucht damit im Web nach Kursen. Anzahl und Werte gehen nicht mit. Du bekommst nur einen Vorschlag und bestätigst selbst. Die Kurse sind eine KI-Schätzung aus der Websuche, keine amtlichen Kurse.', 'Verstanden', { title: 'Was an Google geht' })) return;
+    if (!await confirmDialog('Name, ISIN und Währung deiner Positionen gehen an Google (Gemini), und die KI sucht damit im Web nach Kursen. Anzahl und Werte gehen nicht mit. Für die Umrechnung in CHF holt die App EZB-Wechselkurse bei frankfurter.dev (nur Währungscodes). Du bekommst nur einen Vorschlag und bestätigst selbst. Die Kurse sind eine KI-Schätzung, keine amtlichen Kurse.', 'Verstanden', { title: 'Was an Google geht' })) return;
     localStorage.setItem(OK_PRICE, '1');
   }
   const html = `<div id="pr-wait"><p>Die KI sucht die Kurse (kann bis zu einer Minute dauern) …</p><div class="aibar" role="status"><span></span><i></i></div></div><div id="pr-res" hidden></div>`;
   return modal('Kurse aktualisieren', html, async (d, close) => {
     const wait = d.querySelector('#pr-wait'), res = d.querySelector('#pr-res');
-    let r;
+    let r, knowledge = false, searchErr = '';
     try {
-      r = await ai.generate([{ text: pricePrompt(list, todayISO()) }], { tools: [{ google_search: {} }], withMeta: true, maxTokens: 4000 });
-    } catch (ex) { wait.innerHTML = `<p class="err">${esc(ex.message)}</p><p class="muted">Du kannst die Werte auch von Hand oder per Screenshot eintragen.</p>`; return; }
+      r = await ai.generate([{ text: pricePrompt(list, todayISO(), 'search') }], { tools: [{ google_search: {} }], withMeta: true, maxTokens: 4000 });
+    } catch (ex) {
+      if (!ex.modelFail) { wait.innerHTML = `<p class="err">${esc(ex.message)}</p><p class="muted">Du kannst die Werte auch von Hand oder per Screenshot eintragen.</p>`; return; }
+      searchErr = ex.message; knowledge = true;
+      wait.querySelector('p').textContent = 'Websuche geht nicht, die KI versucht es aus ihrem Wissen …';
+      try { r = await ai.generate([{ text: pricePrompt(list, todayISO(), 'knowledge') }], { withMeta: true, maxTokens: 4000 }); }
+      catch (ex2) { wait.innerHTML = `<p class="err">${esc(ex2.message)}</p><p class="muted">Mit Websuche: ${esc(searchErr)}</p><p class="muted">Das ist eine Begrenzung bei Google für deinen Schlüssel (Gratis-Kontingent), nicht ein Fehler der App. Du kannst die Werte von Hand oder per Screenshot eintragen.</p>`; return; }
+    }
     let json; try { json = extractJson(r.text); } catch { json = null; }
-    const ups = mapPrices(json, list);
+    let fx = {}, fxDate = '';
+    try { const need = ((json && json.kurse) || []).map((k) => String(k.waehrung || '').toUpperCase().replace('GBX', 'GBP')).filter(Boolean); const f = await fetchFx(need); fx = f.rates; fxDate = f.date; } catch (exf) { searchErr += (searchErr ? ' ' : '') + exf.message; }
+    const ups = mapPrices(json, list, fx);
     wait.hidden = true; res.hidden = false;
     const sure = ups.filter((u) => !u.none).length;
-    res.innerHTML = `<div class="card fc bad"><b>KI-Schätzung aus der Websuche</b><p class="muted">Keine amtlichen Kurse, Börse, Währung und Datum können abweichen. Bitte mit deiner Bank vergleichen. Gespeichert wird erst mit «Übernehmen».</p></div>
+    res.innerHTML = `<div class="card fc bad"><b>${knowledge ? 'Aus dem Wissen der KI, evtl. veraltet' : 'KI-Schätzung aus der Websuche'}</b><p class="muted">${knowledge ? 'Die Websuche war nicht verfügbar (' + esc(searchErr) + '). Die Kurse stammen aus dem Trainingswissen der KI und können Monate alt sein. ' : ''}Keine amtlichen Kurse, Börse, Währung und Datum können abweichen. Fremdwährungen werden mit dem aktuellen EZB-Kurs${fxDate ? ' vom ' + esc(formatDate(fxDate)) : ''} in CHF umgerechnet. Bitte mit deiner Bank vergleichen. Gespeichert wird erst mit «Übernehmen».</p></div>
       <p class="muted">${sure} von ${ups.length} Kursen gefunden.</p>
-      <div class="avl">${ups.map((u) => { const p = list.find((x) => x.id === u.posId); return `<div class="avr" data-id="${esc(u.posId)}"><label class="avn"><input type="checkbox" class="pick" ${u.none || !u.sure ? '' : 'checked'} ${u.none ? 'disabled' : ''} aria-label="Übernehmen"> <b>${esc(p.name)}</b><small class="muted">${esc(p.isin || '')}${p.depotName ? ' · ' + esc(p.depotName) : ''}</small>${u.none ? `<small class="bad">${esc(u.warning)}</small>` : `<small class="muted">Kurs CHF ${money(u.price)}${u.date ? ' · ' + esc(formatDate(u.date)) : ' · Datum unbekannt'}${u.source ? ' · ' + esc(u.source) : ''}<br>bisher ${money(p.value)}</small>${u.sure ? '' : '<small class="bad">unsicher, bitte prüfen</small>'}${u.warning ? `<small class="muted">${esc(u.warning)}</small>` : ''}`}</label>${u.none ? '' : `<input name="v" inputmode="decimal" aria-label="Neuer Wert" value="${esc(amountToInput(u.value))}">`}</div>`; }).join('')}</div>
+      <div class="avl">${ups.map((u) => { const p = list.find((x) => x.id === u.posId); return `<div class="avr" data-id="${esc(u.posId)}"><label class="avn"><input type="checkbox" class="pick" ${u.none || !u.sure || knowledge ? '' : 'checked'} ${u.none ? 'disabled' : ''} aria-label="Übernehmen"> <b>${esc(p.name)}</b><small class="muted">${esc(p.isin || '')}${p.depotName ? ' · ' + esc(p.depotName) : ''}</small>${u.none ? `<small class="bad">${esc(u.warning)}</small>` : `<small class="muted">Kurs CHF ${money(u.price)}${u.date ? ' · ' + esc(formatDate(u.date)) : ' · Datum unbekannt'}${u.source ? ' · ' + esc(u.source) : ''}<br>bisher ${money(p.value)}</small>${u.sure ? '' : '<small class="bad">unsicher, bitte prüfen</small>'}${u.warning ? `<small class="muted">${esc(u.warning)}</small>` : ''}`}</label>${u.none ? '' : `<input name="v" inputmode="decimal" aria-label="Neuer Wert" value="${esc(amountToInput(u.value))}">`}</div>`; }).join('')}</div>
       ${r.sources && r.sources.length ? `<details><summary class="muted">Quellen der Suche (${r.sources.length})</summary><ul class="warnl">${r.sources.slice(0, 12).map((x) => `<li>${esc(x.title || x.uri)}</li>`).join('')}</ul></details>` : ''}
       <p class="err" id="pr-err" hidden></p><div class="actions"><span class="grow"></span><button type="button" class="btn primary" id="pr-go">Übernehmen</button></div>`;
     res.querySelector('#pr-go').addEventListener('click', () => {
@@ -99,7 +108,7 @@ export async function openPriceReview(positions, onApply) {
         if (!row.querySelector('input.pick')?.checked) continue;
         const u = ups.find((x) => x.posId === row.dataset.id), v = parseAmount(row.querySelector('[name=v]').value);
         if (v == null || v < 0) { const e = res.querySelector('#pr-err'); e.textContent = 'Ungültiger Wert bei einer Position.'; e.hidden = false; return; }
-        out.push({ posId: u.posId, price: u.price, value: v, date: u.date, source: u.source });
+        out.push({ posId: u.posId, price: u.price, value: v, date: u.date, source: (knowledge ? 'KI-Wissen' : u.source), native: u.native, cur: u.cur });
       }
       if (!out.length) { toast('Nichts gewählt.', 'err'); return; }
       close(true); onApply(out);
@@ -135,7 +144,7 @@ export function openDepotDialog(id) {
       const g = (n) => row.querySelector('[name=' + n + ']').value;
       const q = g('pqty').trim().replace(/['’\s]/g, '').replace(',', '.');
       const v = parseAmount(g('pval'));
-      return { id: row.dataset.id, name: g('pname').trim(), qty: q === '' || isNaN(+q) ? null : +q, value: v == null ? 0 : Math.abs(v), isin: g('pisin'), group: g('pgroup'), currency: g('pcur'), note: g('pnote'), price: +row.dataset.price || 0, priceDate: row.dataset.pdate, priceSource: row.dataset.psrc };
+      return { id: row.dataset.id, name: g('pname').trim(), qty: q === '' || isNaN(+q) ? null : +q, value: v == null ? 0 : Math.abs(v), isin: g('pisin'), group: g('pgroup'), currency: g('pcur'), note: g('pnote'), price: +row.dataset.price || 0, priceDate: row.dataset.pdate, priceSource: row.dataset.psrc, priceNative: +row.dataset.pnat || 0, priceCur: row.dataset.pcurx || '' };
     });
     const sync = () => {
       const has = tb.querySelector('.pos');
@@ -152,7 +161,7 @@ export function openDepotDialog(id) {
         for (const u of ups) {
           const row = tb.querySelector(`.pos[data-id="${CSS.escape(u.posId)}"]`); if (!row) continue;
           row.querySelector('[name=pval]').value = amountToInput(u.value);
-          row.dataset.price = u.price; row.dataset.pdate = u.date || ''; row.dataset.psrc = u.source || '';
+          row.dataset.price = u.price; row.dataset.pdate = u.date || ''; row.dataset.psrc = u.source || ''; row.dataset.pnat = u.native && u.cur && u.cur !== 'CHF' ? u.native : ''; row.dataset.pcurx = u.native && u.cur && u.cur !== 'CHF' ? u.cur : '';
         }
         sync();
         const w = dlg.querySelector('#d-warn'); w.textContent = ups.length + ' Kurse eingetragen (KI-Schätzung). Gespeichert wird erst mit «Speichern».'; w.hidden = false;

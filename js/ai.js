@@ -45,7 +45,9 @@ async function modelChain() {
     } catch {}
   }
   const ok = l && l.getItem(K_OK);
-  return [...new Set([chosen, ok && list.includes(ok) ? ok : null, ...(list.length ? list : STATIC_MODELS), ...STATIC_MODELS].filter(Boolean))].slice(0, 6);
+  // Pro-Modelle gehören nicht in die automatische Reihe (langsam, im Gratis-Kontingent oft ohne Limit); nur auf ausdrücklichen Wunsch
+  const fast = (list.length ? list : STATIC_MODELS).filter((m) => !/pro/i.test(m) || m === chosen);
+  return [...new Set([chosen, ok && !/pro/i.test(ok) && list.includes(ok) ? ok : null, ...fast, ...STATIC_MODELS].filter(Boolean))].slice(0, 4);
 }
 export const _resetModels = () => { const l = ls(); if (l) { l.removeItem(K_LIST); l.removeItem(K_OK); } };
 
@@ -58,15 +60,16 @@ export const _resetThink = () => { thinkIdx = 0; };
 
 export async function generate(parts, opts = {}) {
   const chain = await modelChain();
-  let last = null;
+  let last = null, tried = 0;
   for (let i = 0; i < chain.length; i++) {
     try {
+      tried++;
       const r = await generateModel(chain[i], parts, opts);
       const l = ls(); if (l) l.setItem(K_OK, chain[i]);
       return r;
     } catch (e) { last = e; if (!e.modelFail || i === chain.length - 1) break; thinkIdx = 0; }
   }
-  if (last && last.modelFail && chain.length > 1) last.message += ' (' + chain.length + ' Modelle versucht)';
+  if (last && last.modelFail && tried > 1) last.message += ' (' + tried + ' Modelle versucht)';
   throw last;
 }
 
@@ -105,11 +108,12 @@ async function generateOnce(parts, { schema = null, system = '', signal, maxToke
     if (think && r.status === 400 && /think/i.test(msg)) { const er = new Error('thinking'); er.thinking = true; throw er; }
     if (r.status === 400 && /api key/i.test(msg)) throw new Error('Der KI-Schlüssel wird nicht akzeptiert. Bitte prüfen.');
     if (r.status === 403) throw new Error('Der KI-Schlüssel hat keine Berechtigung (' + (msg || '403') + ').');
-    const fail = (m) => { const er = new Error(m); er.modelFail = true; throw er; };
-    if (r.status === 404) fail('Das KI-Modell «' + model + '» gibt es nicht.');
-    if (r.status === 429) fail('Das KI-Limit ist erreicht. Bitte später nochmals versuchen.');
-    if (r.status >= 500) fail('Das KI-Modell «' + model + '» ist gerade überlastet (' + r.status + ').');
-    if (r.status === 400 && /model|not supported|unsupported|schema|response_mime|tool|search|ground/i.test(msg)) fail('Das KI-Modell «' + model + '» kann das nicht: ' + msg.slice(0, 120));
+    const fail = (m) => { const er = new Error(m); er.modelFail = true; er.model = model; er.googleMsg = msg; er.status = r.status; throw er; };
+    const g = msg ? ' Google meldet: «' + msg.replace(/\s+/g, ' ').slice(0, 220) + '»' : '';
+    if (r.status === 404) fail('Das KI-Modell «' + model + '» gibt es nicht.' + g);
+    if (r.status === 429) fail('Google lehnt die Anfrage wegen Limit oder Kontingent ab (Modell «' + model + '»).' + g);
+    if (r.status >= 500) fail('Das KI-Modell «' + model + '» ist gerade überlastet (' + r.status + ').' + g);
+    if (r.status === 400 && /model|not supported|unsupported|schema|response_mime|tool|search|ground/i.test(msg)) fail('Das KI-Modell «' + model + '» kann das nicht.' + g);
     throw new Error('KI-Fehler ' + r.status + (msg ? ': ' + msg.slice(0, 160) : ''));
   }
   const j = await r.json();
