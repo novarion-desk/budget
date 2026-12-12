@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.37.0 – Kontostand korrigieren, Abgleich-Erinnerung (2026-12-12)
+
+- **«Kontostand korrigieren»** (Kontoseite und im Abgleichen-Fenster): echten Kontostand eingeben, die App bucht die Differenz als «Korrektur Kontostand» von heute. Auf Budget-Konten mit Kategorie, Vorgabe «Nicht erfasst» (Gruppe «Korrekturen», wird beim ersten Mal angelegt), damit das Budget stimmt. Rückgängig wie sonst.
+- **Erinnerung «Zeit, die Konten abzugleichen»** auf Budget- und Konten-Seite, Vorgabe alle 6 Monate (Einstellungen: 3, 6, 12 Monate oder aus), «In 2 Wochen erinnern». Der Abgleich zählt als erledigt nach einer Korrektur oder wenn der Bankstand mit den Haken übereinstimmt.
+- Daten: nur zusätzliche Felder in den Einstellungen (`reconcileMonths`, `reconciledAt`, `reconcileSnooze`), Schema bleibt 2. Cache `budget-v47`.
+
 ## 3.36.0 – Depot-Import per Text, Währung pro Aktie (2026-12-12)
 
 - **«Text einfügen»** im Depot-Dialog: Positionen aus E-Banking, PDF oder Excel einfügen. Tabellen mit Tabulator oder Semikolon und Kopfzeile (Name, ISIN, Anzahl, Währung, Wert) werden ohne KI gelesen, sonst geht der Text nur auf Knopfdruck an Gemini (mit Zustimmungsfenster).

@@ -1,6 +1,6 @@
 // Datenmodell und Berechnungen. Reines JavaScript ohne Browser-Abhängigkeiten (läuft auch in Node für die Tests).
 // Alle Beträge sind ganze Rappen. Verfügbar, Zu verteilen usw. werden IMMER aus den Rohdaten berechnet, nie gespeichert.
-import { monthOf, monthRange, addMonths } from './format.js';
+import { monthOf, monthRange, addMonths, addMonthsToDate } from './format.js';
 
 export const SCHEMA_VERSION = 2;
 /** Pseudo-Kategorie für Einnahmen: erhöht «Zu verteilen» im Monat der Buchung. */
@@ -500,6 +500,50 @@ export function reconcileInfo(s, accountId, today) {
     if (t.cleared) cleared += t.amount; else { open += t.amount; openCount++; }
   }
   return { cleared, open, openCount, total: cleared + open };
+}
+
+/** Kategorie «Nicht erfasst» für Korrekturbuchungen (wird in der Gruppe «Korrekturen» angelegt, falls es sie nicht gibt). */
+export const UNRECORDED = 'Nicht erfasst';
+export function unrecordedCategory(s) {
+  const f = s.categories.find((c) => c.name === UNRECORDED);
+  if (f) return f;
+  const g = s.groups.find((x) => x.name === 'Korrekturen') || addGroup(s, 'Korrekturen');
+  return addCategory(s, g.id, UNRECORDED);
+}
+/** Merkt, wann ein Konto zuletzt mit der Bank abgeglichen wurde (für die Erinnerung). */
+export function markReconciled(s, accountId, date) {
+  s.settings.reconciledAt = Object.assign({}, s.settings.reconciledAt, { [accountId]: date });
+}
+/**
+ * Kontostand korrigieren: «Das ist jetzt der echte Stand.» Bucht die Differenz zwischen dem echten Stand und dem gebuchten Stand (bis heute)
+ * als Buchung «Korrektur Kontostand». Auf Budget-Konten mit Kategorie (Vorgabe «Nicht erfasst»), damit das Budget stimmt. Rückgängig wie jede Buchung.
+ */
+export function correctBalance(s, accountId, realBalance, date, categoryId = null) {
+  const account = getAccount(s, accountId);
+  if (!account) throw new Error('Konto nicht gefunden.');
+  if (!Number.isInteger(realBalance)) throw new Error('Ungültiger Kontostand.');
+  const before = accountBalance(s, accountId, date);
+  const diff = realBalance - before;
+  if (diff === 0) throw new Error('Der Kontostand stimmt schon, es gibt nichts zu korrigieren.');
+  let cat = categoryId;
+  if (account.onBudget && !cat) cat = unrecordedCategory(s).id;
+  const t = addTransaction(s, { accountId, date, payee: 'Korrektur Kontostand', categoryId: account.onBudget ? cat : null, memo: 'Kontostand korrigiert (gebucht ' + (before / 100).toFixed(2) + ', echt ' + (realBalance / 100).toFixed(2) + ')', amount: diff, cleared: true });
+  markReconciled(s, accountId, date);
+  return t;
+}
+/** Konten, bei denen der letzte Abgleich länger her ist als eingestellt (Vorgabe 6 Monate, 0 = Erinnerung aus). Gibt [{account, since}] zurück. */
+export function reconcileDue(s, today) {
+  const n = s.settings.reconcileMonths == null ? 6 : Number(s.settings.reconcileMonths);
+  if (!(n > 0)) return [];
+  const out = [];
+  for (const a of s.accounts) {
+    if (a.closed) continue;
+    const dates = s.transactions.filter((t) => t.accountId === a.id).map((t) => t.date);
+    if (!dates.length) continue;
+    const since = (s.settings.reconciledAt && s.settings.reconciledAt[a.id]) || dates.reduce((m, d) => (d < m ? d : m));
+    if (addMonthsToDate(since, n) <= today) out.push({ account: a, since });
+  }
+  return out;
 }
 
 /** Löscht die Buchung (bei Überweisungen beide Seiten). */

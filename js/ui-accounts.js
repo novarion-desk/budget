@@ -1,9 +1,9 @@
 // Konten: Übersicht, Kontoansicht mit Buchungen, Alle Buchungen, Konto anlegen/bearbeiten.
 import { esc, modal, toast, confirmDialog } from './dom.js';
 import * as store from './store.js';
-import { addAccount, updateAccount, addStartBalance, accountBalance, pendingTotal, mainAccount, setMainAccount, getAccount, ACCOUNT_TYPES, setCategoryAccount, accountPlan, reconcileInfo, setCleared } from './model.js';
+import { addAccount, updateAccount, addStartBalance, accountBalance, pendingTotal, mainAccount, setMainAccount, getAccount, ACCOUNT_TYPES, setCategoryAccount, accountPlan, reconcileInfo, setCleared, correctBalance, markReconciled, unrecordedCategory, UNRECORDED } from './model.js';
 import { parseAmount, todayISO, currentMonth } from './format.js';
-import { actions, money, moneyCls, emptyHint, typeLabel, nav, rerender, pageHead, listRow } from './ui-common.js';
+import { actions, money, moneyCls, categoryOptions, reconcileReminderHtml, emptyHint, typeLabel, nav, rerender, pageHead, listRow } from './ui-common.js';
 import { depotsCardHtml } from './ui-depots.js';
 import { filter, txBrowserHtml, bindTxBrowser, openTxDialog } from './ui-tx.js';
 
@@ -57,6 +57,7 @@ export function renderAccounts(root) {
   const open = s.accounts.filter((a) => !a.closed), total = sum(open);
   root.innerHTML = `<div class="page">${pageHead({ title: 'Konten', desc: 'Wo dein Geld liegt', actions: '<button class="btn" data-act="goto-wealth">Vermögen</button><button class="btn" data-act="goto-depots">Depots</button><button class="btn primary" data-act="add-account">+ Konto</button>' })}
     ${!s.accounts.length ? emptyHint('Noch keine Konten', 'Lege dein erstes Konto an, zum Beispiel «Privat» (Girokonto), «Sparen» oder «Bargeld».', 'Einrichtung starten', 'wizard') : ''}
+    ${reconcileReminderHtml(s)}
     ${open.length > 1 ? `<div class="card bal"><span>Gesamt aller Konten</span><b class="${moneyCls(total)}">CHF ${money(total)}</b></div>` : ''}
     ${on.length ? `<h2 class="sec">Im Budget <span>CHF ${money(sum(on))}</span></h2><div class="card list">${on.map((a) => accRow(s, a)).join('')}</div>` : ''}
     ${off.length ? `<h2 class="sec">Ausserhalb des Budgets <span>CHF ${money(sum(off))}</span></h2><div class="card list">${off.map((a) => accRow(s, a)).join('')}</div>` : ''}
@@ -74,7 +75,7 @@ export function renderAccount(root, id) {
     <div class="card bal"><span>Kontostand${a.closed ? ' · geschlossen' : ''}</span><b class="${moneyCls(accountBalance(s, a.id, todayISO()))}">CHF ${money(accountBalance(s, a.id, todayISO()))}</b></div>
     ${pendingTotal(s, a.id, todayISO()) ? `<p class="muted">Vorgemerkt (Zukunft): CHF ${money(pendingTotal(s, a.id, todayISO()))}. Wird am jeweiligen Datum verbucht.</p>` : ''}
     ${(() => { const r = reconcileInfo(s, a.id, todayISO()); return `<p class="muted">Abgeglichen: CHF ${money(r.cleared)}${r.openCount ? ` · noch offen: ${r.openCount} Buchungen (CHF ${money(r.open)})` : ' · alles abgeglichen'}</p>`; })()}
-    <p><button class="btn primary" data-act="new-tx" data-acc="${a.id}">+ Buchung</button> <button class="btn" data-act="new-transfer" data-acc="${a.id}">Überweisung</button> <button class="btn" data-act="reconcile" data-id="${a.id}">Abgleichen</button></p>
+    <p><button class="btn primary" data-act="new-tx" data-acc="${a.id}">+ Buchung</button> <button class="btn" data-act="new-transfer" data-acc="${a.id}">Überweisung</button> <button class="btn" data-act="reconcile" data-id="${a.id}">Abgleichen</button> <button class="btn" data-act="correct-balance" data-id="${a.id}">Kontostand korrigieren</button></p>
     ${txBrowserHtml(s, { fixedAccount: a.id })}</div>`;
   bindTxBrowser(root, { fixedAccount: a.id });
 }
@@ -146,7 +147,7 @@ actions['reconcile'] = (el) => {
     <div class="card bal"><span>Abgeglichen (mit Haken)</span><b id="rc-sum">CHF ${money(base)}</b></div>
     <p id="rc-diff" class="muted">Gib den Kontostand der Bank ein und hake ab, was auf dem Auszug steht. Ziel: Differenz 0.</p>
     ${open.length ? `<label class="avall"><input type="checkbox" id="rc-all"> Alle</label><div class="avl">${open.map((t) => `<label class="avr"><span class="avn"><input type="checkbox" class="pick" value="${t.id}" data-amt="${t.amount}"> <b>${esc(t.payee || (t.kind === 'start' ? 'Startsaldo' : '–'))}</b><small class="muted">${esc(t.date)}</small></span><span class="${moneyCls(t.amount)}">${money(t.amount)}</span></label>`).join('')}</div>` : '<p class="muted">Alle Buchungen sind abgeglichen.</p>'}
-    <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Haken speichern</button></div></form>`;
+    <div class="actions"><button type="button" class="btn" id="rc-fix">Kontostand korrigieren</button><span class="grow"></span><button class="btn primary" type="submit">Haken speichern</button></div></form>`;
   return modal('Abgleichen: ' + a.name, html, (d, close) => {
     const f = d.querySelector('#rcf');
     const upd = () => {
@@ -160,12 +161,62 @@ actions['reconcile'] = (el) => {
       p.className = diff === 0 ? 'ok' : 'bad';
     };
     f.addEventListener('input', upd); f.addEventListener('change', upd);
+    f.querySelector('#rc-fix').addEventListener('click', () => { const b = f.elements.bank.value.trim(); close(true); openCorrectBalance(a.id, b); });
     f.querySelector('#rc-all')?.addEventListener('change', (e) => { f.querySelectorAll('input.pick').forEach((i) => { i.checked = e.target.checked; }); upd(); });
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       const ids = [...f.querySelectorAll('input.pick:checked')].map((i) => i.value);
+      const bank = f.elements.bank.value.trim() ? parseAmount(f.elements.bank.value) : null;
+      const ticked = [...f.querySelectorAll('input.pick:checked')].reduce((n, i) => n + (+i.dataset.amt), 0);
+      if (bank != null && bank === base + ticked) store.mutate((st) => markReconciled(st, a.id, today));   // stimmt mit der Bank: Erinnerung neu starten
       if (ids.length) { store.mutate((st) => setCleared(st, ids, true)); toast(ids.length + ' Buchungen abgeglichen.', '', { label: 'Rückgängig', fn: () => store.undo() }); }
       close(true); rerender.fn();
     });
   });
 };
+
+actions['correct-balance'] = (el) => openCorrectBalance(el.dataset.id, '');
+actions['reconcile-snooze'] = () => { store.mutate((st) => { st.settings.reconcileSnooze = addDaysISO(todayISO(), 14); }); toast('Erinnerung in 2 Wochen.'); rerender.fn(); };
+const addDaysISO = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+
+/** Kontostand korrigieren: echten Stand eingeben, die Differenz wird als «Korrektur Kontostand» gebucht (Rückgängig möglich). */
+function openCorrectBalance(accountId, presetBank) {
+  const s = store.get(), a = getAccount(s, accountId);
+  if (!a) return;
+  const today = todayISO(), booked = accountBalance(s, a.id, today);
+  const unrec = s.categories.find((c) => c.name === UNRECORDED);
+  const html = `<form id="cbf" novalidate>
+    <p class="muted">Man vergisst manchmal eine Buchung. Gib den echten Kontostand ein (laut Bank oder Bargeld). Die App bucht die Differenz als «Korrektur Kontostand» von heute. Mit «Rückgängig» nimmst du es zurück.</p>
+    <div class="card bal"><span>Gebucht in der App</span><b class="${moneyCls(booked)}">CHF ${money(booked)}</b></div>
+    <label class="f"><span>Echter Kontostand (CHF)</span><input name="real" inputmode="decimal" placeholder="0.00" value="${esc(presetBank)}" autofocus></label>
+    <p id="cb-diff" class="muted"></p>
+    ${a.onBudget ? `<label class="f"><span>Kategorie der Korrektur</span><select name="cat">${unrec ? '' : `<option value="__unrec" selected>${UNRECORDED} (wird angelegt)</option>`}${categoryOptions(s, unrec ? unrec.id : '__unrec', { income: true })}</select></label>
+    <p class="muted">Mit «Nicht erfasst» stimmt das Budget wieder, ohne dass du eine andere Kategorie verfälschst. Fehlt Geld, wird die Kategorie belastet, ist mehr da, bekommt sie es gutgeschrieben.</p>` : ''}
+    <p class="err" id="cb-err" hidden></p>
+    <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Korrektur buchen</button></div></form>`;
+  return modal('Kontostand korrigieren: ' + a.name, html, (d, close) => {
+    const f = d.querySelector('#cbf'), p = d.querySelector('#cb-diff');
+    const upd = () => {
+      const v = f.elements.real.value.trim() ? parseAmount(f.elements.real.value) : null;
+      if (v == null) { p.textContent = ''; return; }
+      const diff = v - booked;
+      p.textContent = diff === 0 ? 'Stimmt schon, nichts zu korrigieren.' : 'Es wird ' + (diff > 0 ? 'eine Einnahme' : 'eine Ausgabe') + ' von CHF ' + money(Math.abs(diff)) + ' gebucht.';
+      p.className = diff === 0 ? 'ok' : 'bad';
+    };
+    upd(); f.addEventListener('input', upd);
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = parseAmount(f.elements.real.value);
+      const er = d.querySelector('#cb-err');
+      if (v == null) { er.textContent = 'Bitte den echten Kontostand eingeben.'; er.hidden = false; return; }
+      try {
+        store.mutate((st) => {
+          let cat = f.elements.cat ? f.elements.cat.value : null;
+          if (cat === '__unrec') cat = unrecordedCategory(st).id;
+          correctBalance(st, a.id, v, today, cat || null);
+        });
+      } catch (x) { er.textContent = x.message; er.hidden = false; return; }
+      toast('Kontostand korrigiert.', '', { label: 'Rückgängig', fn: () => store.undo() }); close(true); rerender.fn();
+    });
+  });
+}
