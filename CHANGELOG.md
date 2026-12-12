@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.34.0 – Vermögen (2026-12-12)
+
+- **Neue Seite «Vermögen»** (Konten-Seite → «Vermögen», Mehr → Vermögen): Nettovermögen = Aktiven minus Passiven. Aktiven: Konten, Depots, Haus/Immobilie, Pensionskasse, 3. Säule, weiteres Vermögen (je mehrere Posten möglich). Passiven: Hypothek (mehrere Tranchen, mit Zinssatz und Fälligkeit) und andere Schulden.
+- Wert von Hand mit «Stand per», jeder Stand kommt in den Verlauf; darunter Diagramm «Nettovermögen» der letzten 12 Monate und Tabelle.
+- **Ausweis mit KI einlesen** (PK-Ausweis, 3a, Hypothekarvertrag): füllt das Formular vor, gespeichert wird erst mit «Speichern». Zustimmungsfenster vor dem ersten Senden, das Bild wird nicht gespeichert.
+- Daten: neues Feld `assets` im Stand (additiv, Schema bleibt 2); Sicherung und Wiederherstellung kennen es. Cache `budget-v43`.
+
 ## 3.33.0 – Depots ausgebaut: ISIN, Gruppen, Umschalter, Kurse per KI (2026-12-12)
 
 - **Pro Position** ISIN (mit Prüfziffer-Hinweis), Notiz, Gruppe (frei, z. B. «Kinder») und Währung. Neue optionale Felder in den Positionen, alte Stände bleiben gültig. Beim Screenshot-Import bleiben Gruppe und Notiz bei gleichen Positionen erhalten, die ISIN wird mitgelesen, wenn sie sichtbar ist.

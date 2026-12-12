@@ -348,3 +348,4 @@ pre.sent{white-space:pre-wrap;max-height:200px;overflow:auto;font-size:.7rem}
 .seg .segb{flex:1;border:0;background:transparent;padding:10px 6px;border-radius:var(--r-pill,999px);font:inherit;font-weight:600;cursor:pointer;color:inherit}.seg .segb.on{background:var(--accent,#2563eb);color:#fff}
 .chip.on{background:var(--accent,#2563eb);color:#fff}
 .dgrp{margin-bottom:var(--s3)}
+.wbar{height:8px;border-radius:4px;background:var(--line,#0001);margin:8px 0 4px;overflow:hidden}.wbar i{display:block;height:100%;background:var(--bad,#c0392b)}
