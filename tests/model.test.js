@@ -1124,3 +1124,19 @@ test('Konto umstellen: Split-Buchungen verhindern es', async () => {
   assert.throws(() => M.setAccountOnBudget(s, giro.id, false), /Split/);
   assert.equal(M.getAccount(s, giro.id).onBudget, true);
 });
+
+test('Depot: nie zwei Positionen mit derselben ID, vorhandene Doppelte reparieren', async () => {
+  const D = await import('../js/depots.js');
+  const s = emptyState();
+  const d = D.addDepot(s, { name: 'Yuh' });
+  D.setDepotPositions(s, d.id, [{ id: 'x', name: 'World', value: 100 }, { id: 'x', name: 'World', value: 200 }, { name: 'Roche', value: 5 }], '2026-12-12');
+  assert.equal(new Set(d.positions.map((p) => p.id)).size, 3);
+  d.positions[1].id = d.positions[0].id;          // alter Stand mit Doppelung
+  assert.equal(D.dupPositionIds(s), 1);
+  assert.equal(D.repairPositionIds(s), 1);
+  assert.equal(D.dupPositionIds(s), 0);
+  assert.equal(d.positions[0].value, 100); assert.equal(d.positions[1].value, 200);   // nichts geht verloren
+  // Kurs mit Ticker und gültiger ISIN: ISIN wird nur ergänzt, wenn sie fehlt
+  D.applyPrices(s, d.id, [{ posId: d.positions[2].id, value: 700, price: 7000, ticker: 'ROG.SW', isin: 'CH0012032048', date: '2026-12-11' }], '2026-12-12');
+  assert.equal(d.positions[2].eodTicker, 'ROG.SW'); assert.equal(d.positions[2].isin, 'CH0012032048');
+});

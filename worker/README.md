@@ -11,3 +11,6 @@ Der Browser darf eodhd.com nicht direkt abfragen (CORS). Dieser kleine Worker le
 6. In der App: Mehr → Einstellungen → Aktienkurse (EODHD) → «Schlüssel ändern» → «Worker-Adresse» einfügen → Speichern → «Verbindung testen».
 
 Der Schlüssel liegt nur in der App (localStorage) und wird bei jeder Abfrage im Header `x-eod-key` mitgeschickt. Der Worker speichert und protokolliert ihn nicht. Der Gratis-Plan von Cloudflare erlaubt 100'000 Abfragen pro Tag.
+
+## Aktualisieren
+Ändert sich `worker/eodhd-proxy.js` (z. B. neue erlaubte Pfade), im Cloudflare-Worker «Edit code» öffnen, den ganzen neuen Code einfügen und «Deploy» drücken. Die Variable `ALLOWED_ORIGIN` bleibt erhalten.

@@ -5,6 +5,7 @@ import { todayISO, addMonths, formatMonth } from './format.js';
 import * as store from './store.js';
 import * as ai from './ai.js';
 import * as eod from './eodhd.js';
+eod.useWorkerProvider(() => (store.get().settings || {}).eodWorker || '');
 
 const OK = 'budget.ai.consent';
 
@@ -20,7 +21,7 @@ export function eodCardHtml() {
   const on = eod.hasKey();
   return `<h2 class="sec">Aktienkurse (EODHD)</h2>
     <div class="card"><p>${on ? 'Schlüssel gespeichert (nur auf diesem Gerät)' + (eod.getWorker() ? ', Abruf über deinen Worker.' : '.') : 'Noch kein Schlüssel. Mit einem eigenen, kostenlosen Schlüssel holt die App Kurse über die ISIN, auch von der SIX.'}</p>
-      <p class="muted">Gratis-Plan: 20 Abrufe pro Tag. Eine neue Position kostet 2 Abrufe (Suche und Kurs), danach 1. «Kurse aktualisieren» holt deshalb pro Tag etwa 15 Positionen, die ältesten zuerst, der Rest folgt am nächsten Tag. Gesendet werden nur ISIN und dein Schlüssel, nie Anzahl oder Werte. Ohne Schlüssel (oder ohne ISIN) bleibt die KI-Suche. Den Schlüssel bekommst du nach der Gratis-Registrierung auf eodhd.com. Er wird nie gesichert, abgeglichen oder exportiert.</p>
+      <p class="muted">Das Tageslimit hängt von deinem Konto ab (Gratis meist 20, bei dir mehr; «Verbindung testen» zeigt es). Eine neue Position kostet 2 Abrufe (Suche und Kurs), danach 1. «Kurse aktualisieren» holt so viele Positionen wie das Limit erlaubt, die ältesten zuerst. Positionen ohne ISIN werden über den Namen gesucht, du bestätigst den Treffer. Gesendet werden nur ISIN und dein Schlüssel, nie Anzahl oder Werte. Ohne Schlüssel (oder ohne ISIN) bleibt die KI-Suche. Den Schlüssel bekommst du nach der Gratis-Registrierung auf eodhd.com. Er wird nie gesichert, abgeglichen oder exportiert.</p>
       <div class="actions wrap"><button class="btn primary" data-act="eod-key">${on ? 'Schlüssel ändern' : 'Schlüssel eingeben'}</button>${on ? '<button class="btn" data-act="eod-test">Verbindung testen</button><button class="btn danger" data-act="eod-clear">Entfernen</button>' : ''}</div></div>`;
 }
 actions['eod-key'] = async () => {
@@ -33,7 +34,7 @@ actions['eod-key'] = async () => {
     <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Speichern</button></div></form>`,
     (d, close) => d.querySelector('#eodk').addEventListener('submit', (e) => {
       e.preventDefault();
-      try { eod.setWorker(e.target.w.value); } catch (x) { const p = d.querySelector('#eodkerr'); p.textContent = x.message; p.hidden = false; return; }
+      try { eod.setWorker(e.target.w.value); eod.saveSharedWorker(e.target.w.value, store); } catch (x) { const p = d.querySelector('#eodkerr'); p.textContent = x.message; p.hidden = false; return; }
       close({ k: e.target.k.value.trim() });
     }));
   if (!r) return;
