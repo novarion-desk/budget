@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.43
+- Aktienkurse über EODHD: In den Einstellungen gibst du einen eigenen, kostenlosen EODHD-Schlüssel ein (bleibt nur auf diesem Gerät). «Kurse aktualisieren» sucht dann über die ISIN den Ticker (wird gemerkt) und holt den letzten Schlusskurs. Der Gratis-Plan erlaubt 20 Abrufe pro Tag, die App nutzt höchstens 15, die ältesten Kurse zuerst; der Rest folgt am nächsten Tag. Unklare Währung wird als «Währung prüfen» angezeigt und nicht vorangehakt.
+- «Verbindung testen» zeigt den heutigen Verbrauch. Ohne Schlüssel bleibt die KI-Suche. Gesendet werden nur ISIN und Schlüssel. Cache `budget-v53`.
+
 ## 3.42.0 – Start-Budget-Import: pro Zeile entscheiden (2026-12-12)
 
 - Im KI-Import «Start-Budget» wählst du pro Zeile **Neu anlegen**, **Aktualisieren** oder **Nichts tun**. Bei bestehenden Konten und Kategorien steht «Heute X, neu Y» daneben.

@@ -48,6 +48,7 @@ export function normPos(p) {
   if (clean(p.note)) o.note = clean(p.note);
   if (clean(p.group)) o.group = clean(p.group);
   const cur = clean(p.currency).toUpperCase(); if (cur) o.currency = cur;
+  if (clean(p.eodTicker)) o.eodTicker = clean(p.eodTicker).slice(0, 30);
   if (p.price) { o.price = Math.round(p.price); if (p.priceDate) o.priceDate = p.priceDate; if (p.priceSource) o.priceSource = clean(p.priceSource); if (p.priceNative) { o.priceNative = Number(p.priceNative); o.priceCur = clean(p.priceCur).toUpperCase(); } }
   return o;
 }
@@ -94,6 +95,7 @@ export function applyPrices(s, depotId, updates, date) {
     const p = d.positions.find((x) => x.id === u.posId);
     if (!p || !Number.isFinite(u.value) || u.value < 0) continue;
     p.value = Math.round(u.value);
+    if (u.ticker) p.eodTicker = clean(u.ticker).slice(0, 30);
     if (u.price) { p.price = Math.round(u.price); p.priceDate = u.date || date; if (u.source) p.priceSource = clean(u.source).slice(0, 120); if (u.native && u.cur && u.cur !== 'CHF') { p.priceNative = Number(u.native); p.priceCur = u.cur; } else { delete p.priceNative; delete p.priceCur; } }
     n++;
   }
@@ -132,7 +134,7 @@ export function mapPrices(r, positions, fx = {}) {
     if (curCheck) warning = (curCheck + ' ' + warning).trim();
     if (p.qty == null || !(p.qty > 0)) { none(p, k, 'Anzahl fehlt, der Wert kann nicht berechnet werden.'); continue; }
     const chf = native * rate;
-    out.push({ posId: p.id, price: Math.round(chf * 100), value: Math.round(chf * p.qty * 100), native, cur, date: /^\d{4}-\d{2}-\d{2}$/.test(clean(k.datum)) ? clean(k.datum) : '', source: clean(k.quelle), sure: k.sicher !== false && !curCheck, warning });
+    out.push({ posId: p.id, ticker: clean(k.ticker), price: Math.round(chf * 100), value: Math.round(chf * p.qty * 100), native, cur, date: /^\d{4}-\d{2}-\d{2}$/.test(clean(k.datum)) ? clean(k.datum) : '', source: clean(k.quelle), sure: k.sicher !== false && !curCheck, warning });
   }
   return out;
 }

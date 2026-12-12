@@ -4,6 +4,7 @@ import { actions, rerender } from './ui-common.js';
 import { todayISO, addMonths, formatMonth } from './format.js';
 import * as store from './store.js';
 import * as ai from './ai.js';
+import * as eod from './eodhd.js';
 
 const OK = 'budget.ai.consent';
 
@@ -14,6 +15,34 @@ export function aiCardHtml() {
       <p class="muted">Der Schlüssel wird nie gesichert, nie abgeglichen und nie exportiert. Auf dem Handy deiner Frau trägst du ihn separat ein. Gesendet wird nur, was du gerade auslesen lässt, plus die Namen deiner Kategorien. Tipp: Setze in Google AI Studio ein Tageslimit für den Schlüssel.</p>
       <div class="actions wrap"><button class="btn primary" data-act="ai-key">${on ? 'Schlüssel ändern' : 'Schlüssel eingeben'}</button>${on ? '<button class="btn" data-act="ai-test">Testen</button><button class="btn danger" data-act="ai-clear">Entfernen</button>' : ''}</div></div>`;
 }
+
+export function eodCardHtml() {
+  const on = eod.hasKey();
+  return `<h2 class="sec">Aktienkurse (EODHD)</h2>
+    <div class="card"><p>${on ? 'Schlüssel gespeichert (nur auf diesem Gerät).' : 'Noch kein Schlüssel. Mit einem eigenen, kostenlosen Schlüssel holt die App Kurse über die ISIN, auch von der SIX.'}</p>
+      <p class="muted">Gratis-Plan: 20 Abrufe pro Tag. Eine neue Position kostet 2 Abrufe (Suche und Kurs), danach 1. «Kurse aktualisieren» holt deshalb pro Tag etwa 15 Positionen, die ältesten zuerst, der Rest folgt am nächsten Tag. Gesendet werden nur ISIN und dein Schlüssel, nie Anzahl oder Werte. Ohne Schlüssel (oder ohne ISIN) bleibt die KI-Suche. Den Schlüssel bekommst du nach der Gratis-Registrierung auf eodhd.com. Er wird nie gesichert, abgeglichen oder exportiert.</p>
+      <div class="actions wrap"><button class="btn primary" data-act="eod-key">${on ? 'Schlüssel ändern' : 'Schlüssel eingeben'}</button>${on ? '<button class="btn" data-act="eod-test">Verbindung testen</button><button class="btn danger" data-act="eod-clear">Entfernen</button>' : ''}</div></div>`;
+}
+actions['eod-key'] = async () => {
+  const r = await modal('EODHD-Schlüssel', `<form id="eodk" novalidate>
+    <label class="f"><span>API-Schlüssel</span><input name="k" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${eod.hasKey() ? '(gespeichert, leer lassen zum Behalten)' : 'Schlüssel von eodhd.com'}" autofocus></label>
+    <p class="hint">Kostenlos registrieren auf eodhd.com, dann den «API Key» aus dem Konto kopieren. Er bleibt nur auf diesem Gerät.</p>
+    <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Speichern</button></div></form>`,
+    (d, close) => d.querySelector('#eodk').addEventListener('submit', (e) => { e.preventDefault(); close({ k: e.target.k.value.trim() }); }));
+  if (!r) return;
+  if (r.k) eod.setKey(r.k);
+  toast('Gespeichert.'); rerender.fn();
+};
+actions['eod-clear'] = async () => {
+  if (!await confirmDialog('Den EODHD-Schlüssel von diesem Gerät entfernen?', 'Entfernen', { danger: true })) return;
+  eod.setKey(''); toast('Entfernt.'); rerender.fn();
+};
+actions['eod-test'] = async (el) => {
+  el.disabled = true;
+  try { const u = await eod.usage(); toast(`EODHD verbunden: heute ${u.used} von ${u.limit} Abrufen benutzt, ${u.remaining} übrig.`); }
+  catch (e) { toast(e.message, 'err'); }
+  el.disabled = false;
+};
 
 actions['ai-key'] = async () => {
   const r = await modal('Gemini-Schlüssel', `<form id="aik" data-autosave novalidate>

@@ -9,6 +9,7 @@ import { extractJson } from './aiimport.js';
 import { fetchFx } from './fx.js';
 import { uid } from './model.js';
 import * as ai from './ai.js';
+import * as eod from './eodhd.js';
 import { imageToJpeg } from './ui-ai.js';
 
 const OK = 'budget.ai.consent3', OK_PRICE = 'budget.ai.consent4', OK_TEXT = 'budget.ai.consent5';
@@ -60,11 +61,11 @@ export function renderDepots(root) {
     ${g.allGroups.length ? chips(g.allGroups) : '<p class="muted">Tipp: Gib Positionen eine Gruppe (z. B. «Kinder»), dann siehst du sie mit einem Klick einzeln.</p>'}
     <div class="card bal"><span>${ov.only ? (ov.only === NO_GROUP ? 'Ohne Gruppe' : esc(ov.only)) : 'Alle Positionen'}</span><b>CHF ${money(g.total)}</b></div>
     ${blocks || '<p class="muted">Keine Positionen in dieser Auswahl.</p>'}
-    <p><button class="btn" data-act="dep-prices-all">🔄 Kurse aktualisieren (KI)</button></p>` : ''}
+    <p><button class="btn" data-act="dep-prices-all">🔄 Kurse aktualisieren (${eod.hasKey() ? 'EODHD' : 'KI'})</button></p>` : ''}
     ${depotsCardHtml(s)}</div>`;
 }
 
-const posRow = (p = {}) => `<div class="pos" data-id="${esc(p.id || uid())}" data-price="${p.price || ''}" data-pdate="${esc(p.priceDate || '')}" data-psrc="${esc(p.priceSource || '')}" data-pnat="${p.priceNative || ''}" data-pcurx="${esc(p.priceCur || '')}">
+const posRow = (p = {}) => `<div class="pos" data-id="${esc(p.id || uid())}" data-price="${p.price || ''}" data-pdate="${esc(p.priceDate || '')}" data-psrc="${esc(p.priceSource || '')}" data-pnat="${p.priceNative || ''}" data-pcurx="${esc(p.priceCur || '')}" data-etk="${esc(p.eodTicker || '')}">
   <div class="prow"><input name="pname" value="${esc(p.name || '')}" placeholder="Name, z. B. Nestlé N" aria-label="Name"><input name="pqty" inputmode="decimal" value="${p.qty == null ? '' : esc(String(p.qty))}" placeholder="Anzahl" aria-label="Anzahl" class="narrow"><input name="pval" inputmode="decimal" value="${p.value ? esc(amountToInput(p.value)) : ''}" placeholder="Wert CHF" aria-label="Wert in CHF" class="narrow"><button type="button" class="btn small" data-rm aria-label="Position entfernen">×</button></div>
   <div class="prow"><input name="pisin" value="${esc(p.isin || '')}" placeholder="ISIN" aria-label="ISIN" autocapitalize="characters" spellcheck="false"><input name="pgroup" value="${esc(p.group || '')}" list="dgroups" placeholder="Gruppe, z. B. Kinder" aria-label="Gruppe"><input name="pcur" value="${esc(p.currency || '')}" placeholder="CHF" aria-label="Währung" class="tiny"></div>
   <div class="prow"><input name="pnote" value="${esc(p.note || '')}" placeholder="Notiz" aria-label="Notiz"></div>${p.price ? `<small class="muted pinfo">Kurs ${p.priceNative ? esc(p.priceCur) + ' ' + p.priceNative.toFixed(2) + ' = CHF ' : 'CHF '}${money(p.price)}${p.priceDate ? ' vom ' + esc(formatDate(p.priceDate)) : ''}${p.priceSource ? ' · ' + esc(p.priceSource) : ''} (KI, ungeprüft)</small>` : ''}</div>`;
@@ -73,7 +74,8 @@ const posRow = (p = {}) => `<div class="pos" data-id="${esc(p.id || uid())}" dat
 export async function openPriceReview(positions, onApply) {
   const list = positions.filter((p) => p.name && p.qty > 0);
   if (!list.length) { toast('Es braucht Positionen mit Name und Anzahl.', 'err'); return; }
-  if (!ai.hasKey()) { toast('Zuerst unter Mehr → Einstellungen den KI-Schlüssel eingeben.', 'err'); return; }
+  if (eod.hasKey()) return openEodReview(list, onApply);
+  if (!ai.hasKey()) { toast('Zuerst unter Mehr → Einstellungen den KI-Schlüssel (oder den EODHD-Schlüssel) eingeben.', 'err'); return; }
   if (!localStorage.getItem(OK_PRICE)) {
     if (!await confirmDialog('Name, ISIN und Währung deiner Positionen gehen an Google (Gemini), und die KI sucht damit im Web nach Kursen. Anzahl und Werte gehen nicht mit. Für die Umrechnung in CHF holt die App EZB-Wechselkurse bei frankfurter.dev (nur Währungscodes). Du bekommst nur einen Vorschlag und bestätigst selbst. Die Kurse sind eine KI-Schätzung, keine amtlichen Kurse.', 'Verstanden', { title: 'Was an Google geht' })) return;
     localStorage.setItem(OK_PRICE, '1');
@@ -108,8 +110,51 @@ export async function openPriceReview(positions, onApply) {
         if (!row.querySelector('input.pick')?.checked) continue;
         const u = ups.find((x) => x.posId === row.dataset.id), v = parseAmount(row.querySelector('[name=v]').value);
         if (v == null || v < 0) { const e = res.querySelector('#pr-err'); e.textContent = 'Ungültiger Wert bei einer Position.'; e.hidden = false; return; }
-        out.push({ posId: u.posId, price: u.price, value: v, date: u.date, source: (knowledge ? 'KI-Wissen' : u.source), native: u.native, cur: u.cur });
+        out.push({ posId: u.posId, price: u.price, value: v, date: u.date, source: (knowledge ? 'KI-Wissen' : u.source), native: u.native, cur: u.cur, ticker: u.ticker });
       }
+      if (!out.length) { toast('Nichts gewählt.', 'err'); return; }
+      close(true); onApply(out);
+    });
+  }, { wide: true });
+}
+
+const OK_EOD = 'budget.eodhd.consent1';
+/** Kurse über EODHD (ISIN → Kurs), höchstens 15 Positionen pro Lauf, die ältesten zuerst. Immer erst Vorschlag. */
+async function openEodReview(list, onApply) {
+  if (!localStorage.getItem(OK_EOD)) {
+    if (!await confirmDialog('Die ISIN deiner Positionen und dein EODHD-Schlüssel gehen an eodhd.com, um Kurse zu holen. Anzahl und Werte gehen nicht mit. Für die Umrechnung in CHF holt die App EZB-Wechselkurse bei frankfurter.dev (nur Währungscodes). Du bekommst nur einen Vorschlag und bestätigst selbst. Weiter?', 'Weiter')) return;
+    localStorage.setItem(OK_EOD, '1');
+  }
+  const html = `<div id="pr-wait"><p>EODHD wird abgefragt …</p><div class="aibar" role="status"><span></span><i></i></div></div><div id="pr-res" hidden></div>`;
+  return modal('Kurse aktualisieren (EODHD)', html, async (d, close) => {
+    const wait = d.querySelector('#pr-wait'), res = d.querySelector('#pr-res');
+    const fail = (m) => { wait.innerHTML = `<p class="err">${esc(m)}</p><p class="muted">Du kannst die Werte auch von Hand eintragen, oder den EODHD-Schlüssel unter Einstellungen entfernen, dann nutzt die App wieder die KI-Suche.</p>`; };
+    let u; try { u = await eod.usage(); } catch (ex) { fail(ex.message); return; }
+    if (u.remaining < 1) { fail(`Das Tageslimit ist aufgebraucht (${u.used} von ${u.limit}). Morgen geht es weiter.`); return; }
+    const maxCalls = Math.min(15, u.remaining);
+    let r;
+    try { r = await eod.fetchPrices(list, { maxCalls, today: todayISO() }); } catch (ex) { fail(ex.message); return; }
+    let fx = {}, fxErr = '';
+    try { const need = r.json.kurse.map((k) => String(k.waehrung || '').toUpperCase().replace('GBX', 'GBP')).filter(Boolean); fx = (await fetchFx(need)).rates; } catch (exf) { fxErr = exf.message; }
+    const ups = mapPrices(r.json, list.filter((p) => r.json.kurse.some((k) => k.id === p.id)), fx);
+    wait.hidden = true; res.hidden = false;
+    const name = (id) => (list.find((x) => x.id === id) || {}).name || '';
+    const left = r.skipped.length, noIsin = r.noIsin.length;
+    res.innerHTML = `<div class="card fc"><b>Kurse von EODHD</b><p class="muted">Letzter Schlusskurs, nicht immer von heute. ${r.calls} Abrufe benutzt, heute noch ${Math.max(0, u.remaining - r.calls)} übrig.${fxErr ? ' ' + esc(fxErr) : ''}</p></div>
+      <div class="avl">${ups.map((x) => { const p = list.find((q) => q.id === x.posId); return `<div class="avr" data-id="${esc(x.posId)}"><label class="avn"><input type="checkbox" class="pick" ${x.none || !x.sure ? '' : 'checked'} ${x.none ? 'disabled' : ''} aria-label="Übernehmen"> <b>${esc(p.name)}</b><small class="muted"> ${esc(x.source)}${x.date ? ' · ' + esc(formatDate(x.date)) : ''}</small></label>${x.none ? '' : `<input name="v" inputmode="decimal" value="${esc(amountToInput(x.value))}" aria-label="Neuer Wert">`}<small class="${x.warning ? 'err' : 'muted'}">${esc(x.warning || '')}</small></div>`; }).join('') || '<p class="muted">Nichts gefunden.</p>'}</div>
+      ${Object.keys(r.notes).length ? `<ul class="warnl">${Object.entries(r.notes).map(([id, t]) => `<li>${esc(name(id))}: ${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${left ? `<p class="muted">${left} Positionen sind heute nicht mehr dran${r.stopped ? ' (' + esc(r.stopped) + ')' : ' (Tageslimit)'}. Morgen nochmals «Kurse aktualisieren», dann kommen die ältesten zuerst.</p>` : ''}
+      ${noIsin ? `<p class="muted">${noIsin} Positionen ohne ISIN wurden übersprungen. Trage die ISIN ein, dann klappt es.</p>` : ''}
+      <p class="err" id="pr-err" hidden></p><div class="actions"><span class="grow"></span><button type="button" class="btn primary" id="pr-go">Übernehmen</button></div>`;
+    res.querySelector('#pr-go').addEventListener('click', () => {
+      const out = [];
+      for (const row of res.querySelectorAll('.avr')) {
+        if (!row.querySelector('input.pick')?.checked) continue;
+        const x = ups.find((y) => y.posId === row.dataset.id), v = parseAmount(row.querySelector('[name=v]').value);
+        if (v == null || v < 0) { const e = res.querySelector('#pr-err'); e.textContent = 'Ungültiger Wert bei einer Position.'; e.hidden = false; return; }
+        out.push({ posId: x.posId, price: x.price, value: v, date: x.date, source: x.source, native: x.native, cur: x.cur, ticker: x.ticker });
+      }
+      // Ticker auch bei nicht übernommenen merken wäre Datenänderung ohne Bestätigung: nur bei Übernahme.
       if (!out.length) { toast('Nichts gewählt.', 'err'); return; }
       close(true); onApply(out);
     });
@@ -168,7 +213,7 @@ export function openDepotDialog(id) {
       const g = (n) => row.querySelector('[name=' + n + ']').value;
       const q = g('pqty').trim().replace(/['’\s]/g, '').replace(',', '.');
       const v = parseAmount(g('pval'));
-      return { id: row.dataset.id, name: g('pname').trim(), qty: q === '' || isNaN(+q) ? null : +q, value: v == null ? 0 : Math.abs(v), isin: g('pisin'), group: g('pgroup'), currency: g('pcur'), note: g('pnote'), price: +row.dataset.price || 0, priceDate: row.dataset.pdate, priceSource: row.dataset.psrc, priceNative: +row.dataset.pnat || 0, priceCur: row.dataset.pcurx || '' };
+      return { id: row.dataset.id, name: g('pname').trim(), qty: q === '' || isNaN(+q) ? null : +q, value: v == null ? 0 : Math.abs(v), isin: g('pisin'), group: g('pgroup'), currency: g('pcur'), note: g('pnote'), price: +row.dataset.price || 0, priceDate: row.dataset.pdate, priceSource: row.dataset.psrc, priceNative: +row.dataset.pnat || 0, priceCur: row.dataset.pcurx || '', eodTicker: row.dataset.etk || '' };
     });
     const sync = () => {
       const has = tb.querySelector('.pos');
@@ -185,7 +230,7 @@ export function openDepotDialog(id) {
         for (const u of ups) {
           const row = tb.querySelector(`.pos[data-id="${CSS.escape(u.posId)}"]`); if (!row) continue;
           row.querySelector('[name=pval]').value = amountToInput(u.value);
-          row.dataset.price = u.price; row.dataset.pdate = u.date || ''; row.dataset.psrc = u.source || ''; row.dataset.pnat = u.native && u.cur && u.cur !== 'CHF' ? u.native : ''; row.dataset.pcurx = u.native && u.cur && u.cur !== 'CHF' ? u.cur : '';
+          row.dataset.price = u.price; row.dataset.pdate = u.date || ''; row.dataset.psrc = u.source || ''; if (u.ticker) row.dataset.etk = u.ticker; row.dataset.pnat = u.native && u.cur && u.cur !== 'CHF' ? u.native : ''; row.dataset.pcurx = u.native && u.cur && u.cur !== 'CHF' ? u.cur : '';
         }
         sync();
         const w = dlg.querySelector('#d-warn'); w.textContent = ups.length + ' Kurse eingetragen (KI-Schätzung). Gespeichert wird erst mit «Speichern».'; w.hidden = false;
