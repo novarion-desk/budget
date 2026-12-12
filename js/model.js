@@ -166,6 +166,37 @@ export function addCategory(s, groupId, name) {
   s.categories.push(c);
   return c;
 }
+/** Unterpunkte einer Kategorie (nur Beschriftung für Buchungen, das Budget bleibt pro Kategorie). */
+export function getSubs(s, catId) {
+  const c = getCategory(s, catId);
+  return c && Array.isArray(c.subs) ? c.subs : [];
+}
+export function setSubs(s, catId, list) {
+  const c = getCategory(s, catId);
+  if (!c) throw new Error('Kategorie nicht gefunden.');
+  const seen = new Set(), out = [];
+  for (const raw of list || []) {
+    const n = String(raw || '').trim().slice(0, 40);
+    if (n && !seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); out.push(n); }
+  }
+  if (out.length) c.subs = out; else delete c.subs;   // ohne Unterpunkte bleibt das Feld weg (ältere Stände unverändert)
+  return out;
+}
+/** Summe pro Unterpunkt einer Kategorie im Monat (Ausgaben negativ, wie «Aktivität»). Nur Buchungen ohne Split. */
+export function subTotals(s, month, catId) {
+  const onBudget = new Set(s.accounts.filter((a) => a.onBudget).map((a) => a.id));
+  const sums = new Map();
+  for (const t of s.transactions) {
+    if (t.categoryId !== catId || t.splits || !onBudget.has(t.accountId) || monthOf(t.date) !== month) continue;
+    const k = t.sub || '';
+    sums.set(k, (sums.get(k) || 0) + t.amount);
+  }
+  const names = [...getSubs(s, catId)];
+  for (const k of sums.keys()) if (k && !names.includes(k)) names.push(k);   // alte Beschriftung, die nicht mehr in der Liste steht
+  const rows = names.map((name) => ({ name, activity: sums.get(name) || 0 }));
+  if (sums.has('')) rows.push({ name: '', activity: sums.get('') });
+  return rows;
+}
 export function renameGroup(s, id, name) {
   const g = s.groups.find((x) => x.id === id);
   name = String(name || '').trim();
@@ -258,7 +289,7 @@ export function deleteCategoryMoving(s, id, targetId) {
   if (used) {
     if (!targetId || targetId === id || !getCategory(s, targetId)) throw new Error('Bitte eine andere Kategorie wählen, in die alles verschoben wird.');
     for (const t of s.transactions) {
-      if (t.categoryId === id) t.categoryId = targetId;
+      if (t.categoryId === id) { t.categoryId = targetId; delete t.sub; }
       if (t.splits) t.splits.forEach((p) => { if (p.categoryId === id) p.categoryId = targetId; });
     }
     s.scheduled.forEach((x) => { if (x.categoryId === id) x.categoryId = targetId; });
@@ -391,7 +422,7 @@ function checkTxnBasics(s, { accountId, date, amount }) {
 }
 
 /** Normale Buchung (Ausgabe negativ, Einnahme positiv). Auf Budget-Konten ist eine Kategorie Pflicht (oder Split). */
-export function addTransaction(s, { accountId, date, payee = '', categoryId = null, memo = '', amount, splits = null, kind = 'normal', cleared = false }) {
+export function addTransaction(s, { accountId, date, payee = '', categoryId = null, memo = '', amount, splits = null, kind = 'normal', cleared = false, sub = '' }) {
   const account = checkTxnBasics(s, { accountId, date, amount });
   const sp = checkSplits(s, account, amount, splits);
   if (account.onBudget && !sp) {
@@ -404,6 +435,7 @@ export function addTransaction(s, { accountId, date, payee = '', categoryId = nu
     memo: String(memo || '').trim(), amount, splits: sp,
     transferAccountId: null, transferTxnId: null, kind
   };
+  if (sub && t.categoryId && !t.splits && getSubs(s, t.categoryId).includes(sub)) t.sub = sub;
   if (cleared) t.cleared = true;   // nur gesetzt, wenn abgeglichen: ältere Stände bleiben unverändert
   s.transactions.push(t);
   return t;
@@ -484,6 +516,9 @@ export function updateTransaction(s, id, patch) {
   if ('payee' in patch) t.payee = String(patch.payee || '').trim();
   if ('memo' in patch) t.memo = String(patch.memo || '').trim();
   if ('cleared' in patch) { if (patch.cleared) t.cleared = true; else delete t.cleared; }
+  // Unterpunkt nur, wenn er zur (neuen) Kategorie passt; bei Kategoriewechsel oder Split fällt er weg
+  const subWanted = 'sub' in patch ? patch.sub : t.sub;
+  if (subWanted && t.categoryId && !t.splits && getSubs(s, t.categoryId).includes(subWanted)) t.sub = subWanted; else delete t.sub;
   return t;
 }
 
