@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   emptyState, addAccount, addGroup, addCategory, addTransaction, addTransfer, addStartBalance, updateTransaction,
   deleteTransaction, setAssigned, moveMoney, computeBudget, monthView, budgetAccountsTotal, accountBalance,
-  getAssigned, validateDocument, migrate, INCOME, deleteCategory, previousMonthRows, applyPreviousMonth
+  getAssigned, previewSetAvailable, setAvailable, validateDocument, migrate, INCOME, deleteCategory, previousMonthRows, applyPreviousMonth
 } from '../js/model.js';
 import { parseAmount, formatAmount, parseDate, formatDate, addMonths, formatMonth } from '../js/format.js';
 import { decideSync } from '../js/syncdecision.js';
@@ -986,4 +986,44 @@ test('EODHD: Treffer wählen, Kurs lesen, Abrufe zählen, älteste zuerst', asyn
   globalThis.fetch = async () => ({ ok: false, status: 402, json: async () => ({}) });
   const r2 = await fetchPrices([pos[0]], { maxCalls: 5, today: '2026-12-12' });
   assert.equal(r2.json.kurse.length, 0); assert.ok(r2.stopped);
+});
+
+test('setAvailable: Zuteilung ändert sich um die Differenz, Konten und Gesamtgeld bleiben', () => {
+  const { s, giro, food } = setup();
+  addStartBalance(s, giro.id, 100000, '2026-01-01');
+  setAssigned(s, '2026-01', food.id, 30000);
+  const before = budgetAccountsTotal(s), txs = s.transactions.length;
+  const pv = previewSetAvailable(s, '2026-01', food.id, 45000);
+  assert.equal(pv.diff, 15000);
+  assert.equal(pv.toAssignAfter, monthView(s, '2026-01').toAssign - 15000);
+  assert.equal(setAvailable(s, '2026-01', food.id, 45000), 15000);
+  const v = monthView(s, '2026-01');
+  assert.equal(v.available[food.id], 45000);
+  assert.equal(getAssigned(s, '2026-01', food.id), 45000);
+  assert.equal(budgetAccountsTotal(s), before);
+  assert.equal(s.transactions.length, txs);
+  assertInvariant(s, '2026-01');
+  setAvailable(s, '2026-01', food.id, 10000);
+  assert.equal(getAssigned(s, '2026-01', food.id), 10000);
+  assertInvariant(s, '2026-01');
+});
+
+test('setAvailable: mit Ausgaben zählt Verfügbar inkl. Aktivität; gleicher Betrag ändert nichts', () => {
+  const { s, giro, food } = setup();
+  addStartBalance(s, giro.id, 100000, '2026-01-01');
+  setAssigned(s, '2026-01', food.id, 20000);
+  addTransaction(s, { accountId: giro.id, date: '2026-01-05', amount: -5000, categoryId: food.id });
+  assert.equal(monthView(s, '2026-01').available[food.id], 15000);
+  assert.equal(setAvailable(s, '2026-01', food.id, 15000), 0);
+  setAvailable(s, '2026-01', food.id, 25000);
+  assert.equal(getAssigned(s, '2026-01', food.id), 30000);
+  assert.throws(() => setAvailable(s, '2026-01', food.id, 1.5));
+  assertInvariant(s, '2026-01');
+});
+
+test('setAvailable: Warnung, wenn Zu verteilen negativ würde', () => {
+  const { s, giro, food } = setup();
+  addStartBalance(s, giro.id, 10000, '2026-01-01');
+  assert.ok(previewSetAvailable(s, '2026-01', food.id, 50000).toAssignAfter < 0);
+  assert.ok(previewSetAvailable(s, '2026-01', food.id, 5000).toAssignAfter >= 0);
 });
