@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.44
+- Tipp auf «Verfügbar» einer Kategorie: neuen Betrag eintippen. Die App rechnet die Differenz aus und ändert die Zuteilung des laufenden Monats um genau diesen Betrag. «Zu verteilen» sinkt oder steigt um dasselbe, Kontostände und Gesamtgeld bleiben gleich, es entsteht keine Buchung. Reicht «Zu verteilen» nicht, kommt vorher eine Warnung. Rückgängig geht. «Geld verschieben» ist weiter im selben Fenster erreichbar.
+- Hinweis im Fenster: Stimmt das Gesamtgeld nicht mit der Bank, beim Konto «Kontostand korrigieren» wählen.
+- «Reicht es bis Monatsende?» ist jetzt eine Zeile (antippen für Details) und sitzt unter der Budget-Tabelle. Cache `budget-v54`.
+
 ## 3.43
 - Aktienkurse über EODHD: In den Einstellungen gibst du einen eigenen, kostenlosen EODHD-Schlüssel ein (bleibt nur auf diesem Gerät). «Kurse aktualisieren» sucht dann über die ISIN den Ticker (wird gemerkt) und holt den letzten Schlusskurs. Der Gratis-Plan erlaubt 20 Abrufe pro Tag, die App nutzt höchstens 15, die ältesten Kurse zuerst; der Rest folgt am nächsten Tag. Unklare Währung wird als «Währung prüfen» angezeigt und nicht vorangehakt.
 - «Verbindung testen» zeigt den heutigen Verbrauch. Ohne Schlüssel bleibt die KI-Suche. Gesendet werden nur ISIN und Schlüssel. Cache `budget-v53`.

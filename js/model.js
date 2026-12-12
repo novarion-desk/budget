@@ -572,6 +572,22 @@ export function moveMoney(s, month, fromId, toId, cents) {
   setAssigned(s, month, toId, getAssigned(s, month, toId) + cents);
 }
 
+/**
+ * «Verfügbar» einer Kategorie direkt auf einen neuen Betrag setzen: Die Zuteilung des Monats ändert sich um genau die Differenz.
+ * Kontostände und Buchungen bleiben unverändert. Gibt { diff, toAssignAfter } zurück (toAssignAfter < 0 = Warnung nötig).
+ */
+export function previewSetAvailable(s, month, catId, newAvail) {
+  const v = monthView(s, month);
+  const diff = newAvail - (v.available[catId] || 0);
+  return { diff, toAssignAfter: v.toAssign - diff };
+}
+export function setAvailable(s, month, catId, newAvail) {
+  if (!Number.isInteger(newAvail)) throw new Error('Ungültiger Betrag.');
+  const { diff } = previewSetAvailable(s, month, catId, newAvail);
+  if (diff !== 0) setAssigned(s, month, catId, getAssigned(s, month, catId) + diff);
+  return diff;
+}
+
 // ---------------------------------------------------------------- Berechnung
 /**
  * Berechnet für alle Monate bis und mit `upTo` (aus Rohdaten):
