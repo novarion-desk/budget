@@ -337,3 +337,5 @@ pre.sent{white-space:pre-wrap;max-height:200px;overflow:auto;font-size:.7rem}
 
 .phdr{flex-wrap:wrap}.phdr .ptitle{flex:1 1 180px;min-width:0}
 @media (max-width:600px){.phdr .btn{flex:1 1 auto}.phdr .ptitle{flex-basis:calc(100% - 96px)}}
+.avt td,.avt th{padding:6px 4px;font-size:.85rem}.avt input[name=v]{min-width:0!important;width:76px!important;padding:6px;text-align:right}
+.avl{display:flex;flex-direction:column;gap:var(--s2)}.avr{display:flex;align-items:center;gap:var(--s3);padding:6px 0;border-bottom:1px solid var(--line,#0001)}.avn{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr;column-gap:var(--s2)}.avn small{grid-column:2}.avr input[name=v]{width:92px;text-align:right}.avall{display:block;margin:var(--s2) 0}

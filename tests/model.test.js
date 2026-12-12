@@ -693,3 +693,18 @@ test('Gemini: bei 404/429/Überlastung wird das nächste Modell versucht, Schlü
   await assert.rejects(() => ai.generate([{ text: 'x' }]), /Berechtigung/);
   ai._resetModels();
 });
+
+test('Schnitt: Durchschnitt der letzten Monate, aufgerundet, Monate vor der ersten Buchung zählen nicht', async () => {
+  const { averageSpending } = await import('../js/average.js');
+  const s = emptyState();
+  const a = addAccount(s, { name: 'P', type: 'checking', onBudget: true });
+  addStartBalance(s, a.id, 1000000, '2026-01-01');
+  const g = addGroup(s, 'G'); const c = addCategory(s, g.id, 'Essen'); const h = addCategory(s, g.id, 'Leer');
+  addTransaction(s, { accountId: a.id, date: '2026-10-03', payee: 'x', categoryId: c.id, amount: -40000 });
+  addTransaction(s, { accountId: a.id, date: '2026-11-03', payee: 'x', categoryId: c.id, amount: -45050 });
+  const r3 = averageSpending(s, '2026-12', 3);
+  assert.deepEqual(r3.months, ['2026-10', '2026-11']);       // September liegt vor der ersten Buchung
+  assert.equal(r3.rows.length, 1);
+  assert.equal(r3.rows[0].avg, 42525); assert.equal(r3.rows[0].suggested, 43000);
+  assert.equal(averageSpending(emptyState(), '2026-12').rows.length, 0);
+});
