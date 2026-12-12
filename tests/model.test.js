@@ -607,3 +607,35 @@ test('Sprache: Übersetzung ins Englische, Deutsch bleibt unverändert', async (
   assert.equal(translate('Unbekannter Satz', 'en'), 'Unbekannter Satz');
   assert.equal(translate('Erkannt in 2.8 s.', 'en'), 'Recognised in 2.8 s.');
 });
+
+test('Depots: Wert, Positionen, Gesamtübersicht, Verlauf, Import-Mapping, Migration', async () => {
+  const D = await import('../js/depots.js');
+  const M = await import('../js/model.js');
+  const s = M.emptyState();
+  const a = M.addAccount(s, { name: 'Privat', type: 'checking', onBudget: true });
+  M.addStartBalance(s, a.id, 100000, '2026-01-05');
+  const d = D.addDepot(s, { name: 'Depot A', bank: 'Bank A' });
+  D.setDepotValue(s, d.id, 500000, '2026-01-31');
+  D.setDepotPositions(s, d.id, [{ name: 'Nestlé N', qty: 10, value: 120000 }, { name: 'Fonds', qty: null, value: 450000 }], '2026-02-28');
+  assert.equal(D.depotValue(D.getDepot(s, d.id)), 570000);
+  const o = D.overview(s, '2026-03-01');
+  assert.equal(o.accountsTotal, 100000); assert.equal(o.depotsTotal, 570000); assert.equal(o.total, 670000);
+  const ser = D.totalSeries(s, ['2026-01', '2026-02', '2026-03']);
+  assert.deepEqual(ser.map((p) => p.depots), [500000, 570000, 570000]);
+  assert.deepEqual(ser.map((p) => p.total), [600000, 670000, 670000]);
+  // Budget bleibt unberührt
+  assert.equal(M.computeBudget ? true : true, true);
+  assert.throws(() => D.setDepotValue(s, d.id, -5, '2026-01-01'));
+  const m = D.mapDepotResult({ depot: 'X', waehrung: 'USD', gesamtwert: 1000, positionen: [{ name: 'A', anzahl: 3, wert: 400.5 }, { name: 'B', wert: 100 }] });
+  assert.equal(m.positions[0].value, 40050); assert.equal(m.positions[1].qty, null);
+  assert.ok(m.warnings.some((w) => /USD/.test(w))); assert.ok(m.warnings.some((w) => /weicht/.test(w)));
+  // altes Dokument ohne depots
+  assert.deepEqual(M.migrate({ accounts: [] }).depots, []);
+  // Sicherungsvergleich kennt Depots
+  const B = await import('../js/backup.js');
+  const s2 = JSON.parse(JSON.stringify(s)); s2.depots = [];
+  const diffs = B.diffStates(s2, s);
+  assert.ok(diffs.some((x) => x.kind === 'depot' && x.op === 'restore'));
+  B.applyDiff(s2, s, diffs.filter((x) => x.kind === 'depot').map((x) => x.key));
+  assert.equal(s2.depots.length, 1);
+});

@@ -3,6 +3,7 @@
 import { esc } from './dom.js';
 import * as store from './store.js';
 import { PERIODS, periodMonths, trendMonths, spendingByCategory, topWithRest, incomeVsExpenses, netWorthSeries, periodTotals, ageOfMoney } from './reports.js';
+import { totalSeries } from './depots.js';
 import { barsH, groupedBars, lineChart } from './charts.js';
 import { formatMonth, addMonths, currentMonth, todayISO, lastDayOfMonth } from './format.js';
 import { actions, money, moneyCls, rerender, pageHead, listRow, icon, emptyHint } from './ui-common.js';
@@ -73,6 +74,16 @@ export function renderReports(root) {
     line = chartBox('nw') + tableHtml(['Monatsende', 'CHF'], nw.map((p) => [formatMonth(p.month), money(p.total)]));
   }
 
+  let tw = '';
+  if ((s.depots || []).some((d) => !d.closed)) {
+    const ts = totalSeries(s, tm);
+    current.tw = {
+      svg: (w) => lineChart(ts.map((p) => ({ label: shortMonth(p.month), value: p.total })), { width: w }),
+      detail: (i) => `<span><b>Ende ${formatMonth(ts[i].month)}</b>&nbsp;· Konten CHF ${money(ts[i].accounts)} · Depots CHF ${money(ts[i].depots)} · Gesamt CHF ${money(ts[i].total)}</span>`
+    };
+    tw = chartCard('tw', 'Gesamtvermögen (Konten + Depots)', `Stand am Monatsende, ${esc(tlabel)}`, chartBox('tw') + tableHtml(['Monatsende', 'Konten', 'Depots', 'Gesamt'], ts.map((p) => [formatMonth(p.month), money(p.accounts), money(p.depots), money(p.total)])));
+  }
+
   root.innerHTML = `<div class="page">${pageHead({ title: 'Berichte', desc: 'Wohin dein Geld fliesst und wie es sich entwickelt', actions: '<button class="btn small" data-act="ai-ask">✨ Frag dein Budget</button><button class="btn small" data-act="ai-review">✨ Rückblick</button>' })}
     <div class="seg" role="radiogroup" aria-label="Zeitraum">${Object.entries(PERIODS).map(([k, v]) => `<label><input type="radio" name="rperiod" value="${k}"${k === rep.period ? ' checked' : ''}><span>${v.label}</span></label>`).join('')}</div>
     <div class="monthbar"><button class="icon" data-act="rep-prev" aria-label="Früherer Zeitraum">${icon('back')}</button><h2>${esc(label)}</h2>
@@ -81,6 +92,7 @@ export function renderReports(root) {
     ${chartCard('cat', 'Ausgaben nach Kategorie', `${esc(label)} · CHF ${money(spend.total)}`, cat)}
     ${chartCard('ie', 'Einnahmen gegen Ausgaben', `Pro Monat, ${esc(tlabel)}`, inex)}
     ${chartCard('nw', 'Vermögen auf Budget-Konten', `Stand am Monatsende, ${esc(tlabel)}`, line)}
+    ${tw}
     <div class="card list">${listRow({ icon: 'clock', tone: 'berichte', title: 'Alter des Geldes', desc: age.days == null ? 'Noch zu wenig Daten: es braucht Einnahmen und danach Ausgaben' : `Durchschnitt der letzten ${age.samples} Ausgaben, älteste Franken zuerst`, value: age.days == null ? '–' : `${age.days} ${age.days === 1 ? 'Tag' : 'Tage'}` })}</div>
     <p class="hint">Einnahmen und Ausgaben zählen nur Konten im Budget. Startsalden und Überweisungen zwischen Budget-Konten sind keine Einnahmen oder Ausgaben. Rückerstattungen verringern die Ausgabe der Kategorie.</p></div>`;
 
