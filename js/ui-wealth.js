@@ -5,13 +5,64 @@ import { todayISO, currentMonth, addMonths, parseAmount, amountToInput, formatDa
 import { accountBalance } from './model.js';
 import { actions, money, moneyCls, rerender, listRow, pageHead } from './ui-common.js';
 import { KINDS, isDebt, getItem, addItem, updateItem, deleteItem, setItemValue, wealthOverview, wealthSeries, houseCalc, ITEM_SCHEMA, itemPrompt, mapItemResult } from './wealth.js';
-import { lineChart } from './charts.js';
+import { lineChart, donut, barsH } from './charts.js';
+import { composition, depotMix, hasHistory } from './wealthmix.js';
 import * as ai from './ai.js';
 import { imageToJpeg } from './ui-ai.js';
 
 const OK = 'budget.ai.consent5';
 const SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 let series = [];
+const view = { scope: localStorage.getItem('budget.wealth.scope') || 'all', by: localStorage.getItem('budget.wealth.by') || 'class', shape: localStorage.getItem('budget.wealth.shape') || 'pie', sel: -1 };
+const keep = () => { localStorage.setItem('budget.wealth.scope', view.scope); localStorage.setItem('budget.wealth.by', view.by); localStorage.setItem('budget.wealth.shape', view.shape); };
+const BY = [['class', 'Anlageklasse'], ['currency', 'Währung'], ['depot', 'Depot'], ['group', 'Gruppe']];
+const SHAPES = [['pie', 'Kreis'], ['bars', 'Balken'], ['list', 'Liste']];
+const seg = (list, cur, act, key) => `<div class="mixbar seg" role="group">${list.map(([k, l]) => `<button type="button" class="segb${cur === k ? ' on' : ''}" data-act="${act}" data-${key}="${k}" aria-pressed="${cur === k}">${l}</button>`).join('')}</div>`;
+
+/** Abschnitt «Zusammensetzung»: Kreis, Balken oder Liste; Antippen zeigt die Posten dahinter. */
+function mixHtml(s) {
+  const c = composition(s, todayISO());
+  if (!c.slices.length) return '';
+  const dm = depotMix(s, view.by), isDep = view.scope === 'depots' && dm.slices.length;
+  const sl = isDep ? dm.slices : c.slices, total = isDep ? dm.total : c.total;
+  const scope = [['all', 'Gesamtvermögen'], ['depots', 'Depots']];
+  return `<section class="card chartcard" id="mix"><h2>Zusammensetzung</h2>
+    ${seg(scope, view.scope, 'mix-scope', 'v')}${isDep ? seg(BY, view.by, 'mix-by', 'v') : ''}${seg(SHAPES, view.shape, 'mix-shape', 'v')}
+    <div class="chartbox" id="mixchart" data-total="${total}"></div>
+    ${view.shape === 'bars' ? '' : `<ul class="mixleg" id="mixleg">${sl.map((x, i) => `<li data-i="${i}" tabindex="0" role="button"><span class="sw" style="background:var(--p${i % 8 + 1})"></span><span class="nm">${esc(x.label)}</span><span class="vl">CHF ${money(x.value)}<small>${Math.round(x.share * 100)} %</small></span></li>`).join('')}</ul>`}
+    <div class="mixdetail" id="mixdetail" aria-live="polite"><p class="muted">Tippe auf ein Stück oder eine Zeile für die Posten dahinter.</p></div>
+    ${!isDep && c.debtTotal ? `<p class="mixnote muted">Ohne Abzug von ${c.debts.map((d) => esc(d.label)).join(', ')} (CHF ${money(c.debtTotal)}). Nettovermögen: CHF ${money(c.net)}.</p>` : ''}
+    ${isDep && view.by === 'class' ? '<p class="mixnote muted">Die Anlageklasse schlägt die App aus dem Namen vor. Ändern kannst du sie bei jeder Position im Depot.</p>' : ''}</section>`;
+}
+function mixMount(root, s) {
+  const box = root.querySelector('#mixchart'); if (!box) return;
+  const c = composition(s, todayISO());
+  const dm = depotMix(s, view.by), isDep = view.scope === 'depots' && dm.slices.length;
+  const sl = isDep ? dm.slices : c.slices;
+  if (view.sel >= sl.length) view.sel = -1;
+  const w = Math.floor(box.clientWidth) || 320;
+  const draw = () => { box.innerHTML = view.shape === 'bars' ? barsH(sl.map((x) => ({ label: x.label + ' · ' + Math.round(x.share * 100) + ' %', value: x.value })), { width: w }) : view.shape === 'pie' ? donut(sl.map((x, i) => ({ label: x.label, value: x.value, c: i + 1 })), { width: w }) : ''; };
+  const show = (i) => {
+    view.sel = i;
+    box.querySelectorAll('.mark.sel').forEach((x) => x.classList.remove('sel'));
+    root.querySelectorAll('#mixleg li.sel').forEach((x) => x.classList.remove('sel'));
+    const svgEl = box.querySelector('svg'), m = box.querySelector(`.mark[data-i="${i}"]`);
+    if (svgEl) svgEl.classList.toggle('has-sel', !!m);
+    if (m) m.classList.add('sel');
+    const li = root.querySelector(`#mixleg li[data-i="${i}"]`); if (li) li.classList.add('sel');
+    const x = sl[i], d = root.querySelector('#mixdetail');
+    d.innerHTML = `<h3 class="sec">${esc(x.label)} <span>CHF ${money(x.value)} · ${Math.round(x.share * 100)} %</span></h3><table class="tbl pm"><tbody>${x.items.map((it) => `<tr><td>${esc(it.name)}${it.note ? `<br><small class="muted">${esc(it.note)}</small>` : ''}</td><td class="num">${money(it.value)}</td></tr>`).join('')}</tbody></table>`;
+  };
+  draw();
+  box.addEventListener('click', (e) => { const m = e.target.closest('.mark'); if (m) show(+m.dataset.i); });
+  box.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.mark')) { e.preventDefault(); show(+e.target.closest('.mark').dataset.i); } });
+  const leg = root.querySelector('#mixleg');
+  if (leg) { leg.addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) show(+li.dataset.i); }); leg.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { const li = e.target.closest('li'); if (li) { e.preventDefault(); show(+li.dataset.i); } } }); }
+  if (view.sel >= 0) show(view.sel);
+}
+actions['mix-scope'] = (el) => { view.scope = el.dataset.v; view.sel = -1; keep(); rerender.fn(); };
+actions['mix-by'] = (el) => { view.by = el.dataset.v; view.sel = -1; keep(); rerender.fn(); };
+actions['mix-shape'] = (el) => { view.shape = el.dataset.v; keep(); rerender.fn(); };
 
 const itemRow = (a) => listRow({ icon: isDebt(a.kind) ? 'down' : 'trend', tone: isDebt(a.kind) ? 'buchungen' : 'konten', title: esc(a.name), desc: [esc(a.institution || ''), a.rate != null ? a.rate + ' %' : '', a.dueDate ? 'fällig ' + esc(formatDate(a.dueDate)) : '', a.history.length ? 'Stand ' + esc(formatDate(a.history[a.history.length - 1].date)) : '', a.note ? esc(a.note) : ''].filter(Boolean).join(' · '), value: (isDebt(a.kind) ? '−' : '') + money(a.value), valueCls: isDebt(a.kind) ? 'neg' : '', act: 'open-item', id: a.id });
 
@@ -26,15 +77,17 @@ export function renderWealth(root) {
   root.innerHTML = `<div class="page">${pageHead({ title: 'Vermögen', desc: 'Alles zusammen, auch ausserhalb des Budgets', back: 'goto-accounts' })}
     ${has ? `<div class="card bal"><span>Nettovermögen</span><b class="${moneyCls(o.net)}">CHF ${money(o.net)}</b></div>
     <div class="stats" style="display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)"><div class="stat"><small>Aktiven</small><b>${money(o.assets)}</b></div><div class="stat"><small>Passiven</small><b class="${o.debts ? 'neg' : ''}">${o.debts ? '−' : ''}${money(o.debts)}</b></div></div>${bar}` : ''}
+    ${has ? mixHtml(s) : ''}
     <p><button class="btn primary" data-act="add-item">+ Posten</button> <button class="btn" data-act="goto-house">Was kann ich mir leisten?</button></p>
     <h2 class="sec">Aktiven <span>CHF ${money(o.assets)}</span></h2>
     <div class="card list">${listRow({ icon: 'konten', tone: 'konten', title: 'Konten', desc: 'Girokonten, Sparen, Bargeld', value: money(o.accounts), act: 'goto-accounts' })}${listRow({ icon: 'trend', tone: 'konten', title: 'Depots', desc: 'Aktien und Fonds', value: money(o.depots), act: 'goto-depots' })}</div>
     ${o.assetGroups.map(group).join('') || '<p class="muted">Noch kein Haus, keine PK und keine 3. Säule erfasst. Mit «+ Posten» legst du sie an, den Wert trägst du von Hand ein (mit «Stand per»).</p>'}
     <h2 class="sec">Passiven <span>CHF ${money(o.debts)}</span></h2>
     ${o.debtGroups.map(group).join('') || '<p class="muted">Keine Hypothek oder Schulden erfasst. Mehrere Hypothek-Tranchen legst du als einzelne Posten an.</p>'}
-    ${has ? `<section class="card chartcard"><h2>Verlauf Nettovermögen</h2><p class="pdesc">Stand am Monatsende, letzte 12 Monate. Posten ohne Verlauf zählen erst ab ihrem ersten «Stand per».</p><div class="chartbox" id="wchart"></div><p class="chart-detail" id="wdetail" aria-live="polite">Tippe auf einen Wert für den genauen Betrag.</p>
+    ${has && hasHistory(series) ? `<section class="card chartcard"><h2>Verlauf Nettovermögen</h2><p class="pdesc">Stand am Monatsende, letzte 12 Monate. Posten ohne Verlauf zählen erst ab ihrem ersten «Stand per».</p><div class="chartbox" id="wchart"></div><p class="chart-detail" id="wdetail" aria-live="polite">Tippe auf einen Wert für den genauen Betrag.</p>
       <details class="tview"><summary>Als Tabelle anzeigen</summary><table class="chk-table"><thead><tr><th>Monatsende</th><th class="num">Aktiven</th><th class="num">Passiven</th><th class="num">Netto</th></tr></thead><tbody>${series.map((p) => `<tr><td>${esc(formatMonth(p.month))}</td><td class="num">${money(p.assets)}</td><td class="num">${money(p.debts)}</td><td class="num">${money(p.net)}</td></tr>`).join('')}</tbody></table></details></section>` : ''}
     <p class="hint">Haus, PK, 3. Säule und Hypotheken trägst du von Hand ein, zum Beispiel einmal im Quartal. Sie verändern «Zu verteilen» im Budget nicht.</p></div>`;
+  mixMount(root, s);
   const box = root.querySelector('#wchart');
   if (box) {
     const draw = () => { box.innerHTML = lineChart(series.map((p) => ({ label: SHORT[+p.month.slice(5, 7) - 1], value: p.net })), { width: Math.floor(box.clientWidth) || 320 }); };

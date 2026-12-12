@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.51
+- Seite «Vermögen»: neuer Abschnitt «Zusammensetzung» mit Umschalter Kreis, Balken und Liste. Konten (auch ausserhalb des Budgets), Depots, Haus, Pensionskasse, 3. Säule und weiteres Vermögen; Hypothek und Schulden stehen als Hinweis darunter, mit Nettovermögen. Ein Stück oder eine Zeile antippen zeigt die Posten dahinter.
+- Umschalter «Depots»: Aufteilung der Depotpositionen nach Anlageklasse, Währung, Depot oder Gruppe (z. B. Kinder). Die Wahl wird auf dem Gerät gemerkt.
+- Neu pro Position: Anlageklasse (Aktien, Obligationen, Fonds / ETF, Immobilien, Gold / Rohstoffe, Liquidität, Andere). Ohne Wahl schlägt die App sie aus dem Namen vor (Bond, Gold, ETF …). Optionales neues Feld `assetClass`, kein Schema- oder Sync-Umbau; ältere Geräte behalten es.
+- Der Verlauf des Nettovermögens erscheint erst, wenn es mindestens zwei verschiedene Monatswerte gibt. Ringdiagramm neu in `js/charts.js`, Rechenteil in `js/wealthmix.js`. Cache `budget-v61`.
+
 ## 3.50
 - ISIN und Börsen-Symbol pro Position selbst eintragen und ändern: im Bearbeiten-Fenster des Depots hat jede Position jetzt beschriftete Felder (Name, Anzahl, Wert CHF, Whg., ISIN, Börsen-Symbol, Gruppe, Notiz). Ändert man die ISIN, wird ein vorgeschlagenes Symbol geleert, damit neu gesucht wird.
 - «Kurse aktualisieren»: pro Position eine klare Zeile, die Trefferauswahl ist lesbar (kurze Beschriftung, darunter Name, Börse, Währung, Typ, ISIN).
