@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.40.0 – Hausrechner: Nebenkosten und Tragbarkeit (2026-12-12)
+
+- **Kaufnebenkosten** (Vorgabe 4 %, einstellbar): werden aus Eigenmitteln bezahlt, der mögliche Kaufpreis ist (Eigenmittel + Hypothek) geteilt durch (1 + Nebenkosten). «Maximal (80 %)» rechnet die Nebenkosten mit ein.
+- **Tragbarkeit** (Faustregel, mit Bruttoeinkommen): kalkulatorischer Zins 5 % auf die Hypothek, Unterhalt 1 % vom Preis, Amortisation auf zwei Drittel des Preises in 15 Jahren; die jährlichen Kosten sollen höchstens ein Drittel des Einkommens sein. Zeigt Kosten pro Jahr und Monat, die Quote und das nötige Einkommen. Alle Annahmen sind änderbar.
+- Weitere Warnungen: Eigenmittel decken die Nebenkosten nicht; Tragbarkeit über 33 %. Alles klar als Faustregel gekennzeichnet, ändert nichts im Budget. Cache `budget-v50`.
+
 ## 3.39.0 – Hausrechner: Hypothek abziehen (2026-12-12)
 
 - Beim Posten «Haus» im Rechner «Was kann ich mir leisten?» gibt es den Schalter **«Hypothek abziehen»**: Dann zählt Hauswert minus bestehende Hypothek (alle Tranchen zusammen, vorbelegt) als Eigenmittel. Hauswert und Hypothek sind frei änderbar, zum Beispiel für einen erwarteten Verkaufspreis. Ohne Schalter zählt der volle Betrag wie bisher. Cache `budget-v49`.

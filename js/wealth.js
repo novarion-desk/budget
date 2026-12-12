@@ -108,17 +108,31 @@ export function mapItemResult(r) {
  * sources: [{use, amount (Rappen), pension (Vorsorgegeld: PK, 3. Säule), deduct?, debt? (bestehende Hypothek, wird bei deduct abgezogen)}], mortgage (neue Hypothek, Rappen).
  * Gibt {own, hardOwn (ohne Vorsorgegelder), mortgage, price, ltv (% Belehnung), maxMortgage80, warnings}. Faustregeln der Banken: Hypothek höchstens 80 %, mindestens 10 % hartes Eigenkapital.
  */
-export function houseCalc({ sources = [], mortgage = 0 } = {}) {
+export function houseCalc({ sources = [], mortgage = 0, costPct = 0, income = 0, rate = 5, upkeepPct = 1, amortYears = 15 } = {}) {
   // Haus: mit «Hypothek abziehen» zählt Wert minus bestehende Hypothek (nicht unter 0)
   const net = (x) => Math.max(0, (x.amount || 0) - (x.deduct ? (x.debt || 0) : 0));
   const used = sources.filter((x) => x.use).map((x) => ({ ...x, amount: net(x) })).filter((x) => x.amount > 0);
   const own = used.reduce((n, x) => n + x.amount, 0);
   const hardOwn = used.filter((x) => !x.pension).reduce((n, x) => n + x.amount, 0);
   const m = Math.max(0, Math.round(mortgage || 0));
-  const price = own + m;
+  const n = Math.max(0, Number(costPct) || 0) / 100;
+  // Kaufnebenkosten (Notar, Grundbuch, Handänderungssteuer) zahlst du aus Eigenmitteln, sie werden nicht finanziert: Eigenmittel + Hypothek = Preis × (1 + n)
+  const total = own + m, price = Math.round(total / (1 + n)), costs = total - price;
   const ltv = price > 0 ? m / price * 100 : 0;
   const warnings = [];
   if (price > 0 && ltv > 80.0001) warnings.push('Die Belehnung liegt bei ' + ltv.toFixed(1) + ' %. Banken geben üblicherweise höchstens 80 % des Kaufpreises als Hypothek.');
-  if (price > 0 && hardOwn < price * 0.1 - 0.5) warnings.push('Mindestens 10 % des Kaufpreises sollten nicht aus Pensionskasse oder 3. Säule stammen (übliche Bankregel). Hier sind es ' + (hardOwn / price * 100).toFixed(1) + ' %.');
-  return { own, hardOwn, mortgage: m, price, ltv, maxMortgage80: own * 4, warnings };
+  if (price > 0 && hardOwn - costs < price * 0.1 - 0.5) warnings.push('Mindestens 10 % des Kaufpreises sollten nicht aus Pensionskasse oder 3. Säule stammen (übliche Bankregel, nach Abzug der Nebenkosten). Hier sind es ' + (Math.max(0, hardOwn - costs) / price * 100).toFixed(1) + ' %.');
+  if (price > 0 && own - costs < 0) warnings.push('Die Eigenmittel decken die Kaufnebenkosten nicht.');
+  // Tragbarkeit (Faustregel der Banken): kalkulatorischer Zins auf die Hypothek, Unterhalt in % vom Preis, Amortisation auf 2/3 des Preises
+  // in amortYears Jahren; die jährlichen Kosten sollen höchstens ein Drittel des Bruttoeinkommens sein.
+  let afford = null;
+  if (price > 0 && income > 0) {
+    const interest = m * (Number(rate) || 0) / 100, upkeep = price * (Number(upkeepPct) || 0) / 100;
+    const amort = Math.max(0, m - price * 2 / 3) / Math.max(1, Number(amortYears) || 15);
+    const yearly = Math.round(interest + upkeep + amort);
+    const ratio = yearly / income * 100;
+    afford = { interest: Math.round(interest), upkeep: Math.round(upkeep), amort: Math.round(amort), yearly, monthly: Math.round(yearly / 12), ratio, ok: ratio <= 33.34, neededIncome: Math.round(yearly * 3) };
+    if (!afford.ok) warnings.push('Die Tragbarkeit liegt bei ' + ratio.toFixed(1) + ' % des Einkommens. Banken verlangen meist höchstens ein Drittel (33 %).');
+  }
+  return { own, hardOwn, mortgage: m, price, costs, total, ltv, maxMortgage80: Math.round(own * 0.8 / (0.2 + n)), afford, warnings };
 }

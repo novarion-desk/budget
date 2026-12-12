@@ -148,9 +148,16 @@ export function renderHouse(root) {
     <h2 class="sec">Hypothek</h2>
     <div class="card"><label class="f"><span>Hypothek (CHF)</span><input id="hc-m" inputmode="decimal" placeholder="0.00" value="${saved.mortgage ? esc(amountToInput(saved.mortgage)) : ''}"></label>
       <div class="actions wrap"><button type="button" class="btn" id="hc-max">Maximal (80 % Belehnung)</button></div></div>
+    <h2 class="sec">Nebenkosten und Tragbarkeit</h2>
+    <div class="card"><div class="row2"><label class="f"><span>Kaufnebenkosten (%)</span><input id="hc-c" inputmode="decimal" value="${esc(String(saved.costPct == null ? 4 : saved.costPct))}"></label>
+      <label class="f"><span>Bruttoeinkommen pro Jahr (CHF)</span><input id="hc-i" inputmode="decimal" placeholder="optional" value="${saved.income ? esc(amountToInput(saved.income)) : ''}"></label></div>
+      <details><summary class="muted">Annahmen der Tragbarkeit</summary><div class="row2"><label class="f"><span>Kalkulatorischer Zins (%)</span><input id="hc-r" inputmode="decimal" value="${esc(String(saved.rate == null ? 5 : saved.rate))}"></label>
+      <label class="f"><span>Unterhalt (% vom Preis)</span><input id="hc-u" inputmode="decimal" value="${esc(String(saved.upkeepPct == null ? 1 : saved.upkeepPct))}"></label></div>
+      <label class="f"><span>Amortisation auf 2/3 in (Jahren)</span><input id="hc-y" inputmode="decimal" value="${esc(String(saved.amortYears == null ? 15 : saved.amortYears))}"></label></details>
+      <p class="muted">Kaufnebenkosten (Notar, Grundbuch, Handänderungssteuer) sind je nach Kanton verschieden, oft 2 bis 5 %. Du zahlst sie aus Eigenmitteln.</p></div>
     <div class="card hcres" id="hc-res" aria-live="polite"></div>
     <div id="hc-warn"></div>
-    <p class="hint">Faustregeln, keine Beratung: Banken verlangen meist mindestens 20 % Eigenmittel, davon mindestens 10 % nicht aus PK oder 3. Säule. Nebenkosten (Notar, Grundbuch, Handänderungssteuer) und die Tragbarkeit (Zins, Amortisation, Unterhalt) sind hier nicht eingerechnet. Bitte mit deiner Bank klären.</p></div>`;
+    <p class="hint">Faustregeln, keine Beratung: Banken verlangen meist mindestens 20 % Eigenmittel, davon mindestens 10 % nicht aus PK oder 3. Säule. Die Tragbarkeit rechnet mit einem kalkulatorischen Zins (meist 5 %), Unterhalt und Amortisation auf zwei Drittel des Preises, höchstens ein Drittel des Bruttoeinkommens. Das sind Faustregeln, keine Zusage: Bitte mit deiner Bank klären.</p></div>`;
   root.innerHTML = html;
   const read = () => {
     const src = {}, list = [];
@@ -162,19 +169,22 @@ export function renderHouse(root) {
       const hn = row.querySelector('.hcn'); if (hn) hn.textContent = deduct ? 'Netto fürs Haus: CHF ' + money(Math.max(0, amount - debt)) + (debt > amount ? ' (Hypothek höher als der Wert)' : '') : '';
     }
     const mv = root.querySelector('#hc-m').value.trim() ? parseAmount(root.querySelector('#hc-m').value) : 0;
-    return { src, list, mortgage: mv == null || mv < 0 ? 0 : mv };
+    const num = (id, d) => { const v = Number(String(root.querySelector(id).value).replace(',', '.')); return isFinite(v) && v >= 0 && root.querySelector(id).value.trim() !== '' ? v : d; };
+    const iv = root.querySelector('#hc-i').value.trim() ? parseAmount(root.querySelector('#hc-i').value) : 0;
+    return { src, list, mortgage: mv == null || mv < 0 ? 0 : mv, costPct: num('#hc-c', 0), income: iv == null || iv < 0 ? 0 : iv, rate: num('#hc-r', 5), upkeepPct: num('#hc-u', 1), amortYears: num('#hc-y', 15) };
   };
   const upd = () => {
-    const { src, list, mortgage } = read();
-    const r = houseCalc({ sources: list, mortgage });
+    const st = read(), { src, list, mortgage } = st;
+    const r = houseCalc({ sources: list, mortgage, costPct: st.costPct, income: st.income, rate: st.rate, upkeepPct: st.upkeepPct, amortYears: st.amortYears });
     root.querySelector('#hc-res').innerHTML = `<div class="stats" style="display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)"><div class="stat"><small>Eigenmittel</small><b>CHF ${money(r.own)}</b></div><div class="stat"><small>Hypothek</small><b>CHF ${money(r.mortgage)}</b></div></div>
-      <p class="hcp">Möglicher Kaufpreis<b class="${r.price ? 'pos' : 'zero'}">CHF ${money(r.price)}</b></p><small class="muted">Belehnung ${r.price ? r.ltv.toFixed(1) : '0'} % · Eigenmittel ${r.price ? (r.own / r.price * 100).toFixed(1) : '0'} %</small>`;
+      <p class="hcp">Möglicher Kaufpreis<b class="${r.price ? 'pos' : 'zero'}">CHF ${money(r.price)}</b></p><small class="muted">Belehnung ${r.price ? r.ltv.toFixed(1) : '0'} % · Eigenmittel ${r.price ? (r.own / r.price * 100).toFixed(1) : '0'} % vom Preis${r.costs ? ' · Nebenkosten CHF ' + money(r.costs) + ' (aus Eigenmitteln)' : ''}</small>
+      ${r.afford ? `<div class="hcp"><span>Tragbarkeit (Faustregel)</span><b class="${r.afford.ok ? 'pos' : 'neg'}">${r.afford.ratio.toFixed(1)} % vom Einkommen</b><small class="muted">Jährlich CHF ${money(r.afford.yearly)} (monatlich CHF ${money(r.afford.monthly)}): Zins ${money(r.afford.interest)}, Unterhalt ${money(r.afford.upkeep)}, Amortisation ${money(r.afford.amort)}. Ziel höchstens 33 %. Dafür braucht es ein Einkommen von ca. CHF ${money(r.afford.neededIncome)}.</small></div>` : '<small class="muted">Mit Bruttoeinkommen siehst du die Tragbarkeit.</small>'}`;
     root.querySelector('#hc-warn').innerHTML = r.warnings.map((w) => `<div class="card fc bad"><p>${esc(w)}</p></div>`).join('');
-    try { localStorage.setItem(K_HOUSE, JSON.stringify({ src, mortgage })); } catch {}
+    try { localStorage.setItem(K_HOUSE, JSON.stringify({ src, mortgage, costPct: st.costPct, income: st.income, rate: st.rate, upkeepPct: st.upkeepPct, amortYears: st.amortYears })); } catch {}
     return r;
   };
   upd();
   root.addEventListener('input', upd); root.addEventListener('change', upd);
   const max = root.querySelector('#hc-max');
-  if (max) max.addEventListener('click', () => { const r = houseCalc({ sources: read().list, mortgage: 0 }); root.querySelector('#hc-m').value = amountToInput(r.maxMortgage80); upd(); });
+  if (max) max.addEventListener('click', () => { const st = read(), r = houseCalc({ sources: st.list, mortgage: 0, costPct: st.costPct }); root.querySelector('#hc-m').value = amountToInput(r.maxMortgage80); upd(); });
 }
