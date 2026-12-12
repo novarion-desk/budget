@@ -60,6 +60,16 @@ export function renderBudget(root) {
   const groups = [...s.groups].sort((a, b) => a.sort - b.sort);
   let rows = '';
   let tAsg = 0, tAct = 0, tAv = 0;
+  const sel = view.selected ? getCategory(s, view.selected) : null;
+  // Menü direkt unter der angetippten Zeile: die Zeile bleibt an ihrem Platz, ein zweiter Tipp schliesst das Menü wieder.
+  let barShown = false;
+  const selBar = (c) => { if (!sel || sel.id !== c.id || barShown) return ''; barShown = true; return `<div class="selbar card"><b>${esc(sel.name)}</b><span class="tools">
+        <button class="btn small" data-act="c-rename" data-id="${sel.id}">Umbenennen</button>
+        <button class="btn small" data-act="c-fav" data-id="${sel.id}">${(s.settings.favorites || []).includes(sel.id) ? '★ Favorit' : '☆ Favorit'}</button>
+        <button class="btn small" data-act="c-goal" data-id="${sel.id}">Ziel</button>
+        <button class="btn small" data-act="c-account" data-id="${sel.id}">Konto</button>
+        <button class="btn small danger" data-act="c-del" data-id="${sel.id}">Löschen</button>
+        <button class="btn small" data-act="sel-cat" data-id="">Schliessen</button></span></div>`; };
   const catRow = (c, pre = '') => {
     const a = v.assigned[c.id] || 0, ac = v.activity[c.id] || 0, av = v.available[c.id] || 0;
     const over = av < 0;
@@ -68,7 +78,7 @@ export function renderBudget(root) {
         <input class="amt" inputmode="decimal" data-fk="${pre}a-${c.id}" data-cat="${c.id}" aria-label="Zugewiesen ${esc(c.name)}" value="${a ? esc(amountToInput(a)) : ''}" placeholder="0.00">
         <span class="act ${moneyCls(ac)}" data-label="Aktivität">${ac ? money(ac) : '–'}</span>
         <button class="avail ${over ? 'neg' : av > 0 ? 'pos' : 'zero'}" data-act="move" data-id="${c.id}" data-label="Verfügbar" aria-label="Verfügbar ändern ${esc(c.name)}">${money(av)}</button>
-        ${c.goal && !c.hidden ? goalRowHtml({ ...goalStatus(s, m, c.id, v), category: c }) : ''}</div>`;
+        ${c.goal && !c.hidden ? goalRowHtml({ ...goalStatus(s, m, c.id, v), category: c }) : ''}</div>${selBar(c)}`;
   };
   const favs = (s.settings.favorites || []).map((id) => getCategory(s, id)).filter((c) => c && !c.hidden);
   if (favs.length) rows += `<div class="grow-h fav" role="row"><b>★ Favoriten</b><span></span><span></span><span></span></div>${favs.map((c) => catRow(c, 'f')).join('')}`;
@@ -86,12 +96,11 @@ export function renderBudget(root) {
         <input class="amt" inputmode="decimal" data-fk="a-${c.id}" data-cat="${c.id}" aria-label="Zugewiesen ${esc(c.name)}" value="${a ? esc(amountToInput(a)) : ''}" placeholder="0.00">
         <span class="act ${moneyCls(ac)}" data-label="Aktivität">${ac ? money(ac) : '–'}</span>
         <button class="avail ${over ? 'neg' : av > 0 ? 'pos' : 'zero'}" data-act="move" data-id="${c.id}" data-label="Verfügbar" aria-label="Verfügbar ändern ${esc(c.name)}">${money(av)}</button>
-        ${c.goal && !c.hidden ? goalRowHtml({ ...goalStatus(s, m, c.id, v), category: c }) : ''}</div>`;
+        ${c.goal && !c.hidden ? goalRowHtml({ ...goalStatus(s, m, c.id, v), category: c }) : ''}</div>${selBar(c)}`;
     }).join('');
     tAsg += ga; tAct += gc; tAv += gv;
     rows += `<div class="grow-h" role="row"><b>${esc(g.name)}</b><span>${money(ga)}</span><span>${money(gc)}</span><span>${money(gv)}</span></div>${crow}`;
   }
-  const sel = view.selected ? getCategory(s, view.selected) : null;
   const txs = txListHtml(s, { month: m, categoryId: view.selected, limit: 60, q: '' }, { compact: true });
   root.innerHTML = `<div class="split">
     <section class="pane budget">
@@ -106,13 +115,6 @@ export function renderBudget(root) {
       ${ageChip(s, m)}
       ${backupReminderHtml(s)}${reconcileReminderHtml(s)}
       ${goalSummaryHtml(gsum, m)}
-      ${sel ? `<div class="selbar card"><b>${esc(sel.name)}</b><span class="tools">
-        <button class="btn small" data-act="c-rename" data-id="${sel.id}">Umbenennen</button>
-        <button class="btn small" data-act="c-fav" data-id="${sel.id}">${(s.settings.favorites || []).includes(sel.id) ? '★ Favorit' : '☆ Favorit'}</button>
-        <button class="btn small" data-act="c-goal" data-id="${sel.id}">Ziel</button>
-        <button class="btn small" data-act="c-account" data-id="${sel.id}">Konto</button>
-        <button class="btn small danger" data-act="c-del" data-id="${sel.id}">Löschen</button>
-        <button class="btn small" data-act="sel-cat" data-id="">Schliessen</button></span></div>` : ''}
       <div class="tbl" role="table">
         <div class="thead" role="row"><span>Kategorie</span><span>Zugewiesen</span><span>Aktivität</span><span>Verfügbar</span></div>
         ${rows || '<div class="empty small"><p>Keine Kategorien. Unter Mehr → Kategorien anlegen.</p></div>'}
