@@ -61,7 +61,7 @@ export function renderAccounts(root) {
     ${off.length ? `<h2 class="sec">Ausserhalb des Budgets <span>CHF ${money(sum(off))}</span></h2><div class="card list">${off.map((a) => accRow(s, a)).join('')}</div>` : ''}
     ${closed.length ? `<h2 class="sec">Geschlossen</h2><div class="card list">${closed.map((a) => accRow(s, a)).join('')}</div>` : ''}
     ${planCardHtml(s)}
-    ${s.accounts.length ? '<p><button class="btn" data-act="goto-all">Alle Buchungen</button> <button class="btn" data-act="new-transfer">Überweisung erfassen</button></p>' : ''}</div>`;
+    ${s.accounts.length ? '<p><button class="btn" data-act="goto-all">Alle Buchungen</button> <button class="btn" data-act="new-transfer">Überweisung erfassen</button> <button class="btn" data-act="bank-import">Kontoauszug importieren</button></p>' : ''}</div>`;
 }
 
 export function renderAccount(root, id) {

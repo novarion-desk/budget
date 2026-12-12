@@ -17,6 +17,26 @@ async function copy(text, btn) {
   catch { const ta = btn.closest('.mbody').querySelector('textarea[readonly]'); const det = ta.closest('details'); det.open = true; ta.focus(); ta.select(); btn.textContent = 'Bitte von Hand kopieren'; }
 }
 
+/** Schritt 2: Prüfliste mit Haken und Einzelbearbeitung, «Zurück» und «Übernehmen». */
+export function mountReview({ s1, s2, close, prep, listHtml, collect, apply, doneText }) {
+  s2.innerHTML = listHtml(prep, store.get()) + `<p class="err" id="aerr" role="alert" hidden></p>
+    <div class="actions"><button type="button" class="btn" id="back">Zurück</button><span class="grow"></span><button type="button" class="btn primary" id="go">Übernehmen</button></div>`;
+  s1.hidden = true; s2.hidden = false;
+  const count = () => { const n = s2.querySelectorAll('input.pick:checked').length; s2.querySelector('#go').textContent = `Übernehmen (${n})`; s2.querySelector('#go').disabled = !n; };
+  s2.addEventListener('change', count); count();
+  s2.querySelector('#back').addEventListener('click', () => { s2.hidden = true; s1.hidden = false; });
+  s2.querySelector('#go').addEventListener('click', () => {
+    const picked = collect(prep, s2);
+    const aerr = s2.querySelector('#aerr'); aerr.hidden = true;
+    try {
+      let msg = '';
+      store.mutate((st) => { msg = apply(st, prep, picked); });
+      toast(msg || doneText, '', { label: 'Rückgängig', fn: () => store.undo() });
+      close(true); rerender.fn();
+    } catch (ex) { aerr.textContent = ex.message; aerr.hidden = false; }
+  });
+}
+
 /** Gemeinsamer Rahmen: Schritt 1 (Prompt + Einfügefeld), Schritt 2 (Liste). */
 function openImport({ title, intro, prompt, parse, listHtml, collect, apply, doneText }) {
   const html = `<div id="step1"><p class="muted">${intro}</p>
@@ -34,28 +54,34 @@ function openImport({ title, intro, prompt, parse, listHtml, collect, apply, don
       let prep;
       try { prep = parse(d.querySelector('[name=resp]').value, store.get()); }
       catch (ex) { err.textContent = ex.message; err.hidden = false; return; }
-      s2.innerHTML = listHtml(prep, store.get()) + `<p class="err" id="aerr" role="alert" hidden></p>
-        <div class="actions"><button type="button" class="btn" id="back">Zurück</button><span class="grow"></span><button type="button" class="btn primary" id="go">Übernehmen</button></div>`;
-      s1.hidden = true; s2.hidden = false;
-      const count = () => { const n = s2.querySelectorAll('input.pick:checked').length; s2.querySelector('#go').textContent = `Übernehmen (${n})`; s2.querySelector('#go').disabled = !n; };
-      s2.addEventListener('change', count); count();
-      s2.querySelector('#back').addEventListener('click', () => { s2.hidden = true; s1.hidden = false; });
-      s2.querySelector('#go').addEventListener('click', () => {
-        const picked = collect(prep, s2);
-        const aerr = s2.querySelector('#aerr'); aerr.hidden = true;
-        try {
-          let msg = '';
-          store.mutate((st) => { msg = apply(st, prep, picked); });
-          toast(msg || doneText, '', { label: 'Rückgängig', fn: () => store.undo() });
-          close(true); rerender.fn();
-        } catch (ex) { aerr.textContent = ex.message; aerr.hidden = false; }
-      });
+      mountReview({ s1, s2, close, prep, listHtml, collect, apply, doneText });
     });
   }, { wide: true });
 }
 
-const warn = (w) => (w.length ? `<div class="card"><ul class="warnl">${w.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
+const warn = (w) => (w && w.length ? `<div class="card"><ul class="warnl">${w.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
 const cents = (v) => { const c = parseAmount(String(v || '').replace(/CHF/i, '')); return c == null ? 0 : c; };
+
+/** Prüfliste für Buchungen (KI-Import und Bank-Import). */
+export const txReviewHtml = (p, s) => `${warn(p.warnings)}<div class="tblwrap"><table class="tbl pm aitbl"><thead><tr><th></th><th>Datum</th><th>Empfänger</th><th class="num">Betrag</th><th>Kategorie</th><th>Konto</th></tr></thead><tbody>${p.items.map((t) => `<tr data-key="${t.key}" class="${t.error ? 'bad' : ''}"><td><input type="checkbox" class="pick" ${t.error || t.duplicate ? '' : 'checked'} aria-label="Übernehmen"></td>
+      <td><input type="date" name="date" value="${esc(t.date)}"></td>
+      <td><input name="payee" value="${esc(t.payee)}">${t.duplicate ? '<br><small class="muted">gibt es schon (gleiches Datum, Betrag, Empfänger)</small>' : ''}${t.error ? `<br><small class="bad">${esc(t.error)}</small>` : ''}${t.categoryGuess && !t.categoryId ? `<br><small class="muted">Kategorie «${esc(t.categoryGuess)}» gibt es nicht</small>` : ''}</td>
+      <td class="num"><input name="amount" inputmode="decimal" value="${t.amount ? esc(amountToInput(t.amount)) : ''}"></td>
+      <td><select name="cat"><option value="">(keine)</option>${categoryOptions(s, t.categoryId, { income: true })}</select></td>
+      <td><select name="acc">${accountOptions(s, t.accountId)}</select></td></tr>`).join('')}</tbody></table></div>
+      <p class="muted">Ausgaben negativ, Einnahmen positiv. Doppelte sind nicht angehakt.</p>`;
+export const txReviewCollect = (p, root) => {
+      const keys = [];
+      root.querySelectorAll('tr[data-key]').forEach((tr) => {
+        const it = p.items.find((x) => x.key === tr.dataset.key);
+        it.date = tr.querySelector('[name=date]').value; it.payee = tr.querySelector('[name=payee]').value.trim();
+        const amt = parseAmount(tr.querySelector('[name=amount]').value); it.amount = amt == null ? 0 : amt;
+        it.categoryId = tr.querySelector('[name=cat]').value; it.accountId = tr.querySelector('[name=acc]').value;
+        it.error = !it.date ? 'Datum fehlt.' : !it.amount ? 'Betrag fehlt.' : '';
+        if (tr.querySelector('input.pick').checked) keys.push(it.key);
+      });
+      return keys;
+    };
 
 actions['aiimp-start'] = () => openImport({
   title: 'Start-Budget mit KI importieren',
@@ -92,25 +118,8 @@ actions['aiimp-tx'] = () => {
     intro: 'Hänge deine Zeilen (Kontoauszug, Liste, Notizen) hinten an den Prompt an. Der Prompt enthält deine Kategorien und Konten, damit die KI passende Namen wählt.',
     prompt: txPrompt(s0),
     parse: (t, s) => parseTxImport(t, s, { today: todayISO() }),
-    listHtml: (p, s) => `${warn(p.warnings)}<div class="tblwrap"><table class="tbl pm aitbl"><thead><tr><th></th><th>Datum</th><th>Empfänger</th><th class="num">Betrag</th><th>Kategorie</th><th>Konto</th></tr></thead><tbody>${p.items.map((t) => `<tr data-key="${t.key}" class="${t.error ? 'bad' : ''}"><td><input type="checkbox" class="pick" ${t.error || t.duplicate ? '' : 'checked'} aria-label="Übernehmen"></td>
-      <td><input type="date" name="date" value="${esc(t.date)}"></td>
-      <td><input name="payee" value="${esc(t.payee)}">${t.duplicate ? '<br><small class="muted">gibt es schon (gleiches Datum, Betrag, Empfänger)</small>' : ''}${t.error ? `<br><small class="bad">${esc(t.error)}</small>` : ''}${t.categoryGuess && !t.categoryId ? `<br><small class="muted">Kategorie «${esc(t.categoryGuess)}» gibt es nicht</small>` : ''}</td>
-      <td class="num"><input name="amount" inputmode="decimal" value="${t.amount ? esc(amountToInput(t.amount)) : ''}"></td>
-      <td><select name="cat"><option value="">(keine)</option>${categoryOptions(s, t.categoryId, { income: true })}</select></td>
-      <td><select name="acc">${accountOptions(s, t.accountId)}</select></td></tr>`).join('')}</tbody></table></div>
-      <p class="muted">Ausgaben negativ, Einnahmen positiv. Doppelte sind nicht angehakt.</p>`,
-    collect: (p, root) => {
-      const keys = [];
-      root.querySelectorAll('tr[data-key]').forEach((tr) => {
-        const it = p.items.find((x) => x.key === tr.dataset.key);
-        it.date = tr.querySelector('[name=date]').value; it.payee = tr.querySelector('[name=payee]').value.trim();
-        const amt = parseAmount(tr.querySelector('[name=amount]').value); it.amount = amt == null ? 0 : amt;
-        it.categoryId = tr.querySelector('[name=cat]').value; it.accountId = tr.querySelector('[name=acc]').value;
-        it.error = !it.date ? 'Datum fehlt.' : !it.amount ? 'Betrag fehlt.' : '';
-        if (tr.querySelector('input.pick').checked) keys.push(it.key);
-      });
-      return keys;
-    },
+    listHtml: txReviewHtml,
+    collect: txReviewCollect,
     apply: (st, p, keys) => `${applyTxImport(st, p.items, keys)} Buchungen übernommen.`,
     doneText: 'Übernommen.'
   });

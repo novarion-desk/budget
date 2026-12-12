@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.24.0 – Bank-Import (2026-12-12)
+
+- **Kontoauszug importieren** (Einstellungen und Konten-Seite): CSV (PostFinance, UBS, Raiffeisen, ZKB und ähnliche; Datum, Text, Betrag oder Belastung/Gutschrift, Metazeilen vor der Kopfzeile werden übersprungen) und **camt.053 (XML)**.
+- Die Kategorie wird aus deinen früheren Buchungen vorgeschlagen, Einnahmen kommen als «Einnahme», bereits vorhandene Buchungen (gleiches Konto, Datum, Betrag, Empfänger) sind nicht angehakt. Gleiche Prüfliste wie beim KI-Import: einzeln anpassen, erst bei «Übernehmen» gespeichert, mit Rückgängig. Die Datei bleibt auf dem Gerät. Cache `budget-v32`.
+
 ## 3.23.0 – Prognose «Reicht es bis Monatsende?» (2026-12-12)
 
 - **Budget-Seite (laufender Monat):** Karte «Reicht es bis Monatsende?» mit Ja/Knapp und der erwarteten Reserve auf den Budget-Konten. Pro Kategorie: Verfügbar gegen erwartete Ausgaben bis Monatsende, bei knappen Kategorien «reicht bis ca. 17.12.».

@@ -15,6 +15,7 @@ import { actions, nav, rerender, emptyHint, pageHead, listRow, icon, categoryOpt
 import { cloudCardHtml } from './ui-cloud.js';
 import { backupCardHtml } from './ui-backup.js';
 import { aiImportCardHtml } from './ui-aiimport.js';
+import { bankImportCardHtml } from './ui-bankimport.js';
 import { aiCardHtml } from './ui-ai.js';
 import { THEMES, getTheme, setTheme } from './theme.js';
 
@@ -47,7 +48,7 @@ export function renderMore(root) {
     <h2 class="sec">Von YNAB umsteigen</h2>
     <div class="card"><p class="muted">Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.</p>
       <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
-    <p class="muted center">Budget · Version 3.23 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.24 · ${s.transactions.length} Buchungen</p></div>`;
 }
 
 function changeLogHtml() {
@@ -68,6 +69,7 @@ export function renderSettings(root) {
     <div class="card"><p class="muted">Lohn-Regel: Wählst du bei einer Einnahme «Lohn», zählt sie immer für den Folgemonat bei «Zu verteilen». «Einnahme» zählt für den laufenden Monat.</p></div>
     ${aiCardHtml()}
     ${aiImportCardHtml()}
+    ${bankImportCardHtml()}
     ${cloudCardHtml()}
     <h2 class="sec">Abgleich über Google Drive (zusätzlich)</h2>
     <div class="card" id="drivecard"><p id="drivestatus">${esc(driveStatusText())}</p>
@@ -85,7 +87,7 @@ export function renderSettings(root) {
     </div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 3.23 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.24 · ${s.transactions.length} Buchungen</p></div>`;
   root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
   root.querySelector('#showage').addEventListener('change', (e) => store.mutate((st) => { st.settings.showAge = e.target.checked; }));
   store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });}
