@@ -11,6 +11,7 @@ import { renderBudget, bindBudgetInputs, bindSwipe } from './ui-budget.js';
 import { renderAccounts, renderAccount, renderAllTx } from './ui-accounts.js';
 import { renderMore, renderSettings, renderCategories, driveStatusText } from './ui-more.js';
 import { openTxDialog } from './ui-tx.js';
+import { renderDepots } from './ui-depots.js';
 import { openWizard } from './wizard.js';
 import { renderScheduled, maybePromptDue } from './ui-scheduled.js';
 import { renderReports } from './ui-reports.js';
@@ -34,11 +35,11 @@ function render() {
   const rkey = name + '/' + (arg || '');
   const scroll = rkey === lastRoute ? window.scrollY : 0; lastRoute = rkey;
   const paneScroll = view.querySelector('.pane.budget')?.scrollTop || 0;
-  const fn = { budget: renderBudget, konten: renderAccounts, konto: (r) => renderAccount(r, arg), buchungen: renderAllTx, mehr: renderMore, einstellungen: renderSettings, kategorien: renderCategories, geplant: renderScheduled, berichte: renderReports }[name] || renderBudget;
-  view.className = 'view v-' + (name in { budget: 1, konten: 1, konto: 1, buchungen: 1, mehr: 1, einstellungen: 1, kategorien: 1, geplant: 1, berichte: 1 } ? name : 'budget');
+  const fn = { budget: renderBudget, konten: renderAccounts, konto: (r) => renderAccount(r, arg), buchungen: renderAllTx, mehr: renderMore, einstellungen: renderSettings, kategorien: renderCategories, geplant: renderScheduled, berichte: renderReports, depots: renderDepots }[name] || renderBudget;
+  view.className = 'view v-' + (name in { budget: 1, konten: 1, konto: 1, buchungen: 1, mehr: 1, einstellungen: 1, kategorien: 1, geplant: 1, berichte: 1, depots: 1 } ? name : 'budget');
   view.innerHTML = ''; view._updateList = null;
   fn(view);
-  const active = { budget: 'budget', konten: 'konten', konto: 'konten', buchungen: 'buchungen', berichte: 'berichte', mehr: 'mehr', einstellungen: 'mehr', kategorien: 'mehr', geplant: 'mehr' }[name] || 'budget';
+  const active = { budget: 'budget', konten: 'konten', konto: 'konten', buchungen: 'buchungen', berichte: 'berichte', mehr: 'mehr', einstellungen: 'mehr', kategorien: 'mehr', geplant: 'mehr', depots: 'konten' }[name] || 'budget';
   document.body.dataset.area = active;
   $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === active));
   const fk = focusNext.key || keep; focusNext.key = '';
@@ -128,6 +129,14 @@ window.addEventListener('pagehide', () => store.flush());
 function maybeWizard() {
   if (!store.get().settings.wizardDone && store.isEmpty() && !document.querySelector('dialog[open]') && !document.getElementById('gate')) openWizard();
 }
+// Shortcut: «…/#neu» (App-Symbol lang drücken, Lesezeichen oder iOS-Kurzbefehl) öffnet gleich «Buchung erfassen»
+function shortcutNew() {
+  if (location.hash !== '#neu') return;
+  history.replaceState(null, '', location.pathname + location.search + '#budget');
+  render();
+  if (!document.getElementById('gate') && store.get().accounts.some((a) => !a.closed)) openTxDialog({ type: 'out' });
+}
+window.addEventListener('hashchange', shortcutNew);
 // ---- Start
 (async function start() {
   await store.init();
@@ -145,6 +154,7 @@ function maybeWizard() {
   if (!cloud.configured) maybeWizard();
   maybeCheck(true);
   maybePromptDue();
+  shortcutNew();
 })();
 
 initI18n();

@@ -639,3 +639,57 @@ test('Depots: Wert, Positionen, Gesamtübersicht, Verlauf, Import-Mapping, Migra
   B.applyDiff(s2, s, diffs.filter((x) => x.kind === 'depot').map((x) => x.key));
   assert.equal(s2.depots.length, 1);
 });
+
+test('Stichwörter (#Tags in der Notiz): erkennen, zählen, auswerten', async () => {
+  const T = await import('../js/tags.js');
+  assert.deepEqual(T.extractTags('Flug #Ferien, Hotel #ferien #Geschenk-Oma'), ['Ferien', 'Geschenk-Oma']);
+  assert.deepEqual(T.extractTags('kein#Tag und nichts'), []);
+  const s = emptyState();
+  const a = addAccount(s, { name: 'P', type: 'checking', onBudget: true });
+  const g = addGroup(s, 'G'); const c = addCategory(s, g.id, 'Reisen');
+  addTransaction(s, { accountId: a.id, date: '2026-07-02', payee: 'Flug', categoryId: c.id, memo: '#Ferien', amount: -30000 });
+  addTransaction(s, { accountId: a.id, date: '2026-07-05', payee: 'Hotel', categoryId: c.id, memo: 'Zimmer #ferien #Reise', amount: -50000 });
+  addTransaction(s, { accountId: a.id, date: '2026-08-05', payee: 'Eis', categoryId: c.id, memo: '#Ferien', amount: -500 });
+  assert.deepEqual(T.allTags(s).map((x) => x.tag + x.count), ['Ferien3', 'Reise1']);
+  const tt = T.tagTotals(s, ['2026-07']);
+  assert.deepEqual(tt.map((x) => [x.tag, x.amount, x.count]), [['Ferien', 80000, 2], ['Reise', 50000, 1]]);
+  assert.ok(T.hasTag({ memo: 'x #FERIEN' }, 'ferien'));
+});
+
+test('Gemini: Modelle nach Tempo ordnen, Fallback auf das nächste Modell', async () => {
+  const A = await import('../js/ai.js');
+  const g = ['generateContent'];
+  const r = A.rankModels([
+    { name: 'models/gemini-2.5-pro', supportedGenerationMethods: g }, { name: 'models/gemini-2.5-flash', supportedGenerationMethods: g },
+    { name: 'models/gemini-2.5-flash-lite', supportedGenerationMethods: g }, { name: 'models/gemini-flash-latest', supportedGenerationMethods: g },
+    { name: 'models/gemini-3.1-flash-lite-preview', supportedGenerationMethods: g }, { name: 'models/gemini-3.1-flash-lite', supportedGenerationMethods: g },
+    { name: 'models/gemini-2.5-flash-preview-tts', supportedGenerationMethods: g }, { name: 'models/gemini-embedding-001', supportedGenerationMethods: ['embedContent'] },
+    { name: 'models/gemini-2.5-flash-image', supportedGenerationMethods: g }
+  ]);
+  assert.deepEqual(r, ['gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.5-pro']);
+});
+
+test('Gemini: bei 404/429/Überlastung wird das nächste Modell versucht, Schlüsselfehler nicht', async () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  const ai = await import('../js/ai.js');
+  ai.setKey('k', ''); ai._resetModels(); ai._resetThink();
+  const tried = [];
+  const ok = { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'hallo' }] } }] }) };
+  globalThis.fetch = async (url) => {
+    if (/\/models\?/.test(url)) return { ok: true, status: 200, json: async () => ({ models: [{ name: 'models/gemini-3.1-flash-lite', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-2.5-flash-lite', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] }) };
+    const m = decodeURIComponent(/models\/([^:]+):/.exec(url)[1]); tried.push(m);
+    if (m === 'gemini-3.1-flash-lite') return { ok: false, status: 404, json: async () => ({ error: { message: 'not found' } }) };
+    if (m === 'gemini-2.5-flash-lite') return { ok: false, status: 503, json: async () => ({ error: { message: 'overloaded' } }) };
+    return ok;
+  };
+  assert.equal(await ai.generate([{ text: 'x' }]), 'hallo');
+  assert.deepEqual(tried, ['gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash']);
+  tried.length = 0;
+  await ai.generate([{ text: 'x' }]);
+  assert.deepEqual(tried, ['gemini-2.5-flash']);   // zuletzt funktionierendes zuerst
+  globalThis.fetch = async (url) => /\/models\?/.test(url) ? { ok: false, status: 500, json: async () => ({}) } : { ok: false, status: 403, json: async () => ({ error: { message: 'nope' } }) };
+  ai._resetModels();
+  await assert.rejects(() => ai.generate([{ text: 'x' }]), /Berechtigung/);
+  ai._resetModels();
+});

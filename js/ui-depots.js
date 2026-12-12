@@ -2,7 +2,7 @@
 import { esc, modal, toast, confirmDialog } from './dom.js';
 import * as store from './store.js';
 import { todayISO, parseAmount, amountToInput, formatDate } from './format.js';
-import { actions, money, moneyCls, rerender, listRow } from './ui-common.js';
+import { actions, money, moneyCls, rerender, listRow, pageHead } from './ui-common.js';
 import { addDepot, updateDepot, deleteDepot, setDepotValue, setDepotPositions, getDepot, overview, depotPrompt, DEPOT_SCHEMA, mapDepotResult } from './depots.js';
 import * as ai from './ai.js';
 import { imageToJpeg } from './ui-ai.js';
@@ -117,4 +117,10 @@ export function openDepotDialog(id) {
       store.mutate((st) => deleteDepot(st, d.id)); toast('Depot gelöscht.', '', { label: 'Rückgängig', fn: () => store.undo() }); close(true); rerender.fn();
     });
   });
+}
+
+/** Eigene Seite «Depots» (Gesamtübersicht, Liste, + Depot). */
+export function renderDepots(root) {
+  const s = store.get();
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Depots', desc: 'Aktien, Fonds und Portfolios', back: 'goto-accounts' })}${depotsCardHtml(s)}</div>`;
 }

@@ -10,7 +10,7 @@ const OK = 'budget.ai.consent';
 export function aiCardHtml() {
   const on = ai.hasKey();
   return `<h2 class="sec">KI-Assistent (Google Gemini)</h2>
-    <div class="card"><p>${on ? 'Schlüssel gespeichert (nur auf diesem Gerät). Modell: ' + esc(ai.getModel()) + '.' : 'Noch kein Schlüssel. Mit deinem eigenen Gemini-Schlüssel kann die App Buchungen aus Foto, Text oder Sprache ausfüllen.'}</p>
+    <div class="card"><p>${on ? 'Schlüssel gespeichert (nur auf diesem Gerät). Modell: ' + (ai.getModel() === ai.DEFAULT_MODEL ? 'automatisch (schnellstes zuerst, bei Fehler das nächste)' : esc(ai.getModel())) + '.' : 'Noch kein Schlüssel. Mit deinem eigenen Gemini-Schlüssel kann die App Buchungen aus Foto, Text oder Sprache ausfüllen.'}</p>
       <p class="muted">Der Schlüssel wird nie gesichert, nie abgeglichen und nie exportiert. Auf dem Handy deiner Frau trägst du ihn separat ein. Gesendet wird nur, was du gerade auslesen lässt, plus die Namen deiner Kategorien. Tipp: Setze in Google AI Studio ein Tageslimit für den Schlüssel.</p>
       <div class="actions wrap"><button class="btn primary" data-act="ai-key">${on ? 'Schlüssel ändern' : 'Schlüssel eingeben'}</button>${on ? '<button class="btn" data-act="ai-test">Testen</button><button class="btn danger" data-act="ai-clear">Entfernen</button>' : ''}</div></div>`;
 }
@@ -19,7 +19,7 @@ actions['ai-key'] = async () => {
   const r = await modal('Gemini-Schlüssel', `<form id="aik" data-autosave novalidate>
     <label class="f"><span>API-Schlüssel</span><input name="k" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ai.hasKey() ? '(gespeichert, leer lassen zum Behalten)' : 'AIza…'}" autofocus></label>
     <label class="f"><span>Modell</span><input name="m" value="${esc(ai.getModel())}" autocapitalize="off" spellcheck="false"></label>
-    <p class="hint">Den Schlüssel erstellst du in Google AI Studio. Standardmodell ist «${esc(ai.DEFAULT_MODEL)}».</p>
+    <p class="hint">Den Schlüssel erstellst du in Google AI Studio. Mit «auto» probiert die App die Gemini-Modelle von schnell nach langsam durch und nimmt das nächste, wenn eines nicht klappt. Ein eigener Modellname wird zuerst versucht.</p>
     <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Speichern</button></div></form>`,
     (d, close) => d.querySelector('#aik').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target; close({ k: f.k.value.trim(), m: f.m.value.trim() }); }));
   if (!r) return;

@@ -1,4 +1,5 @@
 // «Mehr»: Sicherung, Export/Import, Kategorienverwaltung, Demo-Daten.
+import { filter } from './ui-tx.js';
 import { esc, modal, toast, confirmDialog, choiceDialog, promptDialog, download, pickTextFile } from './dom.js';
 import * as store from './store.js';
 import * as sync from './sync.js';
@@ -42,6 +43,7 @@ export function renderMore(root) {
       ${listRow({ icon: 'buchungen', tone: 'buchungen', title: 'Alle Buchungen', desc: 'Liste, Suche und Filter', act: 'goto-tx' })}
       ${listRow({ icon: 'folder', tone: 'budget', title: 'Kategorien', desc: 'Gruppen, Kategorien und Sparziele verwalten', act: 'goto-categories' })}
       ${listRow({ icon: 'konten', tone: 'konten', title: 'Konten', desc: 'Konten verwalten und Überweisungen', act: 'goto-accounts' })}
+      ${listRow({ icon: 'trend', tone: 'konten', title: 'Depots und Portfolios', desc: 'Aktien und Fonds, Gesamtübersicht', act: 'goto-depots' })}
       ${listRow({ icon: 'calendar', tone: 'buchungen', title: 'Geplante Buchungen', desc: s.scheduled.length ? s.scheduled.length + ' Vorlagen' : 'Miete, Abos, Daueraufträge', value: due.length ? `<span class="badge">${due.length} fällig</span>` : '', act: 'goto-scheduled' })}
       ${listRow({ icon: 'check', tone: 'ok', title: 'Einstellungen', desc: 'KI-Schlüssel, Anmeldung und Abgleich, Sicherung, Darstellung', act: 'goto-settings' })}
       ${listRow({ icon: 'check', tone: 'ok', title: 'Einrichtungsassistent', desc: 'Konten, Startsalden und Verteilung (erneut) durchgehen', act: 'wizard' })}
@@ -49,7 +51,7 @@ export function renderMore(root) {
     <h2 class="sec">Von YNAB umsteigen</h2>
     <div class="card"><p class="muted">Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.</p>
       <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
-    <p class="muted center">Budget · Version 3.26 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.30 · ${s.transactions.length} Buchungen</p></div>`;
 }
 
 function changeLogHtml() {
@@ -81,6 +83,9 @@ export function renderSettings(root) {
       <p class="muted">Vor einem Import, Ersetzen oder Löschen legt die App den jetzigen Stand zur Sicherheit ab.</p></div>
     <h2 class="sec">Letzte Änderungen</h2>
     <div class="card" id="changelog">${changeLogHtml()}</div>
+    <h2 class="sec">Schnell erfassen als Shortcut</h2>
+    <div class="card"><p class="muted">Android: App-Symbol lange drücken, dann «Buchung erfassen». iPhone: Kurzbefehle-App → «Website öffnen» mit dem Link unten, als Symbol auf den Home-Bildschirm. Der Link öffnet direkt die Buchungsmaske.</p>
+      <div class="actions wrap"><button class="btn" data-act="copy-shortcut">Link kopieren</button></div></div>
     <h2 class="sec">Darstellung</h2>
     <div class="card">
       <div class="actions wrap"><span>Sprache</span><button class="btn${getLang() === 'de' ? ' primary' : ''}" data-act="lang-de">Deutsch</button><button class="btn${getLang() === 'en' ? ' primary' : ''}" data-act="lang-en">English</button></div>
@@ -89,7 +94,7 @@ export function renderSettings(root) {
     </div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 3.26 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.30 · ${s.transactions.length} Buchungen</p></div>`;
   root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
   root.querySelector('#showage').addEventListener('change', (e) => store.mutate((st) => { st.settings.showAge = e.target.checked; }));
   store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });}
@@ -97,7 +102,7 @@ export function renderSettings(root) {
 actions['lang-de'] = () => setLang('de');
 actions['lang-en'] = () => setLang('en');
 actions['goto-categories'] = () => nav.go('#kategorien');
-actions['goto-tx'] = () => nav.go('#buchungen');
+actions['goto-tx'] = () => { Object.assign(filter, { from: '', to: '', ids: null, label: '', tag: '' }); nav.go('#buchungen'); };
 actions['goto-settings'] = () => nav.go('#einstellungen');
 actions['ynab-import'] = async () => { const { openYnabImport } = await import('./ui-import.js'); if (await openYnabImport()) rerender.fn(); };
 actions['c-goal'] = (el) => openGoalDialog(el.dataset.id);
@@ -186,4 +191,9 @@ actions['c-group'] = async (el) => {
   const gid = await modal('In andere Gruppe verschieben', `<div class="actions col">${[...s.groups].sort((a, b) => a.sort - b.sort).filter((g) => g.id !== c.groupId).map((g) => `<button class="btn" data-v="${g.id}">${esc(g.name)}</button>`).join('')}</div>`,
     (d, close) => d.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) close(b.dataset.v); }));
   if (gid) attempt((st) => moveCategoryToGroup(st, c.id, gid));
+};
+
+actions['copy-shortcut'] = async (el) => {
+  const url = location.origin + location.pathname + '#neu';
+  try { await navigator.clipboard.writeText(url); toast('Link kopiert.'); } catch { toast(url); }
 };
