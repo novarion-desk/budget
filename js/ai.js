@@ -6,8 +6,8 @@ import { addMonths } from './format.js';
 const K_KEY = 'budget.ai.key', K_MODEL = 'budget.ai.model';
 export const DEFAULT_MODEL = 'auto';   // «auto»: schnellstes verfügbares Modell zuerst, bei Fehler das nächste
 const K_LIST = 'budget.ai.models', K_OK = 'budget.ai.lastok';
-// Notliste, falls die Modellliste von Google nicht geladen werden kann (schnellstes zuerst)
-export const STATIC_MODELS = ['gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+// Notliste nur, falls die Modellliste von Google nicht ladbar ist (wie im SEK Planer): neue Flash-Lite/Flash-Modelle, keine festen alten Namen
+export const STATIC_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'];
 const ls = () => (typeof localStorage === 'undefined' ? null : localStorage);
 export const getKey = () => (ls() && ls().getItem(K_KEY)) || '';
 export const getModel = () => (ls() && ls().getItem(K_MODEL)) || DEFAULT_MODEL;
@@ -18,58 +18,67 @@ export function setKey(key, model) {
   if (model && model.trim() && model.trim() !== DEFAULT_MODEL) l.setItem(K_MODEL, model.trim()); else l.removeItem(K_MODEL);
 }
 
-const SKIP = /tts|image|live|embed|computer|robotics|audio|transcribe|translate|banana|omni|veo|imagen|aqa|gemma|learnlm|thinking|exp(?!ress)/i;
-/** Modelle aus der Google-Liste (models: [{name, supportedGenerationMethods}]) nach Tempo ordnen: lite vor flash vor pro; Alias «-latest» und stabile vor Vorschau, neuere Version zuerst. */
+/**
+ * Modelle aus der Google-Liste (models: [{name, supportedGenerationMethods}]) für die automatische Reihe wählen und ordnen.
+ * Nur Flash-Lite und Flash (keine Pro, Bild, TTS, «-latest»-Alias), nur solche, die generateContent können.
+ * Gibt es Modelle ab Version 3, gelten nur diese (ältere werden von Google zurückgezogen, «no longer available»).
+ * Reihenfolge: Flash-Lite vor Flash (schneller), neuere Version zuerst, stabile vor Vorschau.
+ */
 export function rankModels(models) {
   const rows = [];
   for (const m of models || []) {
     const name = String(m.name || '').replace(/^models\//, '');
-    if (!/^gemini-/.test(name) || SKIP.test(name)) continue;
+    const x = /^gemini-(\d+(?:\.\d+)?)-(flash-lite|flash)(-preview(?:-[\w-]+)?)?$/.exec(name);
+    if (!x || /tts|image|live|embed|audio|thinking|exp/i.test(name)) continue;
     if (m.supportedGenerationMethods && !m.supportedGenerationMethods.includes('generateContent')) continue;
-    const tier = /lite/.test(name) ? 0 : /flash/.test(name) ? 1 : /pro/.test(name) ? 3 : 2;
-    const ver = parseFloat((name.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1]) || 99;   // «latest» = 99 (zeigt auf das neueste)
-    rows.push({ name, tier, ver, preview: /preview/.test(name) ? 1 : 0 });
+    rows.push({ name, ver: parseFloat(x[1]), tier: x[2] === 'flash-lite' ? 0 : 1, preview: x[3] ? 1 : 0 });
   }
-  rows.sort((a, b) => a.tier - b.tier || a.preview - b.preview || b.ver - a.ver || a.name.localeCompare(b.name));
-  return rows.map((r) => r.name);
+  const newer = rows.filter((r) => r.ver >= 3);
+  const use = newer.length ? newer : rows;
+  use.sort((a, b) => a.tier - b.tier || b.ver - a.ver || a.preview - b.preview || a.name.localeCompare(b.name));
+  return use.map((r) => r.name);
 }
-/** Reihenfolge der zu versuchenden Modelle: eigene Wahl, zuletzt erfolgreiches, dann die Liste. */
+/** Reihenfolge der zu versuchenden Modelle: eigene Wahl (falls es sie noch gibt), zuletzt erfolgreiches, dann die Liste von Google. */
 async function modelChain() {
   const l = ls(), chosen = l && l.getItem(K_MODEL), key = getKey();
   let list = [];
-  try { const c = JSON.parse((l && l.getItem(K_LIST)) || 'null'); if (c && Date.now() - c.at < 86400000 && c.list.length) list = c.list; } catch {}
+  try { const c = JSON.parse((l && l.getItem(K_LIST)) || 'null'); if (c && Date.now() - c.at < 6 * 3600000 && c.list.length) list = c.list; } catch {}
   if (!list.length && key) {
     try {
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': key } });
       if (r.ok) { list = rankModels((await r.json()).models); if (list.length && l) l.setItem(K_LIST, JSON.stringify({ at: Date.now(), list })); }
     } catch {}
   }
+  const base = list.length ? list : STATIC_MODELS;
   const ok = l && l.getItem(K_OK);
-  // Pro-Modelle gehören nicht in die automatische Reihe (langsam, im Gratis-Kontingent oft ohne Limit); nur auf ausdrücklichen Wunsch
-  const fast = (list.length ? list : STATIC_MODELS).filter((m) => !/pro/i.test(m) || m === chosen);
-  return [...new Set([chosen, ok && !/pro/i.test(ok) && list.includes(ok) ? ok : null, ...fast, ...STATIC_MODELS].filter(Boolean))].slice(0, 4);
+  const mine = chosen && (!list.length || list.includes(chosen) || /pro/i.test(chosen)) ? chosen : null;   // veraltete eigene Wahl wird übersprungen
+  return [...new Set([mine, ok && base.includes(ok) ? ok : null, ...base].filter(Boolean))].slice(0, 5);
 }
 export const _resetModels = () => { const l = ls(); if (l) { l.removeItem(K_LIST); l.removeItem(K_OK); } };
 
 /** Anfrage an Gemini. parts: [{text}] oder [{inline_data:{mime_type,data}}]. Mit schema kommt geparstes JSON zurück, sonst Text. */
 // Schnelle Aufgaben (Buchung auslesen, Suche) brauchen kein langes Nachdenken. Je nach Modell heisst die Einstellung anders:
-// zuerst thinkingLevel «minimal» (Gemini 3), dann thinkingBudget 0 (Gemini 2.5), sonst ohne. Die erste, die geht, wird gemerkt.
-const THINK_VARIANTS = [{ thinkingLevel: 'minimal' }, { thinkingBudget: 0 }, null];
+// zuerst thinkingLevel «low» (Gemini 3, wie im SEK Planer), dann thinkingBudget 0 (Gemini 2.5), sonst ohne. Die erste, die geht, wird gemerkt.
+const THINK_VARIANTS = [{ thinkingLevel: 'low' }, { thinkingBudget: 0 }, null];
 let thinkIdx = 0;
 export const _resetThink = () => { thinkIdx = 0; };
 
 export async function generate(parts, opts = {}) {
   const chain = await modelChain();
-  let last = null, tried = 0;
+  let last = null; const tried = [];
   for (let i = 0; i < chain.length; i++) {
     try {
-      tried++;
+      tried.push(chain[i]);
       const r = await generateModel(chain[i], parts, opts);
       const l = ls(); if (l) l.setItem(K_OK, chain[i]);
       return r;
-    } catch (e) { last = e; if (!e.modelFail || i === chain.length - 1) break; thinkIdx = 0; }
+    } catch (e) {
+      last = e;
+      if (e.gone) { const l = ls(); if (l) { l.removeItem(K_LIST); if (l.getItem(K_OK) === chain[i]) l.removeItem(K_OK); } }   // Liste beim nächsten Mal neu holen
+      if (!e.modelFail || i === chain.length - 1) break; thinkIdx = 0;
+    }
   }
-  if (last && last.modelFail && tried > 1) last.message += ' (' + tried + ' Modelle versucht)';
+  if (last && last.modelFail && tried.length > 1) { last.message += ' (' + tried.length + ' Modelle versucht: ' + tried.join(', ') + ')'; }
   throw last;
 }
 
@@ -107,10 +116,11 @@ async function generateOnce(parts, { schema = null, system = '', signal, maxToke
     try { msg = (await r.json()).error?.message || ''; } catch {}
     if (think && r.status === 400 && /think/i.test(msg)) { const er = new Error('thinking'); er.thinking = true; throw er; }
     if (r.status === 400 && /api key/i.test(msg)) throw new Error('Der KI-Schlüssel wird nicht akzeptiert. Bitte prüfen.');
-    if (r.status === 403) throw new Error('Der KI-Schlüssel hat keine Berechtigung (' + (msg || '403') + ').');
-    const fail = (m) => { const er = new Error(m); er.modelFail = true; er.model = model; er.googleMsg = msg; er.status = r.status; throw er; };
+    const gone = r.status !== 429 && r.status < 500 && /no longer|deprecat|retired|discontinu|not found|not available/i.test(msg);   // Modell von Google zurückgezogen
+    const fail = (m) => { const er = new Error(m); er.modelFail = true; er.gone = gone || r.status === 404; er.model = model; er.googleMsg = msg; er.status = r.status; throw er; };
+    if (r.status === 403 && !gone) throw new Error('Der KI-Schlüssel hat keine Berechtigung (' + (msg || '403') + ').');
     const g = msg ? ' Google meldet: «' + msg.replace(/\s+/g, ' ').slice(0, 220) + '»' : '';
-    if (r.status === 404) fail('Das KI-Modell «' + model + '» gibt es nicht.' + g);
+    if (r.status === 404 || gone) fail('Das KI-Modell «' + model + '» gibt es nicht.' + g);
     if (r.status === 429) fail('Google lehnt die Anfrage wegen Limit oder Kontingent ab (Modell «' + model + '»).' + g);
     if (r.status >= 500) fail('Das KI-Modell «' + model + '» ist gerade überlastet (' + r.status + ').' + g);
     if (r.status === 400 && /model|not supported|unsupported|schema|response_mime|tool|search|ground/i.test(msg)) fail('Das KI-Modell «' + model + '» kann das nicht.' + g);

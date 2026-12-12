@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.35.1 – KI-Modelle repariert (2026-12-12)
+
+- **Behoben:** Google hat «gemini-2.5-flash-lite» für neue Nutzer abgeschaltet, deshalb lieferten alle KI-Funktionen (z. B. «Kurse aktualisieren») nichts. Die App holt die Modellliste jetzt bei Google (alle 1000 Einträge) und nimmt nur Modelle, die `generateContent` können: neue Flash-Lite zuerst, dann Flash (ab Version 3, wie im SEK Planer). Feste alte Namen und «-latest»-Alias sind entfernt, nur eine neue Notliste (3.5/3.1) greift, wenn die Liste nicht ladbar ist.
+- Ein zurückgezogenes Modell («no longer available», auch bei Status 400/403/404) führt zum nächsten Modell, die Liste wird dann neu geholt. Eine veraltete eigene Modellwahl wird übersprungen.
+- Die Fehlermeldung nennt alle versuchten Modelle. Gilt für alle KI-Funktionen. Cache `budget-v45`.
+
 ## 3.35.0 – Kurse reparieren, Währung in CHF (2026-12-12)
 
 - **«Kurse aktualisieren»**: Meldet Google ein Limit, zeigt die App jetzt Googles echte Meldung (statt nur «KI-Limit erreicht»). Es werden höchstens 4 schnelle Modelle versucht (kein Pro mehr in der Auto-Kette).
