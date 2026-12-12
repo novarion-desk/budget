@@ -326,3 +326,4 @@ pre.sent{white-space:pre-wrap;max-height:200px;overflow:auto;font-size:.7rem}
 @media (min-width:900px){.nav-plus{display:none}}
 
 .aitbl input:not([type=checkbox]),.aitbl select{width:100%;min-width:70px;font:inherit}.aitbl td{vertical-align:top}.tblwrap{overflow-x:auto}tr.bad td{background:var(--badbg)}.mono{font-family:ui-monospace,monospace;font-size:.75rem;width:100%}.warnl{margin:0;padding-left:var(--s4)}
+.fc{border-left:4px solid var(--ok)}.fc.bad{border-left-color:var(--bad)}.fc p{margin:var(--s2) 0}.fcl{margin:0 0 var(--s2);padding-left:var(--s4);font-size:var(--fs-s)}

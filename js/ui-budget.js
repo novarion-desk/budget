@@ -9,9 +9,24 @@ import { filter, txListHtml, openTxDialog } from './ui-tx.js';
 import { goalStatus, goalSummary } from './goals.js';
 import { goalRowHtml, goalSummaryHtml, ctx as goalCtx } from './ui-goals.js';
 import { dueScheduled } from './scheduled.js';
+import { forecastMonth } from './forecast.js';
 import { todayISO } from './format.js';
 
 export const view = { month: currentMonth(), selected: '' };
+
+/** Prognose «Reicht es bis Monatsende?» für den laufenden Monat. */
+function forecastHtml(s, m) {
+  if (m !== currentMonth()) return '';
+  const f = forecastMonth(s, todayISO());
+  if (!f.categories.length) return '';
+  const o = f.overall, d = (n) => String(n).padStart(2, '0');
+  const verdict = o.ok ? `Ja. Nach den erwarteten Ausgaben bleiben auf den Budget-Konten ca. <b>CHF ${money(o.reserve)}</b>.` : `Knapp. Bis Monatsende fehlen ca. <b>CHF ${money(-o.reserve)}</b>.`;
+  const risk = f.atRisk.slice(0, 5).map((c) => `<li><b>${esc(c.name)}</b>: ${c.runOutDay ? `reicht bis ca. ${d(c.runOutDay)}.${m.slice(5, 7)}.` : 'Termine übersteigen das Budget'}, am Monatsende CHF ${money(c.projectedEnd)}</li>`).join('');
+  const rows = f.categories.map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${money(c.available)}</td><td class="num">${money(c.expected)}</td><td class="num ${moneyCls(c.projectedEnd)}">${money(c.projectedEnd)}</td></tr>`).join('');
+  return `<div class="card fc ${o.ok ? 'ok' : 'bad'}"><b>Reicht es bis Monatsende?</b><p>${verdict}</p>${risk ? `<ul class="fcl">${risk}</ul>` : ''}
+    <details><summary class="muted">Alle Kategorien (${f.daysLeft} Tage übrig)</summary><table class="tbl pm"><thead><tr><th></th><th class="num">Verfügbar</th><th class="num">Erwartet</th><th class="num">Am Ende</th></tr></thead><tbody>${rows}</tbody></table></details>
+    <small class="muted">Schätzung: bisheriges Tempo bei variablen Kategorien plus noch geplante Buchungen.</small></div>`;
+}
 
 function rtaBox(v) {
   const t = v.toAssign;
@@ -87,6 +102,7 @@ export function renderBudget(root) {
       ${due.length ? `<button class="banner" data-act="open-due">${due.length === 1 ? '1 geplante Buchung ist' : due.length + ' geplante Buchungen sind'} fällig. Jetzt prüfen</button>` : ''}
       ${rtaBox(v)}
       ${ageChip(s, m)}
+      ${forecastHtml(s, m)}
       ${goalSummaryHtml(gsum, m)}
       ${sel ? `<div class="selbar card"><b>${esc(sel.name)}</b><span class="tools">
         <button class="btn small" data-act="c-rename" data-id="${sel.id}">Umbenennen</button>
