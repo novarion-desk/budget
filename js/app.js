@@ -128,6 +128,14 @@ window.addEventListener('pagehide', () => store.flush());
 function maybeWizard() {
   if (!store.get().settings.wizardDone && store.isEmpty() && !document.querySelector('dialog[open]') && !document.getElementById('gate')) openWizard();
 }
+// Shortcut: «…/#neu» (App-Symbol lang drücken, Lesezeichen oder iOS-Kurzbefehl) öffnet gleich «Buchung erfassen»
+function shortcutNew() {
+  if (location.hash !== '#neu') return;
+  history.replaceState(null, '', location.pathname + location.search + '#budget');
+  render();
+  if (!document.getElementById('gate') && store.get().accounts.some((a) => !a.closed)) openTxDialog({ type: 'out' });
+}
+window.addEventListener('hashchange', shortcutNew);
 // ---- Start
 (async function start() {
   await store.init();
@@ -145,6 +153,7 @@ function maybeWizard() {
   if (!cloud.configured) maybeWizard();
   maybeCheck(true);
   maybePromptDue();
+  shortcutNew();
 })();
 
 initI18n();
