@@ -1,8 +1,8 @@
 // Konten: Übersicht, Kontoansicht mit Buchungen, Alle Buchungen, Konto anlegen/bearbeiten.
 import { esc, modal, toast, confirmDialog } from './dom.js';
 import * as store from './store.js';
-import { addAccount, updateAccount, addStartBalance, accountBalance, pendingTotal, mainAccount, setMainAccount, getAccount, ACCOUNT_TYPES, setCategoryAccount, accountPlan, reconcileInfo, setCleared, correctBalance, markReconciled, INCOME } from './model.js';
-import { parseAmount, todayISO, currentMonth } from './format.js';
+import { addAccount, updateAccount, addStartBalance, accountBalance, pendingTotal, mainAccount, setMainAccount, getAccount, ACCOUNT_TYPES, setCategoryAccount, accountPlan, reconcileInfo, setCleared, correctBalance, markReconciled, INCOME, accountSwitchInfo, setAccountOnBudget, monthView } from './model.js';
+import { parseAmount, todayISO, currentMonth, formatMonth } from './format.js';
 import { actions, money, moneyCls, categoryOptions, reconcileReminderHtml, emptyHint, typeLabel, nav, rerender, pageHead, listRow } from './ui-common.js';
 import { depotsCardHtml } from './ui-depots.js';
 import { filter, txBrowserHtml, bindTxBrowser, openTxDialog } from './ui-tx.js';
@@ -97,6 +97,31 @@ actions['new-transfer'] = (el) => openTxDialog({ accountId: el.dataset.acc, type
 actions['add-account'] = () => openAccountDialog();
 actions['edit-account'] = (el) => openAccountDialog(el.dataset.id);
 
+/** Umstellen «im Budget» / «ausserhalb» bei einem Konto mit Buchungen: zeigt die Folgen für «Zu verteilen», fragt ggf. die Kategorie für Überweisungen. */
+async function confirmSwitch(s, a, toOn) {
+  const i = accountSwitchInfo(s, a.id), m = currentMonth();
+  if (i.splits) { toast('Auf diesem Konto gibt es Split-Buchungen. Bitte zuerst die Splits auflösen.', 'err'); return null; }
+  const needCat = !toOn && i.transfers > 0;
+  const probe = structuredClone(s);
+  try { setAccountOnBudget(probe, a.id, toOn, needCat ? (s.categories[0] && s.categories[0].id) : null); } catch { /* Vorschau */ }
+  const before = monthView(s, m).toAssign, after = monthView(probe, m).toAssign;
+  const html = `<form id="swf" novalidate>
+    <p>${toOn ? `«${esc(a.name)}» wird ins Budget aufgenommen: Das Geld auf dem Konto (CHF ${money(i.balance)}) zählt als «Zu verteilen». ` : `«${esc(a.name)}» wird ausserhalb des Budgets geführt: Das Geld auf dem Konto (CHF ${money(i.balance)}) wird nicht mehr verteilt. `}Kontostand und Beträge der Buchungen bleiben gleich, nur ihre Kategorie ändert sich (${i.count} Buchungen). Das Konto zählt weiter im Vermögen.</p>
+    <p><b>Zu verteilen (${formatMonth(m)}):</b> CHF ${money(before)} → CHF ${money(after)}</p>
+    ${needCat ? `<label class="f"><span>Kategorie für ${i.transfers} Überweisung${i.transfers === 1 ? '' : 'en'} zu Budget-Konten (CHF ${money(-i.transferSum)} aus dem Budget geflossen)</span><select name="cat"><option value="">Bitte wählen …</option>${categoryOptions(s, '', { income: false })}</select></label>` : ''}
+    <p class="err" id="swerr" hidden></p>
+    <div class="actions"><button type="button" class="btn" id="swno">Abbrechen</button><span class="grow"></span><button class="btn primary" type="submit">Umstellen</button></div></form>`;
+  return modal(toOn ? 'Ins Budget aufnehmen' : 'Ausserhalb des Budgets führen', html, (d, close) => {
+    d.querySelector('#swno').addEventListener('click', () => close(null));
+    d.querySelector('#swf').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cat = needCat ? e.target.elements.cat.value : null;
+      if (needCat && !cat) { const p = d.querySelector('#swerr'); p.textContent = 'Bitte eine Kategorie wählen, z. B. «Sparen».'; p.hidden = false; return; }
+      close({ cat });
+    });
+  });
+}
+
 /** Konto anlegen oder bearbeiten. */
 export function openAccountDialog(id) {
   const s = store.get();
@@ -105,7 +130,7 @@ export function openAccountDialog(id) {
   const html = `<form id="af" data-autosave novalidate>
     <label class="f"><span>Name</span><input name="name" value="${esc(a ? a.name : '')}" placeholder="z. B. Privat" required autofocus></label>
     <label class="f"><span>Typ</span><select name="type">${Object.entries(ACCOUNT_TYPES).map(([k, v]) => `<option value="${k}"${a && a.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-    <label class="chk"><input type="checkbox" name="onBudget" ${!a || a.onBudget ? 'checked' : ''} ${hasTx ? 'disabled' : ''}><span>Im Budget (Geld auf diesem Konto wird verteilt)${hasTx ? ' – nicht mehr änderbar, da Buchungen vorhanden sind' : ''}</span></label>
+    <label class="chk"><input type="checkbox" name="onBudget" ${!a || a.onBudget ? 'checked' : ''} ><span>Im Budget (Geld auf diesem Konto wird verteilt)</span></label>
     ${!a || !a.closed ? `<label class="chk"><input type="checkbox" name="main" ${a && mainAccount(s)?.id === a.id ? 'checked' : ''}><span>Hauptkonto (wird beim Erfassen vorgewählt)</span></label>` : ''}
     ${a ? '' : '<label class="f"><span>Aktueller Kontostand (CHF)</span><input name="balance" inputmode="decimal" placeholder="0.00"></label><p class="muted">Wird als «Startsaldo» von heute gebucht.</p>'}
     <p class="err" id="aferr" hidden></p>
@@ -113,18 +138,27 @@ export function openAccountDialog(id) {
   return modal(a ? 'Konto bearbeiten' : 'Konto hinzufügen', html, (d, close) => {
     const f = d.querySelector('#af');
     const err = (t) => { const p = d.querySelector('#aferr'); p.textContent = t; p.hidden = false; };
-    f.addEventListener('submit', (e) => {
+    f.addEventListener('submit', async (e) => {
       e.preventDefault();
       let bal = 0;
+      let switchCat = null;
+      if (a && hasTx && f.elements.onBudget.checked !== a.onBudget) {
+        const r = await confirmSwitch(store.get(), a, f.elements.onBudget.checked);
+        if (!r) return;
+        switchCat = r.cat;
+      }
       if (f.elements.balance && f.elements.balance.value.trim()) { bal = parseAmount(f.elements.balance.value); if (bal == null) return err('Ungültiger Kontostand.'); }
       try {
         store.mutate((st) => {
-          if (a) updateAccount(st, a.id, { name: f.elements.name.value, type: f.elements.type.value, ...(hasTx ? {} : { onBudget: f.elements.onBudget.checked }) });
+          if (a) {
+            updateAccount(st, a.id, { name: f.elements.name.value, type: f.elements.type.value, ...(hasTx ? {} : { onBudget: f.elements.onBudget.checked }) });
+            if (hasTx && f.elements.onBudget.checked !== a.onBudget) setAccountOnBudget(st, a.id, f.elements.onBudget.checked, switchCat);
+          }
           else { const n = addAccount(st, { name: f.elements.name.value, type: f.elements.type.value, onBudget: f.elements.onBudget.checked }); if (bal) addStartBalance(st, n.id, bal, todayISO()); if (f.elements.main && f.elements.main.checked) setMainAccount(st, n.id); return; }
           if (f.elements.main && f.elements.main.checked) setMainAccount(st, a.id);
         });
       } catch (x) { return err(x.message); }
-      toast('Gespeichert.'); close(true);
+      if (a && hasTx) toast('Gespeichert.', '', { label: 'Rückgängig', fn: () => store.undo() }); else toast('Gespeichert.'); close(true);
     });
     const c = d.querySelector('#close-acc');
     if (c) c.addEventListener('click', async () => {

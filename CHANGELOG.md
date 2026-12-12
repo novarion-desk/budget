@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.47
+- Konto bearbeiten: «Im Budget» lässt sich jetzt auch mit Buchungen ändern. Ein Konto ausserhalb des Budgets (z. B. «Sparen») zählt weiter im Vermögen, aber nicht bei «Zu verteilen» und «Verfügbar». Vor dem Umstellen zeigt die App, wie sich «Zu verteilen» ändert (vorher → nachher).
+- Beträge und Kontostände bleiben gleich, nur die Kategorie der Buchungen ändert sich. Überweisungen zu Budget-Konten werden beim Wegnehmen zu einer Ausgabe in einer Kategorie deiner Wahl (z. B. «Sparen»). Rückgängig geht. Konten mit Split-Buchungen lassen sich nicht umstellen. Cache `budget-v57`.
+
 ## 3.46
 - Fix «Kontostand korrigieren»: Die Korrektur geht jetzt standardmässig nach «Zu verteilen» (Einnahme-Kategorie). Mehr Geld als gebucht erhöht «Zu verteilen», fehlendes Geld senkt es. Vorher landete der Betrag in der Kategorie «Nicht erfasst», dort stieg nur «Verfügbar», und «Zu verteilen» blieb gleich. Wer will, wählt weiter eine Kategorie.
 - Alte Korrekturen: Liegen Korrekturbuchungen in «Nicht erfasst», zeigt die Budget-Seite einen Knopf «Nach Zu verteilen verschieben». Nur die Kategorie der Buchung wechselt, nichts wird gelöscht, Rückgängig geht. Das gilt auch für Korrekturen aus dem Start-Budget-Import (Aktualisieren). Cache `budget-v56`.

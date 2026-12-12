@@ -1087,3 +1087,40 @@ test('Alte Korrekturen aus «Nicht erfasst» nach «Zu verteilen» verschieben',
   assertInvariant(s, '2026-12');
   assert.equal(M.moveCorrectionsToIncome(s).count, 0);   // zweimal tut nichts
 });
+
+test('Konto auch mit Buchungen ausserhalb des Budgets führen (und zurück)', async () => {
+  const M = await import('../js/model.js');
+  const s = emptyState();
+  const giro = addAccount(s, { name: 'Giro', type: 'checking', onBudget: true });
+  const spar = addAccount(s, { name: 'Sparen', type: 'savings', onBudget: true });
+  const g = addGroup(s, 'G'); const sparCat = addCategory(s, g.id, 'Sparen');
+  addStartBalance(s, giro.id, 100000, '2026-12-01');
+  addStartBalance(s, spar.id, 3996600, '2026-12-01');
+  addTransfer(s, { fromAccountId: giro.id, toAccountId: spar.id, date: '2026-12-05', amount: 20000 });
+  assert.equal(M.monthView(s, '2026-12').toAssign, 4096600);
+  const info = M.accountSwitchInfo(s, spar.id);
+  assert.equal(info.count, 2); assert.equal(info.transfers, 1); assert.equal(info.balance, 4016600);
+  assert.throws(() => M.setAccountOnBudget(s, spar.id, false), /Kategorie/);   // Überweisung braucht eine Kategorie
+  assert.equal(M.setAccountOnBudget(s, spar.id, false, sparCat.id), 2);
+  // Sparen zählt nicht mehr bei «Zu verteilen»; 200 sind als Ausgabe in «Sparen» aus dem Budget geflossen
+  const v = M.monthView(s, '2026-12');
+  assert.equal(v.toAssign, 100000); assert.equal(v.available[sparCat.id], -20000);
+  assert.equal(M.accountBalance(s, spar.id), 4016600);          // Kontostand unverändert
+  assert.equal(M.budgetAccountsTotal(s), 80000);
+  assertInvariant(s, '2026-12');
+  assert.equal(M.getAccount(s, spar.id).onBudget, false);
+  // zurück ins Budget: Startsaldo wird wieder Einnahme, Überweisung wieder kategorielos
+  M.setAccountOnBudget(s, spar.id, true);
+  assert.equal(M.monthView(s, '2026-12').toAssign, 4096600);
+  assertInvariant(s, '2026-12');
+  assert.equal(M.setAccountOnBudget(s, spar.id, true), 0);       // schon so: nichts zu tun
+});
+
+test('Konto umstellen: Split-Buchungen verhindern es', async () => {
+  const M = await import('../js/model.js');
+  const { s, giro, food, fun } = setup();
+  addStartBalance(s, giro.id, 100000, '2026-01-01');
+  addTransaction(s, { accountId: giro.id, date: '2026-01-05', amount: -3000, splits: [{ categoryId: food.id, amount: -1000 }, { categoryId: fun.id, amount: -2000 }] });
+  assert.throws(() => M.setAccountOnBudget(s, giro.id, false), /Split/);
+  assert.equal(M.getAccount(s, giro.id).onBudget, true);
+});
