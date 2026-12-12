@@ -18,7 +18,7 @@ import { backupCardHtml, bindBackupCard } from './ui-backup.js';
 import { aiImportCardHtml } from './ui-aiimport.js';
 import { getLang, setLang } from './i18n.js';
 import { bankImportCardHtml } from './ui-bankimport.js';
-import { aiCardHtml } from './ui-ai.js';
+import { aiCardHtml, eodCardHtml } from './ui-ai.js';
 import { THEMES, getTheme, setTheme } from './theme.js';
 
 const fmtTime = (iso) => { if (!iso) return 'noch nie'; const d = new Date(iso); return d.toLocaleDateString('de-CH') + ' ' + d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }); };
@@ -52,7 +52,7 @@ export function renderMore(root) {
     <h2 class="sec">Von YNAB umsteigen</h2>
     <div class="card"><p class="muted">Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.</p>
       <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
-    <p class="muted center">Budget · Version 3.42 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.43 · ${s.transactions.length} Buchungen</p></div>`;
 }
 
 function changeLogHtml() {
@@ -72,6 +72,7 @@ export function renderSettings(root) {
   root.innerHTML = `<div class="page">${pageHead({ title: 'Einstellungen', desc: 'KI, Konto, Sicherung und Darstellung an einem Ort' })}
     <div class="card"><p class="muted">Lohn-Regel: Wählst du bei einer Einnahme «Lohn», zählt sie immer für den Folgemonat bei «Zu verteilen». «Einnahme» zählt für den laufenden Monat.</p></div>
     ${aiCardHtml()}
+    ${eodCardHtml()}
     ${aiImportCardHtml()}
     ${bankImportCardHtml()}
     ${cloudCardHtml()}
@@ -96,7 +97,7 @@ export function renderSettings(root) {
     </div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 3.42 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.43 · ${s.transactions.length} Buchungen</p></div>`;
   root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
   root.querySelector('#rcmonths').addEventListener('change', (e) => store.mutate((st) => { st.settings.reconcileMonths = +e.target.value; st.settings.reconcileSnooze = ''; }));
   bindBackupCard(root);

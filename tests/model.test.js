@@ -963,3 +963,27 @@ test('KI-Import Start-Budget: pro Zeile Neu anlegen, Aktualisieren oder Nichts t
   assert.equal(accountBalance(s, a.id, '2026-12-12'), 150000);
   m.applyStartImport(s, prep, { [pr.key]: 'skip' }, { today: '2026-12-12', month: '2026-12' });
 });
+
+test('EODHD: Treffer wählen, Kurs lesen, Abrufe zählen, älteste zuerst', async () => {
+  const { pickListing, pickClose, fetchPrices, setKey } = await import('../js/eodhd.js');
+  const hit = pickListing([{ Code: 'NESN', Exchange: 'SW', Currency: 'CHF', isPrimary: true, Name: 'Nestle' }, { Code: 'NSRGY', Exchange: 'US', Currency: 'USD', Name: 'ADR' }], 'CHF');
+  assert.equal(hit.ticker, 'NESN.SW'); assert.equal(hit.cur, 'CHF');
+  assert.equal(pickListing([], ''), null);
+  assert.deepEqual(pickClose([{ date: '2026-12-10', close: 90 }, { date: '2026-12-11', close: 91.5 }]), { date: '2026-12-11', close: 91.5 });
+  const store = {}; globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } };
+  setKey('KEY');
+  const urls = [];
+  globalThis.fetch = async (u) => { urls.push(String(u)); const ok = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (String(u).includes('/search/')) return ok([{ Code: 'NESN', Exchange: 'SW', Currency: 'CHF', isPrimary: true }]);
+    return ok([{ date: '2026-12-11', close: 90 }]); };
+  const pos = [{ id: 'a', isin: 'CH0038863350', priceDate: '2026-12-01', currency: 'CHF' }, { id: 'b', isin: 'CH0012005267', priceDate: '2026-11-01', eodTicker: 'NOVN.SW', currency: 'CHF' }, { id: 'c', isin: 'US0378331005', priceDate: '2026-10-01' }, { id: 'd', name: 'ohne' }];
+  const r = await fetchPrices(pos, { maxCalls: 3, today: '2026-12-12' });
+  assert.equal(r.calls, 3);
+  assert.deepEqual(r.json.kurse.map((k) => k.id), ['c', 'b']);
+  assert.equal(r.tickers.c, 'NESN.SW');
+  assert.deepEqual(r.skipped, ['a']); assert.deepEqual(r.noIsin, ['d']);
+  assert.ok(urls.some((u) => u.includes('NOVN.SW')) && urls.every((u) => u.includes('api_token=KEY')));
+  globalThis.fetch = async () => ({ ok: false, status: 402, json: async () => ({}) });
+  const r2 = await fetchPrices([pos[0]], { maxCalls: 5, today: '2026-12-12' });
+  assert.equal(r2.json.kurse.length, 0); assert.ok(r2.stopped);
+});
