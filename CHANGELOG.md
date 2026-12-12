@@ -1,10 +1,17 @@
 # Changelog
 
+## 3.36.0 – Depot-Import per Text, Währung pro Aktie (2026-12-12)
+
+- **«Text einfügen»** im Depot-Dialog: Positionen aus E-Banking, PDF oder Excel einfügen. Tabellen mit Tabulator oder Semikolon und Kopfzeile (Name, ISIN, Anzahl, Währung, Wert) werden ohne KI gelesen, sonst geht der Text nur auf Knopfdruck an Gemini (mit Zustimmungsfenster).
+- **Vorschlagsliste** für Text und Screenshot: Haken, Währung und Wert änderbar, gespeichert wird erst mit «Übernehmen» und «Speichern».
+- **Währung pro Position** wird gelesen (Spalte oder Bild), nie auf CHF geraten. Fremdwährungen werden mit EZB-Kurs in CHF umgerechnet. Ist die Währung nicht lesbar oder nur aus der ISIN geschätzt, steht «Währung prüfen» und die Zeile ist nicht vorangehakt.
+- Kurs-Vorschlag: weicht die Währung der KI von der Position ab, wird «Währung prüfen» gezeigt und die Zeile nicht vorangehakt. Cache `budget-v46`.
+
 ## 3.35.1 – KI-Modelle repariert (2026-12-12)
 
 - **Behoben:** Google hat «gemini-2.5-flash-lite» für neue Nutzer abgeschaltet, deshalb lieferten alle KI-Funktionen (z. B. «Kurse aktualisieren») nichts. Die App holt die Modellliste jetzt bei Google (alle 1000 Einträge) und nimmt nur Modelle, die `generateContent` können: neue Flash-Lite zuerst, dann Flash (ab Version 3, wie im SEK Planer). Feste alte Namen und «-latest»-Alias sind entfernt, nur eine neue Notliste (3.5/3.1) greift, wenn die Liste nicht ladbar ist.
 - Ein zurückgezogenes Modell («no longer available», auch bei Status 400/403/404) führt zum nächsten Modell, die Liste wird dann neu geholt. Eine veraltete eigene Modellwahl wird übersprungen.
-- Die Fehlermeldung nennt alle versuchten Modelle. Gilt für alle KI-Funktionen. Cache `budget-v45`.
+- Die Fehlermeldung nennt alle versuchten Modelle. Gilt für alle KI-Funktionen. Cache `budget-v46`.
 
 ## 3.35.0 – Kurse reparieren, Währung in CHF (2026-12-12)
 

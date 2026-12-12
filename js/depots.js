@@ -120,15 +120,19 @@ export function mapPrices(r, positions, fx = {}) {
   for (const p of positions) {
     const k = list.find((x) => String(x.id) === String(p.id));
     if (!k || k.kurs == null || !isFinite(Number(k.kurs)) || Number(k.kurs) <= 0) { none(p, k, 'Kein Kurs gefunden.'); continue; }
-    let native = Number(k.kurs), cur = clean(k.waehrung).toUpperCase() || clean(p.currency).toUpperCase() || 'CHF';
+    const posCur = clean(p.currency).toUpperCase().replace('GBX', 'GBP');
+    let native = Number(k.kurs), cur = clean(k.waehrung).toUpperCase() || posCur, curCheck = '';
+    if (!cur) { cur = 'CHF'; curCheck = 'Währung prüfen: weder Position noch KI nennen eine Währung, CHF ist nur angenommen.'; }
     if (cur === 'GBX' || clean(k.waehrung) === 'GBp') { native /= 100; cur = 'GBP'; }
+    if (posCur && cur !== posCur) curCheck = `Währung prüfen: Position hat ${posCur}, die KI meldet ${cur}.`;
     let rate = cur === 'CHF' ? 1 : fx[cur];
     let warning = '';
     if (!(rate > 0)) { none(p, k, 'Wechselkurs ' + cur + '→CHF nicht verfügbar.'); continue; }
     if (cur !== 'CHF') warning = `${native.toFixed(2)} ${cur} × ${rate.toFixed(4)} (EZB-Kurs).`;
+    if (curCheck) warning = (curCheck + ' ' + warning).trim();
     if (p.qty == null || !(p.qty > 0)) { none(p, k, 'Anzahl fehlt, der Wert kann nicht berechnet werden.'); continue; }
     const chf = native * rate;
-    out.push({ posId: p.id, price: Math.round(chf * 100), value: Math.round(chf * p.qty * 100), native, cur, date: /^\d{4}-\d{2}-\d{2}$/.test(clean(k.datum)) ? clean(k.datum) : '', source: clean(k.quelle), sure: k.sicher !== false, warning });
+    out.push({ posId: p.id, price: Math.round(chf * 100), value: Math.round(chf * p.qty * 100), native, cur, date: /^\d{4}-\d{2}-\d{2}$/.test(clean(k.datum)) ? clean(k.datum) : '', source: clean(k.quelle), sure: k.sicher !== false && !curCheck, warning });
   }
   return out;
 }
@@ -175,33 +179,106 @@ export const DEPOT_SCHEMA = {
     depot: { type: 'STRING' },
     waehrung: { type: 'STRING' },
     gesamtwert: { type: 'NUMBER' },
-    positionen: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, isin: { type: 'STRING' }, anzahl: { type: 'NUMBER' }, wert: { type: 'NUMBER' } }, required: ['name', 'wert'] } }
+    positionen: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, isin: { type: 'STRING' }, anzahl: { type: 'NUMBER' }, wert: { type: 'NUMBER' }, waehrung: { type: 'STRING' } }, required: ['name', 'wert'] } }
   },
   required: ['positionen']
 };
+const CUR_RULES = `Währung pro Position: Lies sie aus der Zeile (Spalte «Währung»/«Whg», Zusatz wie «USD», «EUR», «CHF», «GBP», «Fr.», «$», «€») und gib sie als 3-stelligen Code in waehrung der Position an. Der Wert (wert) ist der Marktwert der ganzen Position in genau dieser Währung, nicht umgerechnet. Raten oder CHF annehmen ist verboten: Ist die Währung der Position nirgends lesbar, lass waehrung leer.`;
 export const depotPrompt = () => `Du liest den Screenshot eines Wertschriften-Depots (E-Banking, Broker, Fonds) für eine Haushaltsbuch-App in der Schweiz.
 Gib zurück:
 - depot: Name des Depots, falls sichtbar, sonst leer.
-- waehrung: Währung der Werte (z. B. CHF, USD).
+- waehrung: Währung des Depots oder der Gesamtsumme, nur falls ausgewiesen, sonst leer.
 - gesamtwert: Gesamtwert des Depots, falls ausgewiesen.
-- positionen: pro Zeile ein Wertpapier: name (kurz, z. B. «Nestlé N»), isin (12-stellig, nur wenn sichtbar), anzahl (Stückzahl, falls sichtbar), wert (aktueller Marktwert der ganzen Position als Zahl, ohne Tausendertrennzeichen).
+- positionen: pro Zeile ein Wertpapier: name (kurz, z. B. «Nestlé N»), isin (12-stellig, nur wenn sichtbar), anzahl (Stückzahl, falls sichtbar), wert (Marktwert der ganzen Position als Zahl, ohne Tausendertrennzeichen), waehrung.
+${CUR_RULES}
 Erfinde nichts. Lass Zeilen weg, die du nicht lesen kannst. Zeilen wie «Total» oder «Cash» nicht als Position, ausser Cash ist eine eigene Zeile mit Betrag.`;
+export const depotTextPrompt = () => `Du liest eingefügten Text mit Wertschriften-Positionen (kopiert aus E-Banking, PDF oder Excel) für eine Haushaltsbuch-App in der Schweiz. Die Spalten können durcheinander sein.
+Gib zurück: depot (Name, falls erkennbar), waehrung (nur falls für das ganze Depot ausgewiesen), gesamtwert (falls ausgewiesen), positionen: pro Wertpapier name (kurz), isin (12-stellig, nur falls vorhanden), anzahl (Stück, falls vorhanden), wert (Marktwert der ganzen Position als Zahl; Schweizer Zahlen wie 1'234.50 oder 1.234,50 richtig lesen), waehrung.
+${CUR_RULES}
+Erfinde nichts, lass unlesbare Zeilen und Summenzeilen («Total») weg.`;
 
-/** KI-Antwort in {name, positions: [{name, qty, value}], total, warnings} übersetzen (Rappen). */
-export function mapDepotResult(r) {
+/** Zahl aus Text: 1'234.50, 1.234,50, 1234,5, 1 234.50, auch mit Währung davor/danach. null wenn keine Zahl. */
+export function parseNum(x) {
+  let t = String(x == null ? '' : x).replace(/[\s'’ ]/g, '').replace(/[A-Za-z$€£]|Fr\./g, '');
+  if (!/\d/.test(t)) return null;
+  const neg = /^-|-$|^\(.*\)$/.test(t); t = t.replace(/[-()]/g, '');
+  const lc = t.lastIndexOf(','), ld = t.lastIndexOf('.');
+  if (lc >= 0 && ld >= 0) t = lc > ld ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  else if (lc >= 0) t = /,\d{3}$/.test(t) && (t.match(/,/g) || []).length > 1 ? t.replace(/,/g, '') : t.replace(',', '.');
+  else if (ld >= 0 && (t.match(/\./g) || []).length > 1) t = t.replace(/\./g, '');
+  const n = Number(t);
+  return isFinite(n) ? (neg ? -n : n) : null;
+}
+const CURS = ['CHF', 'USD', 'EUR', 'GBP', 'GBX', 'JPY', 'CAD', 'AUD', 'SEK', 'NOK', 'DKK', 'HKD', 'CNY', 'SGD'];
+const curIn = (x) => { const t = String(x || '').toUpperCase(); const m = t.match(/\b(CHF|USD|EUR|GBP|GBX|JPY|CAD|AUD|SEK|NOK|DKK|HKD|CNY|SGD)\b/); return m ? m[1] : (/^\s*(FR\.?|SFR\.?)\s*$/i.test(x) ? 'CHF' : /^\s*\$\s*$/.test(x) ? 'USD' : /^\s*€\s*$/.test(x) ? 'EUR' : ''); };
+const HEAD = { name: /^(name|bezeichnung|titel|wertschrift|valor|position|security|description|instrument)/i, isin: /^isin/i, qty: /^(anzahl|stück|stueck|menge|quantity|qty|bestand|nominal)/i, value: /^(markt|wert|betrag|value|total|gegenwert|valuta)/i, cur: /^(währung|waehrung|whg|ccy|currency|cur\b|kurswährung)/i };
+/**
+ * Tabelle (Tabulator oder Semikolon, mit Kopfzeile) ohne KI lesen. Gibt {ok, r: {positionen}} im Format der KI-Antwort oder {ok:false}.
+ * Nur wenn eine Kopfzeile mit Name und Wert erkannt wird und mindestens eine Zeile eine Zahl als Wert hat; sonst bleibt der KI-Weg.
+ */
+export function parseTable(text) {
+  const lines = String(text || '').split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return { ok: false };
+  const sep = lines.slice(0, 5).every((l) => l.includes('\t')) ? '\t' : lines.slice(0, 5).every((l) => l.includes(';')) ? ';' : null;
+  if (!sep) return { ok: false };
+  const cells = (l) => l.split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
+  const hi = lines.findIndex((l) => { const c = cells(l); return c.some((x) => HEAD.name.test(x)) && c.some((x) => HEAD.value.test(x)); });
+  if (hi < 0) return { ok: false };
+  const h = cells(lines[hi]), idx = {};
+  for (const k of ['name', 'isin', 'qty', 'cur']) idx[k] = h.findIndex((x) => HEAD[k].test(x));
+  const vi = h.findIndex((x, i) => HEAD.value.test(x) && i !== idx.name && i !== idx.qty);
+  if (idx.name < 0 || vi < 0) return { ok: false };
+  const positionen = [];
+  for (const l of lines.slice(hi + 1)) {
+    const c = cells(l); const name = c[idx.name] || ''; const v = parseNum(c[vi]);
+    if (!name || v == null || /^(total|summe|gesamt)/i.test(name)) continue;
+    const o = { name, wert: v };
+    if (idx.isin >= 0 && c[idx.isin]) o.isin = c[idx.isin];
+    if (idx.qty >= 0) { const q = parseNum(c[idx.qty]); if (q != null) o.anzahl = q; }
+    const cu = (idx.cur >= 0 && curIn(c[idx.cur])) || curIn(c[vi]) || curIn(h[vi]);
+    if (cu) o.waehrung = cu;
+    positionen.push(o);
+  }
+  return positionen.length ? { ok: true, r: { positionen } } : { ok: false };
+}
+/** Vorsichtiger Hinweis aus der ISIN (nur CH/LI → CHF, US → USD). Immer unsicher: Fonds mit solcher ISIN können anders notieren. */
+export function guessCurrency(isin) {
+  const c = String(isin || '').trim().toUpperCase().slice(0, 2);
+  return c === 'CH' || c === 'LI' ? 'CHF' : c === 'US' ? 'USD' : '';
+}
+
+/**
+ * KI-Antwort in {name, positions, total, warnings} übersetzen (Rappen, in CHF).
+ * Pro Position: cur (3-stellig), curSure (aus Text/Bild gelesen), check (Währung prüfen), nativeValue/nativeCur, wenn umgerechnet.
+ * fx: {USD: CHF pro 1 USD, …} (EZB). Ohne Kurs bleibt der Wert in der Fremdwährung und die Zeile ist «Währung prüfen».
+ */
+export function mapDepotResult(r, fx = {}) {
   const warnings = [];
-  const positions = (r && Array.isArray(r.positionen) ? r.positionen : []).map((p) => ({
-    name: String(p.name || '').trim(),
-    isin: String(p.isin || '').trim(),
-    qty: p.anzahl == null || !isFinite(Number(p.anzahl)) ? null : Number(p.anzahl),
-    value: Math.round(Math.abs(Number(p.wert) || 0) * 100)
-  })).filter((p) => p.name || p.value);
+  const depCur = String((r && r.waehrung) || '').trim().toUpperCase();
+  const positions = (r && Array.isArray(r.positionen) ? r.positionen : []).map((p) => {
+    const own = String(p.waehrung || '').trim().toUpperCase();
+    const isin = String(p.isin || '').trim();
+    let cur = own || depCur, sure = !!cur, hint = '';
+    if (!cur) { cur = guessCurrency(isin); hint = cur ? 'aus der ISIN geschätzt' : ''; sure = false; }
+    let native = Math.round(Math.abs(Number(p.wert) || 0) * 100), value = native, note = '';
+    const eff = cur === 'GBX' ? 'GBP' : cur, div = cur === 'GBX' ? 100 : 1;
+    let check = !sure;
+    if (!cur) note = 'Währung nicht erkennbar';
+    else if (eff !== 'CHF') {
+      if (fx[eff] > 0) { value = Math.round(native / div * fx[eff]); note = (native / 100).toFixed(2) + ' ' + cur + ' × ' + fx[eff].toFixed(4) + ' (EZB-Kurs)'; }
+      else { check = true; note = 'Wechselkurs ' + cur + ' nicht verfügbar, Wert ist noch in ' + cur; }
+    }
+    if (hint) note = (note ? note + ' · ' : '') + hint;
+    return { name: String(p.name || '').trim(), isin, qty: p.anzahl == null || !isFinite(Number(p.anzahl)) ? null : Number(p.anzahl), value, currency: cur, curSure: sure, check, nativeValue: eff !== 'CHF' && cur ? native : 0, note };
+  }).filter((p) => p.name || p.value);
   const sum = positions.reduce((n, p) => n + p.value, 0);
   const total = r && r.gesamtwert ? Math.round(Math.abs(Number(r.gesamtwert)) * 100) : sum;
-  const cur = String((r && r.waehrung) || '').trim().toUpperCase();
-  if (cur && cur !== 'CHF') warnings.push('Die Werte sind in ' + cur + ', nicht in CHF. Bitte umrechnen, bevor du speicherst.');
-  if (r && r.gesamtwert && positions.length && Math.abs(sum - total) > Math.max(100, total * 0.01)) warnings.push('Die Summe der Positionen (CHF ' + (sum / 100).toFixed(2) + ') weicht vom Gesamtwert auf dem Bild (CHF ' + (total / 100).toFixed(2) + ') ab. Bitte prüfen.');
+  const uncon = positions.filter((p) => p.currency && p.currency !== 'CHF' && p.currency !== 'GBX' && p.note.includes('nicht verfügbar'));
+  if (depCur && depCur !== 'CHF' && uncon.length === positions.length && positions.length) warnings.push('Die Werte sind in ' + depCur + ', nicht in CHF, und der Wechselkurs fehlt. Bitte von Hand umrechnen.');
+  const same = positions.length && positions.every((p) => p.currency === (depCur || positions[0].currency));
+  const natSum = positions.reduce((n, p) => n + (p.nativeValue || p.value), 0);
+  if (r && r.gesamtwert && same && Math.abs(natSum - total) > Math.max(100, total * 0.01)) warnings.push('Die Summe der Positionen (' + (natSum / 100).toFixed(2) + ') weicht vom Gesamtwert (' + (total / 100).toFixed(2) + ') ab. Bitte prüfen.');
   if (!positions.length) warnings.push('Keine Positionen erkannt.');
-  return { name: String((r && r.depot) || '').trim(), positions, total, warnings };
+  return { name: String((r && r.depot) || '').trim(), positions, total: sum, warnings };
 }
 export { getAccount };

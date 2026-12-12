@@ -4,14 +4,14 @@ import { esc, modal, toast, confirmDialog } from './dom.js';
 import * as store from './store.js';
 import { todayISO, parseAmount, amountToInput, formatDate } from './format.js';
 import { actions, money, moneyCls, rerender, listRow, pageHead } from './ui-common.js';
-import { addDepot, updateDepot, deleteDepot, setDepotValue, setDepotPositions, applyPrices, getDepot, overview, depotPrompt, DEPOT_SCHEMA, mapDepotResult, groupPositions, NO_GROUP, pricePrompt, mapPrices, validIsin } from './depots.js';
+import { addDepot, updateDepot, deleteDepot, setDepotValue, setDepotPositions, applyPrices, getDepot, overview, depotPrompt, depotTextPrompt, DEPOT_SCHEMA, mapDepotResult, parseTable, groupPositions, NO_GROUP, pricePrompt, mapPrices, validIsin } from './depots.js';
 import { extractJson } from './aiimport.js';
 import { fetchFx } from './fx.js';
 import { uid } from './model.js';
 import * as ai from './ai.js';
 import { imageToJpeg } from './ui-ai.js';
 
-const OK = 'budget.ai.consent3', OK_PRICE = 'budget.ai.consent4';
+const OK = 'budget.ai.consent3', OK_PRICE = 'budget.ai.consent4', OK_TEXT = 'budget.ai.consent5';
 const ov = { by: 'depot', only: '' };
 
 /** Karte «Gesamtübersicht» + «Depots», für die Konten-Seite. */
@@ -116,6 +116,30 @@ export async function openPriceReview(positions, onApply) {
   }, { wide: true });
 }
 
+/** Rohantwort (Format der KI-Antwort) lesen: Kurse holen, in CHF umrechnen, Vorschlagsliste zeigen. onApply(positions, name). */
+async function reviewImport(raw, how, onApply) {
+  const cur = [...new Set(((raw && raw.positionen) || []).map((p) => String(p.waehrung || raw.waehrung || '').toUpperCase().replace('GBX', 'GBP')).filter((c) => c && c !== 'CHF'))];
+  let fx = { CHF: 1 }, fxDate = '', fxErr = '';
+  if (cur.length) { try { const f = await fetchFx(cur); fx = f.rates; fxDate = f.date; } catch (ex) { fxErr = ex.message; } }
+  const m = mapDepotResult(raw, fx);
+  const nCheck = m.positions.filter((p) => p.check).length;
+  modal('Positionen prüfen', `<div class="card fc ${nCheck ? 'bad' : ''}"><b>${m.positions.length} Positionen ${esc(how)}</b><p class="muted">Gespeichert wird erst mit «Übernehmen» und danach mit «Speichern» im Depot. ${nCheck ? `<b>${nCheck} Zeilen mit «Währung prüfen»</b> sind nicht angehakt: Die Währung stand nicht klar im Text. ` : ''}Fremdwährungen werden mit dem EZB-Kurs${fxDate ? ' vom ' + esc(formatDate(fxDate)) : ''} in CHF umgerechnet; Währung und Wert kannst du ändern.${fxErr ? ' ' + esc(fxErr) : ''}</p>${m.warnings.map((w) => `<p class="bad">${esc(w)}</p>`).join('')}</div>
+    <div class="avl">${m.positions.map((p, i) => `<div class="avr" data-i="${i}"><label class="avn"><input type="checkbox" class="pick" ${p.check ? '' : 'checked'} aria-label="Übernehmen"> <b>${esc(p.name)}</b><small class="muted">${esc(p.isin)}${p.qty != null ? (p.isin ? ' · ' : '') + p.qty + ' Stk.' : ''}</small>${p.check ? '<small class="bad">Währung prüfen</small>' : ''}${p.note ? `<small class="muted">${esc(p.note)}</small>` : ''}</label><input name="c" maxlength="3" aria-label="Währung" value="${esc(p.currency)}" style="width:4.5em;text-transform:uppercase" placeholder="Whg"><input name="v" inputmode="decimal" aria-label="Wert in CHF" value="${esc(amountToInput(p.value))}"></div>`).join('')}</div>
+    <p class="err" id="ir-err" hidden></p><div class="actions"><span class="grow"></span><button type="button" class="btn primary" id="ir-go">Übernehmen</button></div>`, (dlg, close) => {
+    dlg.querySelector('#ir-go').addEventListener('click', () => {
+      const out = [];
+      for (const row of dlg.querySelectorAll('.avr')) {
+        if (!row.querySelector('input.pick').checked) continue;
+        const p = m.positions[+row.dataset.i], v = parseAmount(row.querySelector('[name=v]').value);
+        if (v == null || v < 0) { const e = dlg.querySelector('#ir-err'); e.textContent = 'Ungültiger Wert bei «' + p.name + '».'; e.hidden = false; return; }
+        out.push({ name: p.name, isin: p.isin, qty: p.qty, value: v, currency: row.querySelector('[name=c]').value.trim().toUpperCase() });
+      }
+      if (!out.length) { toast('Nichts gewählt.', 'err'); return; }
+      close(true); onApply(out, m.name);
+    });
+  }, { wide: true });
+}
+
 /** Depot anlegen oder bearbeiten. */
 export function openDepotDialog(id) {
   const s = store.get();
@@ -126,7 +150,7 @@ export function openDepotDialog(id) {
     <label class="f"><span>Name</span><input name="name" value="${esc(d ? d.name : '')}" placeholder="z. B. Depot Bank A" required></label>
     <label class="f"><span>Bank / Anbieter</span><input name="bank" value="${esc(d ? d.bank : '')}" placeholder="optional"></label>
     <datalist id="dgroups">${groups.map((g) => `<option value="${esc(g)}">`).join('')}</datalist>
-    <div class="actions wrap"><button type="button" class="btn" id="d-shot">📷 Screenshot mit KI einlesen</button><button type="button" class="btn" id="d-add">+ Position</button><button type="button" class="btn" id="d-price">🔄 Kurse (KI)</button></div>
+    <div class="actions wrap"><button type="button" class="btn" id="d-shot">📷 Screenshot mit KI einlesen</button><button type="button" class="btn" id="d-text">📋 Text einfügen</button><button type="button" class="btn" id="d-add">+ Position</button><button type="button" class="btn" id="d-price">🔄 Kurse (KI)</button></div>
     <input type="file" id="d-file" accept="image/*" hidden>
     <div class="aibar" id="d-bar" hidden role="status"><span></span><i></i></div>
     <p class="err" id="d-err" role="alert" hidden></p><p class="hint" id="d-warn" hidden></p>
@@ -168,6 +192,41 @@ export function openDepotDialog(id) {
       });
     });
 
+    const applyImported = (list, name) => {
+      const old = readPos();
+      tb.innerHTML = list.map((p) => { const o = old.find((x) => (p.isin && x.isin && x.isin.toUpperCase() === p.isin.toUpperCase()) || x.name.toLowerCase() === p.name.toLowerCase()); return posRow({ ...p, ...(o ? { id: o.id, group: o.group, note: o.note } : {}) }); }).join('');
+      if (name && !f.elements.name.value.trim()) f.elements.name.value = name;
+      sync();
+      const w = dlg.querySelector('#d-warn'); w.textContent = list.length + ' Positionen übernommen. Gruppe und Notiz bleiben bei gleichen Positionen erhalten. Gespeichert wird erst mit «Speichern».'; w.hidden = false;
+    };
+    dlg.querySelector('#d-text').addEventListener('click', () => {
+      modal('Text einfügen', `<p class="muted">Positionen aus E-Banking, PDF oder Excel hier einfügen. Tabellen mit Tabulator oder Semikolon und Kopfzeile (Name, ISIN, Anzahl, Währung, Wert) lese ich ohne KI. Sonst geht der Text nur auf Knopfdruck an Google (Gemini).</p>
+        <textarea id="tx-in" rows="9" style="width:100%" placeholder="Name;ISIN;Anzahl;Whg;Marktwert"></textarea>
+        <p class="err" id="tx-err" role="alert" hidden></p><div class="aibar" id="tx-bar" hidden role="status"><span></span><i></i></div>
+        <div class="actions"><span class="grow"></span><button type="button" class="btn primary" id="tx-go">Lesen</button></div>`, (d2, c2) => {
+        const go = d2.querySelector('#tx-go'), er = d2.querySelector('#tx-err'), bar2 = d2.querySelector('#tx-bar');
+        go.addEventListener('click', async () => {
+          const text = d2.querySelector('#tx-in').value.trim(); er.hidden = true;
+          if (!text) { er.textContent = 'Bitte zuerst Text einfügen.'; er.hidden = false; return; }
+          let raw = null, how = 'ohne KI gelesen';
+          const t = parseTable(text);
+          if (t.ok) raw = t.r;
+          else {
+            if (!ai.hasKey()) { er.textContent = 'Die Tabelle ist ohne KI nicht lesbar (Kopfzeile mit Name und Wert fehlt). Für die KI zuerst unter Mehr → Einstellungen den Schlüssel eingeben.'; er.hidden = false; return; }
+            if (!localStorage.getItem(OK_TEXT)) {
+              if (!await confirmDialog('Der eingefügte Text wird an Google (Gemini) gesendet, nur jetzt auf diesen Knopf. Er wird nicht gespeichert. Du siehst die gelesenen Positionen zuerst als Liste. Tipp: Namen und Kontonummern vorher löschen.', 'Verstanden', { title: 'Was an Google geht' })) return;
+              localStorage.setItem(OK_TEXT, '1');
+            }
+            go.disabled = true; bar2.hidden = false;
+            try { raw = await ai.generate([{ text: text.slice(0, 20000) }], { schema: DEPOT_SCHEMA, system: depotTextPrompt(), fast: true, maxTokens: 4000 }); how = 'von der KI gelesen'; }
+            catch (ex) { er.textContent = ex.message; er.hidden = false; go.disabled = false; bar2.hidden = true; return; }
+          }
+          c2(true);
+          await reviewImport(raw, how, applyImported);
+        });
+      }, { wide: true });
+    });
+
     const shot = dlg.querySelector('#d-shot'), file = dlg.querySelector('#d-file'), bar = dlg.querySelector('#d-bar'), warn = dlg.querySelector('#d-warn');
     shot.addEventListener('click', async () => {
       if (!ai.hasKey()) { toast('Zuerst unter Mehr → Einstellungen den KI-Schlüssel eingeben.', 'err'); return; }
@@ -185,15 +244,8 @@ export function openDepotDialog(id) {
       try {
         const img = await imageToJpeg(fl, 1800, 0.85);
         const r = await ai.generate([{ text: 'Siehe Bild.' }, { inline_data: { mime_type: img.mime, data: img.data } }], { schema: DEPOT_SCHEMA, system: depotPrompt(), fast: true, maxTokens: 4000 });
-        const m = mapDepotResult(r);
-        if (m.positions.length) {
-          const old = readPos();
-          tb.innerHTML = m.positions.map((p) => { const o = old.find((x) => (p.isin && x.isin && x.isin.toUpperCase() === p.isin.toUpperCase()) || x.name.toLowerCase() === p.name.toLowerCase()); return posRow({ ...p, ...(o ? { id: o.id, group: o.group, note: o.note, currency: o.currency } : {}) }); }).join('');
-          if (m.name && !f.elements.name.value.trim()) f.elements.name.value = m.name;
-          sync();
-        }
-        const w = [...m.warnings, `${m.positions.length} Positionen gelesen in ${((Date.now() - t0) / 1000).toFixed(1)} s. Gruppe und Notiz bleiben bei gleichen Positionen erhalten. Bitte prüfen, gespeichert wird erst mit «Speichern».`];
-        warn.textContent = w.join(' '); warn.hidden = false;
+        shot.disabled = false; bar.hidden = true;
+        await reviewImport(r, 'im Screenshot gelesen (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)', applyImported);
       } catch (ex) { const p = dlg.querySelector('#d-err'); p.textContent = ex.message; p.hidden = false; }
       shot.disabled = false; bar.hidden = true;
     });
