@@ -19,7 +19,7 @@ export function aiCardHtml() {
 export function eodCardHtml() {
   const on = eod.hasKey();
   return `<h2 class="sec">Aktienkurse (EODHD)</h2>
-    <div class="card"><p>${on ? 'Schlüssel gespeichert (nur auf diesem Gerät).' : 'Noch kein Schlüssel. Mit einem eigenen, kostenlosen Schlüssel holt die App Kurse über die ISIN, auch von der SIX.'}</p>
+    <div class="card"><p>${on ? 'Schlüssel gespeichert (nur auf diesem Gerät)' + (eod.getWorker() ? ', Abruf über deinen Worker.' : '.') : 'Noch kein Schlüssel. Mit einem eigenen, kostenlosen Schlüssel holt die App Kurse über die ISIN, auch von der SIX.'}</p>
       <p class="muted">Gratis-Plan: 20 Abrufe pro Tag. Eine neue Position kostet 2 Abrufe (Suche und Kurs), danach 1. «Kurse aktualisieren» holt deshalb pro Tag etwa 15 Positionen, die ältesten zuerst, der Rest folgt am nächsten Tag. Gesendet werden nur ISIN und dein Schlüssel, nie Anzahl oder Werte. Ohne Schlüssel (oder ohne ISIN) bleibt die KI-Suche. Den Schlüssel bekommst du nach der Gratis-Registrierung auf eodhd.com. Er wird nie gesichert, abgeglichen oder exportiert.</p>
       <div class="actions wrap"><button class="btn primary" data-act="eod-key">${on ? 'Schlüssel ändern' : 'Schlüssel eingeben'}</button>${on ? '<button class="btn" data-act="eod-test">Verbindung testen</button><button class="btn danger" data-act="eod-clear">Entfernen</button>' : ''}</div></div>`;
 }
@@ -27,8 +27,15 @@ actions['eod-key'] = async () => {
   const r = await modal('EODHD-Schlüssel', `<form id="eodk" novalidate>
     <label class="f"><span>API-Schlüssel</span><input name="k" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${eod.hasKey() ? '(gespeichert, leer lassen zum Behalten)' : 'Schlüssel von eodhd.com'}" autofocus></label>
     <p class="hint">Kostenlos registrieren auf eodhd.com, dann den «API Key» aus dem Konto kopieren. Er bleibt nur auf diesem Gerät.</p>
+    <label class="f"><span>Worker-Adresse (Vermittler, optional)</span><input name="w" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(eod.getWorker())}" placeholder="https://eodhd-proxy.dein-name.workers.dev"></label>
+    <p class="hint">Der Browser darf eodhd.com meist nicht direkt abfragen. Dann leitet ein kleiner Cloudflare-Worker die Abfrage weiter (Anleitung im Ordner worker/ des Projekts). Leer lassen = direkt.</p>
+    <p class="err" id="eodkerr" hidden></p>
     <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Speichern</button></div></form>`,
-    (d, close) => d.querySelector('#eodk').addEventListener('submit', (e) => { e.preventDefault(); close({ k: e.target.k.value.trim() }); }));
+    (d, close) => d.querySelector('#eodk').addEventListener('submit', (e) => {
+      e.preventDefault();
+      try { eod.setWorker(e.target.w.value); } catch (x) { const p = d.querySelector('#eodkerr'); p.textContent = x.message; p.hidden = false; return; }
+      close({ k: e.target.k.value.trim() });
+    }));
   if (!r) return;
   if (r.k) eod.setKey(r.k);
   toast('Gespeichert.'); rerender.fn();

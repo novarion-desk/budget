@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.48
+- EODHD über einen eigenen Vermittler: Der Browser darf eodhd.com meist nicht direkt abfragen (Meldung «EODHD nicht erreichbar … der Browser blockiert den Abruf»). Neu gibt es unter Einstellungen → Aktienkurse (EODHD) → «Schlüssel ändern» das Feld «Worker-Adresse». Ist sie gesetzt, gehen die Abrufe über deinen eigenen Cloudflare-Worker.
+- Der Worker (`worker/eodhd-proxy.js`, Anleitung `worker/README.md`) leitet nur drei Pfade weiter (Suche, Tageskurse, Verbrauch), nur GET, nur von deiner GitHub-Pages-Adresse (Variable `ALLOWED_ORIGIN`). Der Schlüssel reist im Header, nie in der Adresse, und wird nicht gespeichert. Ohne Worker-Adresse bleibt alles wie bisher. Cache `budget-v58`.
+
 ## 3.47
 - Konto bearbeiten: «Im Budget» lässt sich jetzt auch mit Buchungen ändern. Ein Konto ausserhalb des Budgets (z. B. «Sparen») zählt weiter im Vermögen, aber nicht bei «Zu verteilen» und «Verfügbar». Vor dem Umstellen zeigt die App, wie sich «Zu verteilen» ändert (vorher → nachher).
 - Beträge und Kontostände bleiben gleich, nur die Kategorie der Buchungen ändert sich. Überweisungen zu Budget-Konten werden beim Wegnehmen zu einer Ausgabe in einer Kategorie deiner Wahl (z. B. «Sparen»). Rückgängig geht. Konten mit Split-Buchungen lassen sich nicht umstellen. Cache `budget-v57`.
