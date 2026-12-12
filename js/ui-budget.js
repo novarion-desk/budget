@@ -10,6 +10,7 @@ import { goalStatus, goalSummary } from './goals.js';
 import { goalRowHtml, goalSummaryHtml, ctx as goalCtx } from './ui-goals.js';
 import { dueScheduled } from './scheduled.js';
 import { forecastMonth } from './forecast.js';
+import { averageSpending, AVG_PERIODS } from './average.js';
 import { todayISO } from './format.js';
 
 export const view = { month: currentMonth(), selected: '' };
@@ -98,6 +99,7 @@ export function renderBudget(root) {
       <div class="monthbar"><button class="icon" data-act="prev-month" aria-label="Vormonat">${icon('back')}</button>
         <h2>${formatMonth(m)}</h2>${m !== currentMonth() ? '<button class="btn small" data-act="this-month">Heute</button>' : ''}
         <button class="btn small" data-act="copy-prev" title="Vom Vormonat übernehmen">Vormonat holen</button>
+        <button class="btn small" data-act="avg-budget" title="Durchschnitt der letzten Monate als Vorschlag">Schnitt</button>
         <button class="icon" data-act="next-month" aria-label="Folgemonat">${icon('chev')}</button></div>
       ${due.length ? `<button class="banner" data-act="open-due">${due.length === 1 ? '1 geplante Buchung ist' : due.length + ' geplante Buchungen sind'} fällig. Jetzt prüfen</button>` : ''}
       ${rtaBox(v)}
@@ -169,6 +171,34 @@ actions['copy-prev'] = async () => {
       store.mutate((st) => { n = applyPreviousMonth(st, m, f.elements.mode.value, ids); });
       close(true);
       toast(n ? `${n} Kategorien übernommen.` : 'Nichts zu übernehmen.', '', { label: 'Rückgängig', fn: () => store.undo() });
+    });
+  }, { wide: true });
+};
+actions['avg-budget'] = async () => {
+  const m = view.month;
+  let n = 3;
+  const body = (d) => {
+    const s = store.get(), r = averageSpending(s, m, n);
+    const f = d.querySelector('#avf');
+    if (!r.rows.length) { f.querySelector('#avbody').innerHTML = '<p class="muted">Noch keine Ausgaben in den Monaten davor. Der Schnitt braucht abgeschlossene Monate mit Buchungen.</p>'; f.querySelector('#avgo').disabled = true; return; }
+    f.querySelector('#avgo').disabled = false;
+    f.querySelector('#avbody').innerHTML = `<p class="hint">Durchschnitt aus ${r.months.length} ${r.months.length === 1 ? 'Monat' : 'Monaten'} (${formatMonth(r.months[0])}${r.months.length > 1 ? ' bis ' + formatMonth(r.months[r.months.length - 1]) : ''}). Der Vorschlag ist auf CHF 5 aufgerundet, du kannst ihn ändern. Gewählte Kategorien werden in ${formatMonth(m)} gesetzt.</p>
+      <label class="avall"><input type="checkbox" id="av-all" checked> Alle</label><div class="avl">${r.rows.map((x) => `<div class="avr" data-id="${x.categoryId}"><label class="avn"><input type="checkbox" class="pick" ${x.suggested !== x.assigned ? 'checked' : ''} aria-label="Übernehmen"> <b>${esc(x.name)}</b><small class="muted">Schnitt ${money(x.avg)} · jetzt ${money(x.assigned)}</small></label><input name="v" inputmode="decimal" aria-label="Vorschlag" value="${esc(amountToInput(x.suggested))}"></div>`).join('')}</div>`;
+    f.querySelector('#av-all').addEventListener('change', (e) => f.querySelectorAll('input.pick').forEach((i) => { i.checked = e.target.checked; }));
+  };
+  await modal('Schnitt als Budget', `<form id="avf" novalidate><div class="seg" role="radiogroup" aria-label="Zeitraum">${AVG_PERIODS.map((k) => `<label><input type="radio" name="n" value="${k}"${k === n ? ' checked' : ''}><span>${k} Monate</span></label>`).join('')}</div>
+    <div id="avbody"></div><div class="actions"><span class="grow"></span><button class="btn primary" type="submit" id="avgo">Übernehmen</button></div></form>`, (d, close) => {
+    const f = d.querySelector('#avf');
+    body(d);
+    f.addEventListener('change', (e) => { if (e.target.name === 'n') { n = +e.target.value; body(d); } });
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const picks = [...f.querySelectorAll('.avr')].filter((tr) => tr.querySelector('input.pick').checked).map((tr) => { const c = parseAmount(tr.querySelector('[name=v]').value); return { id: tr.dataset.id, cents: c == null ? null : Math.max(0, c) }; });
+      if (!picks.length) return toast('Keine Kategorie gewählt.', 'err');
+      if (picks.some((p) => p.cents == null)) return toast('Ungültiger Betrag.', 'err');
+      store.mutate((st) => { for (const p of picks) setAssigned(st, m, p.id, p.cents); });
+      close(true);
+      toast(`${picks.length} Kategorien gesetzt.`, '', { label: 'Rückgängig', fn: () => store.undo() });
     });
   }, { wide: true });
 };

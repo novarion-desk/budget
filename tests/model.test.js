@@ -693,3 +693,70 @@ test('Gemini: bei 404/429/Überlastung wird das nächste Modell versucht, Schlü
   await assert.rejects(() => ai.generate([{ text: 'x' }]), /Berechtigung/);
   ai._resetModels();
 });
+
+test('Schnitt: Durchschnitt der letzten Monate, aufgerundet, Monate vor der ersten Buchung zählen nicht', async () => {
+  const { averageSpending } = await import('../js/average.js');
+  const s = emptyState();
+  const a = addAccount(s, { name: 'P', type: 'checking', onBudget: true });
+  addStartBalance(s, a.id, 1000000, '2026-01-01');
+  const g = addGroup(s, 'G'); const c = addCategory(s, g.id, 'Essen'); const h = addCategory(s, g.id, 'Leer');
+  addTransaction(s, { accountId: a.id, date: '2026-10-03', payee: 'x', categoryId: c.id, amount: -40000 });
+  addTransaction(s, { accountId: a.id, date: '2026-11-03', payee: 'x', categoryId: c.id, amount: -45050 });
+  const r3 = averageSpending(s, '2026-12', 3);
+  assert.deepEqual(r3.months, ['2026-10', '2026-11']);       // September liegt vor der ersten Buchung
+  assert.equal(r3.rows.length, 1);
+  assert.equal(r3.rows[0].avg, 42525); assert.equal(r3.rows[0].suggested, 43000);
+  assert.equal(averageSpending(emptyState(), '2026-12').rows.length, 0);
+});
+
+test('Abgleichen: Haken pro Buchung, Summen, Bank-Import markiert als abgeglichen', async () => {
+  const M = await import('../js/model.js');
+  const { applyTxImport } = await import('../js/aiimport.js');
+  const s = emptyState();
+  const a = addAccount(s, { name: 'P', type: 'checking', onBudget: true });
+  addStartBalance(s, a.id, 100000, '2026-12-01');
+  const g = addGroup(s, 'G'); const c = addCategory(s, g.id, 'Essen');
+  const t1 = addTransaction(s, { accountId: a.id, date: '2026-12-02', payee: 'x', categoryId: c.id, amount: -2000 });
+  const t2 = addTransaction(s, { accountId: a.id, date: '2026-12-03', payee: 'y', categoryId: c.id, amount: -3000 });
+  assert.equal('cleared' in t1, false);
+  let r = M.reconcileInfo(s, a.id, '2026-12-10');
+  assert.deepEqual([r.cleared, r.open, r.openCount], [0, 95000, 3]);
+  M.setCleared(s, [t1.id], true);
+  assert.equal(M.reconcileInfo(s, a.id, '2026-12-10').cleared, -2000);
+  updateTransaction(s, t2.id, { cleared: true });
+  assert.equal(t2.cleared, true);
+  updateTransaction(s, t2.id, { cleared: false });
+  assert.equal('cleared' in t2, false);
+  applyTxImport(s, [{ key: 'k', accountId: a.id, date: '2026-12-04', payee: 'b', categoryId: c.id, amount: -500, memo: '' }], ['k'], { cleared: true });
+  assert.equal(s.transactions.at(-1).cleared, true);
+  const m = migrate(JSON.parse(JSON.stringify(s)));
+  assert.equal(m.transactions.filter((t) => t.cleared).length, 2);   // Feld überlebt Migration
+});
+
+test('Depots: ISIN, Gruppen, Umschalter, Kurs-Vorschlag', async () => {
+  const D = await import('../js/depots.js');
+  const M = await import('../js/model.js');
+  assert.equal(D.validIsin('CH0038863350'), true);     // Nestlé
+  assert.equal(D.validIsin('ch0038863350'), true);
+  assert.equal(D.validIsin('CH0038863351'), false);
+  assert.equal(D.validIsin('abc'), false);
+  const s = M.emptyState();
+  const a = D.addDepot(s, { name: 'Bank A', bank: 'A' }), b = D.addDepot(s, { name: 'Bank B' });
+  D.setDepotPositions(s, a.id, [{ name: 'Nestlé', isin: 'ch0038863350', qty: 10, value: 100000, group: 'Kinder', note: 'Geschenk' }, { name: 'ETF', qty: 5, value: 50000, currency: 'USD' }], '2026-12-01');
+  D.setDepotPositions(s, b.id, [{ name: 'Fonds', qty: 2, value: 20000, group: 'Kinder' }, { name: 'Roche', value: 30000 }], '2026-12-01');
+  assert.equal(a.positions[0].isin, 'CH0038863350'); assert.equal('note' in a.positions[1], false);
+  const byD = D.groupPositions(s, 'depot');
+  assert.deepEqual(byD.groups.map((g) => [g.label, g.value]), [['Bank A · A', 150000], ['Bank B', 50000]]);
+  assert.deepEqual(byD.allGroups, ['Kinder']);
+  const byG = D.groupPositions(s, 'group');
+  assert.deepEqual(byG.groups.map((g) => [g.label, g.value]), [['Kinder', 120000], ['Ohne Gruppe', 80000]]);
+  assert.equal(D.groupPositions(s, 'depot', 'Kinder').total, 120000);
+  assert.equal(D.groupPositions(s, 'currency').groups.find((g) => g.key === 'USD').value, 50000);
+  assert.equal(D.groupPositions(s, 'group', D.NO_GROUP).total, 80000);
+  const ups = D.mapPrices({ kurse: [{ id: a.positions[0].id, kurs: 105.5, waehrung: 'CHF', datum: '2026-12-11', quelle: 'SIX', sicher: true }, { id: a.positions[1].id, kurs: 100, waehrung: 'USD' }] }, a.positions);
+  assert.equal(ups[0].value, 105500); assert.equal(ups[0].sure, true); assert.equal(ups[1].none, true);   // USD ohne CHF-Kurs
+  assert.equal(D.applyPrices(s, a.id, [{ posId: a.positions[0].id, price: 10550, value: 105500, date: '2026-12-11', source: 'SIX' }], '2026-12-12'), 1);
+  assert.equal(a.value, 155500); assert.equal(a.positions[0].priceDate, '2026-12-11');
+  assert.ok(D.pricePrompt(a.positions, '2026-12-12').includes('CH0038863350'));
+  assert.ok(!D.pricePrompt(a.positions, '2026-12-12').includes('105500'));   // keine Werte an die KI
+});

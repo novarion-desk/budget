@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.33.0 – Depots ausgebaut: ISIN, Gruppen, Umschalter, Kurse per KI (2026-12-12)
+
+- **Pro Position** ISIN (mit Prüfziffer-Hinweis), Notiz, Gruppe (frei, z. B. «Kinder») und Währung. Neue optionale Felder in den Positionen, alte Stände bleiben gültig. Beim Screenshot-Import bleiben Gruppe und Notiz bei gleichen Positionen erhalten, die ISIN wird mitgelesen, wenn sie sichtbar ist.
+- **Seite «Depots»:** Umschalter «Nach Depot / Nach Gruppe / Nach Währung» mit Anteil in Prozent und aufklappbaren Positionen, dazu Ein-Klick-Chips pro Gruppe (nur «Kinder» zeigen, «Ohne Gruppe» oder «Alle»).
+- **Kurse aktualisieren (KI):** Knopf auf der Depots-Seite (alle) und im Depot (🔄 Kurse). Gemini sucht per Google-Websuche pro ISIN den Kurs; du siehst zuerst einen Vorschlag mit Kurs, Datum, Quelle und «unsicher»-Markierung, kannst Werte ändern und bestätigst selbst. Nie automatisch gespeichert, klar als KI-Schätzung gekennzeichnet. An Google gehen nur Name, ISIN und Währung, nie Anzahl oder Werte. Fremdwährungen nur mit CHF-Kurs der KI (ungefähr). Cache `budget-v42`.
+
+## 3.32.0 – Schnitt, Abgleichen-Haken, Kassenzettel-Foto (2026-12-12)
+
+- **Schnitt** (Budget-Seite, Knopf «Schnitt»): durchschnittliche Monatsausgaben pro Kategorie der letzten 3, 6 oder 12 Monate (Monate vor der ersten Buchung zählen nicht), als Vorschlag auf CHF 5 aufgerundet. Einzeln anpassen und abhaken, gesetzt wird erst mit «Übernehmen», mit Rückgängig.
+- **Abgleichen-Haken:** pro Buchung «Abgeglichen (stimmt mit dem Kontoauszug)», Anzeige ✓ in der Liste. Auf der Kontoseite Knopf «Abgleichen»: Kontostand laut Bank eingeben, Buchungen abhaken, die Differenz zur Bank wird live gezeigt. Buchungen aus dem Bank-Import sind gleich abgeglichen. Neues optionales Feld `cleared` an Buchungen (wird nur gesetzt, wenn abgeglichen).
+- **Kassenzettel-Foto:** in der Buchung «📎 Kassenzettel-Foto» (Kamera oder Galerie), verkleinert, Anzeige 📎 in der Liste. Das Foto bleibt nur auf diesem Gerät (IndexedDB), nie in Sicherung, Abgleich oder Export. Cache `budget-v41`.
+
 ## 3.30.0 – Berichte antippen, Shortcut, Stichwörter, Gemini-Fallback, Depots sichtbar (2026-12-12)
 
 - **Bericht → Buchungen:** Tippe auf eine Kategorie im Diagramm, dann «Buchungen anzeigen»: die Buchungsliste zeigt genau diese Kategorie im gewählten Zeitraum (mit Summe).

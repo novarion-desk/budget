@@ -12,6 +12,7 @@ import { renderAccounts, renderAccount, renderAllTx } from './ui-accounts.js';
 import { renderMore, renderSettings, renderCategories, driveStatusText } from './ui-more.js';
 import { openTxDialog } from './ui-tx.js';
 import { renderDepots } from './ui-depots.js';
+import { loadReceipts } from './receipts.js';
 import { openWizard } from './wizard.js';
 import { renderScheduled, maybePromptDue } from './ui-scheduled.js';
 import { renderReports } from './ui-reports.js';
@@ -142,6 +143,7 @@ window.addEventListener('hashchange', shortcutNew);
   await store.init();
   { const nm = addMonths(currentMonth(), 1); if (recurringPending(store.get(), nm)) store.mutate((st) => applyRecurring(st, nm)); }
   store.subscribe(render);
+  loadReceipts().then(() => { if (/^#(buchungen|konto)/.test(location.hash)) render(); });
   if (cloud.configured && !hasLoginHint()) showGate();
   render();
   cloud.init();

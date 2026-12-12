@@ -18,6 +18,23 @@ export async function dbGet(key) {
     q.onerror = () => rej(q.error);
   });
 }
+export async function dbDel(key) {
+  const db = await open();
+  return new Promise((res, rej) => {
+    const t = db.transaction(STORE, 'readwrite');
+    t.objectStore(STORE).delete(key);
+    t.oncomplete = () => res();
+    t.onerror = () => rej(t.error);
+  });
+}
+export async function dbKeys(prefix) {
+  const db = await open();
+  return new Promise((res, rej) => {
+    const q = db.transaction(STORE).objectStore(STORE).getAllKeys();
+    q.onsuccess = () => res(q.result.filter((k) => typeof k === 'string' && k.startsWith(prefix)));
+    q.onerror = () => rej(q.error);
+  });
+}
 export async function dbSet(key, value) {
   const db = await open();
   return new Promise((res, rej) => {

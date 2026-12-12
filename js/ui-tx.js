@@ -1,12 +1,13 @@
 // Buchungen: Liste mit Filter und Erfassungsdialog (Ausgabe, Einnahme, Überweisung, Split).
 import { allTags, hasTag } from './tags.js';
+import { hasReceipt, getReceipt, saveReceipt, removeReceipt, shrink } from './receipts.js';
 import { esc, modal, toast, confirmDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
 import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, monthView, futureMatches, applyCategoryToFuture, setGoal, INCOME, PAYCHECK, suggestCategory } from './model.js';
 import { parseAmount, amountToInput, formatDate, formatMonth, todayISO, parseDate, monthOf } from './format.js';
 import { addScheduled, FREQUENCIES, nextOccurrence } from './scheduled.js';
 import { addMonthsToDate, monthDiff, currentMonth, addMonths } from './format.js';
-import { actions, money, moneyCls, categoryOptions, accountOptions, listRow } from './ui-common.js';
+import { actions, money, moneyCls, categoryOptions, accountOptions, listRow, rerender } from './ui-common.js';
 
 // ---------------------------------------------------------------- Liste
 export const filter = { q: '', month: '', categoryId: '', accountId: '', type: '', limit: 100, from: '', to: '', ids: null, label: '', tag: '' };
@@ -52,7 +53,7 @@ export function txListHtml(s, f, { showAccount = true, compact = false } = {}) {
     const desc = [formatDate(t.date).slice(0, compact ? 5 : 6) + (compact ? '' : t.date.slice(2, 4)), catLabel(s, t), acc, t.memo].filter(Boolean).map(esc).join(' · ');
     const pending = t.date > todayISO();
     return listRow({ icon: transfer ? 'transfer' : t.amount > 0 ? 'down' : 'up', tone: transfer ? 'konten' : t.amount > 0 ? 'ok' : 'buchungen',
-      title: esc(t.payee || (t.kind === 'start' ? 'Startsaldo' : '–')), desc: (pending ? '⏳ vorgemerkt · ' : '') + desc, value: money(t.amount), valueCls: moneyCls(t.amount), act: 'edit-tx', id: t.id, cls: pending ? 'pending' : '' });
+      title: esc(t.payee || (t.kind === 'start' ? 'Startsaldo' : '–')), desc: (pending ? '⏳ vorgemerkt · ' : '') + (t.cleared ? '✓ ' : '') + (hasReceipt(t.id) ? '📎 ' : '') + desc, value: money(t.amount), valueCls: moneyCls(t.amount), act: 'edit-tx', id: t.id, cls: pending ? 'pending' : '' });
   }).join('');
   const more = all.length > (f.limit || 100) ? `<button class="btn" data-act="more-tx">Weitere ${all.length - (f.limit || 100)} anzeigen</button>` : '';
   return `<div class="txlist">${rows}</div>${more}`;
@@ -147,6 +148,8 @@ export async function openTxDialog(opts = {}) {
     <div id="splits" class="splits" hidden></div>
     <label class="f"><span>Notiz</span><input name="memo" value="${esc(memo)}" placeholder="Stichwort mit #, z. B. #Ferien"></label>
     <div class="chips" id="tagchips">${allTags(store.get()).slice(0, 8).map((x) => `<button type="button" class="chip" data-tag="${esc(x.tag)}">#${esc(x.tag)}</button>`).join('')}</div>
+    ${editing && !editing.transferTxnId ? `<label class="chk"><input type="checkbox" name="cleared" ${editing.cleared ? 'checked' : ''}><span>Abgeglichen (stimmt mit dem Kontoauszug)</span></label>` : ''}
+    <div class="rcpt" data-hide="transfer"><div class="actions wrap"><button type="button" class="btn small" id="rc-add">📎 Kassenzettel-Foto</button><button type="button" class="btn small" id="rc-del" hidden>Foto entfernen</button></div><input type="file" id="rc-file" accept="image/*" capture="environment" hidden><img id="rc-img" alt="Kassenzettel" hidden style="max-width:100%;max-height:160px;border-radius:12px;margin-top:8px"><p class="muted" id="rc-note" hidden>Das Foto bleibt nur auf diesem Gerät (nicht in Sicherung und Abgleich).</p></div>
     <p class="err" id="txerr" role="alert" hidden></p>
     <div class="actions">${editing ? '<button type="button" class="btn danger" id="del">Löschen</button>' : ''}<span class="grow"></span>
       ${editing ? '' : '<button type="button" class="btn" id="save-new">Speichern + neue</button>'}<button type="submit" class="btn primary">Speichern</button></div>
@@ -155,6 +158,15 @@ export async function openTxDialog(opts = {}) {
   return modal(editing ? 'Buchung bearbeiten' : 'Neue Buchung', html, (d, close) => {
     const f = d.querySelector('#txf');
     const el = (n) => f.elements[n];
+    // Kassenzettel-Foto (nur lokal). Bei einer neuen Buchung wird es nach dem Speichern der ID zugeordnet.
+    let rcData = '', rcChanged = false;
+    const rcImg = f.querySelector('#rc-img'), rcDel = f.querySelector('#rc-del'), rcNote = f.querySelector('#rc-note');
+    const rcShow = () => { rcImg.hidden = !rcData; if (rcData) rcImg.src = rcData; rcDel.hidden = !rcData; rcNote.hidden = !rcData; };
+    if (editing && hasReceipt(editing.id)) getReceipt(editing.id).then((u) => { rcData = u; rcShow(); });
+    f.querySelector('#rc-add').addEventListener('click', () => f.querySelector('#rc-file').click());
+    f.querySelector('#rc-file').addEventListener('change', async (e) => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; if (!fl) return; try { rcData = await shrink(fl); rcChanged = true; rcShow(); } catch { fail('Das Foto konnte nicht gelesen werden.'); } });
+    rcDel.addEventListener('click', () => { rcData = ''; rcChanged = true; rcShow(); });
+    const rcSave = async (id) => { if (!rcChanged || !id) return; try { if (rcData) await saveReceipt(id, rcData); else await removeReceipt(id); } catch { toast('Das Foto konnte nicht gespeichert werden.', 'err'); } rerender.fn(); };
     f.querySelector('#tagchips')?.addEventListener('click', (e) => { const b = e.target.closest('[data-tag]'); if (!b) return; const m = el('memo'); if (hasTag({ memo: m.value }, b.dataset.tag)) return; m.value = (m.value.trim() + ' #' + b.dataset.tag).trim(); });
     f.querySelector(`input[name=type][value=${type}]`).checked = true;
     let splitRows = splits ? splits.map((p) => ({ categoryId: p.categoryId, amount: Math.abs(p.amount) })) : [{ categoryId: '', amount: 0 }, { categoryId: '', amount: 0 }];
@@ -311,6 +323,7 @@ export async function openTxDialog(opts = {}) {
       const abs = Math.abs(amt);
       const accId = el('account').value;
       const memoV = el('memo').value, payeeV = el('payee').value;
+      let newId = '';
       try {
         store.mutate((st) => {
           if (t === 'transfer') {
@@ -325,13 +338,14 @@ export async function openTxDialog(opts = {}) {
             category = null;
           }
           if (!acc(accId)?.onBudget) category = null;
-          if (editing && !editing.transferTxnId) updateTransaction(st, editing.id, { accountId: accId, date: dt, payee: payeeV, memo: memoV, amount: signed, categoryId: category, splits: sp });
+          if (editing && !editing.transferTxnId) { updateTransaction(st, editing.id, { accountId: accId, date: dt, payee: payeeV, memo: memoV, amount: signed, categoryId: category, splits: sp, cleared: !!(el('cleared') && el('cleared').checked) }); newId = editing.id; }
           else {
             if (editing) deleteTransaction(st, editing.id);
-            addTransaction(st, { accountId: accId, date: dt, payee: payeeV, memo: memoV, amount: signed, categoryId: category, splits: sp });
+            newId = addTransaction(st, { accountId: accId, date: dt, payee: payeeV, memo: memoV, amount: signed, categoryId: category, splits: sp }).id;
           }
         });
       } catch (err) { return fail(err.message); }
+      rcSave(newId);
       if (!editing && f.elements.repeat && f.elements.repeat.value && !el('split').checked) {
         try { store.mutate((st) => addScheduled(st, { accountId: accId, toAccountId: t === 'transfer' ? el('to').value : null, payee: payeeV, categoryId: el('category').value || null, memo: memoV, amount: t === 'out' ? -abs : abs, frequency: f.elements.repeat.value, nextDate: nextOccurrence(f.elements.repeat.value, dt, +dt.slice(8, 10)) })); }
         catch (err) { return fail('Buchung gespeichert, aber die Wiederholung nicht: ' + err.message); }
@@ -347,7 +361,7 @@ export async function openTxDialog(opts = {}) {
       return;
       function finish() {
       if (again) {
-        el('amount').value = ''; el('payee').value = ''; el('memo').value = ''; splitRows = [{ categoryId: '', amount: 0 }, { categoryId: '', amount: 0 }];
+        rcData = ''; rcChanged = false; rcShow(); el('amount').value = ''; el('payee').value = ''; el('memo').value = ''; splitRows = [{ categoryId: '', amount: 0 }, { categoryId: '', amount: 0 }];
         el('split').checked = false; userPickedCat = false; if (f.elements.repeat) f.elements.repeat.value = ''; layout(); el('amount').focus();
       } else close(true);
       }

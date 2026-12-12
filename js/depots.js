@@ -1,5 +1,5 @@
 // Depots / Portfolios: ausserhalb des Budgets, nur Wert (kein Buchungsfluss). Reines JavaScript, läuft auch in Node.
-// state.depots = [{id, name, bank, closed, value (Rappen), positions: [{id, name, qty, value}], history: [{date, value}]}]
+// state.depots = [{id, name, bank, closed, value (Rappen), positions: [{id, name, qty, value, isin?, note?, group?, currency?, price?, priceDate?, priceSource?}], history: [{date, value}]}]
 // Zusätzliches Feld: ältere Geräte behalten es beim Abgleich unverändert (sie kennen es nur nicht).
 import { uid, getAccount, accountBalance } from './model.js';
 import { lastDayOfMonth } from './format.js';
@@ -40,11 +40,96 @@ export function setDepotValue(s, id, value, date) {
   d.value = value; note(d, date, value);
   return d;
 }
+const clean = (x) => String(x == null ? '' : x).trim();
+/** Position bereinigen. Optionale Felder (isin, note, group, currency, price, …) werden nur gesetzt, wenn sie einen Wert haben. */
+export function normPos(p) {
+  const o = { id: p.id || uid(), name: clean(p.name), qty: p.qty == null || p.qty === '' ? null : Number(p.qty), value: Math.max(0, Math.round(p.value || 0)) };
+  const isin = clean(p.isin).replace(/\s+/g, '').toUpperCase(); if (isin) o.isin = isin;
+  if (clean(p.note)) o.note = clean(p.note);
+  if (clean(p.group)) o.group = clean(p.group);
+  const cur = clean(p.currency).toUpperCase(); if (cur) o.currency = cur;
+  if (p.price) { o.price = Math.round(p.price); if (p.priceDate) o.priceDate = p.priceDate; if (p.priceSource) o.priceSource = clean(p.priceSource); }
+  return o;
+}
+/** ISIN: 2 Buchstaben, 9 Zeichen, 1 Prüfziffer (Luhn über die in Zahlen umgewandelten Zeichen). */
+export function validIsin(x) {
+  const s = clean(x).replace(/\s+/g, '').toUpperCase();
+  if (!/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(s)) return false;
+  const digits = s.split('').map((c) => (/[A-Z]/.test(c) ? String(c.charCodeAt(0) - 55) : c)).join('');
+  let sum = 0, alt = false;
+  for (let i = digits.length - 1; i >= 0; i--) { let n = +digits[i]; if (alt) { n *= 2; if (n > 9) n -= 9; } sum += n; alt = !alt; }
+  return sum % 10 === 0;
+}
+
+/**
+ * Übersicht: alle Positionen offener Depots, gruppiert nach «depot» (Anbieter/Depot), «group» (eigene Gruppe, z. B. «Kinder») oder «currency».
+ * only: nur Positionen dieser Gruppe (leer = alle; '\u0000' = ohne Gruppe). Gibt {total, groups: [{key, label, value, share, items: [{depotId, depotName, ...Position}]}], allGroups: [Namen]}.
+ */
+export const NO_GROUP = '\u0000';
+export function groupPositions(s, by = 'depot', only = '') {
+  const items = [];
+  const allGroups = new Set();
+  for (const d of (s.depots || []).filter((x) => !x.closed)) {
+    const base = d.positions.length ? d.positions : (d.value ? [{ id: d.id, name: '(ohne Positionen)', value: d.value, qty: null, bare: true }] : []);
+    for (const p of base) { if (p.group) allGroups.add(p.group); items.push({ ...p, depotId: d.id, depotName: d.name, bank: d.bank || '' }); }
+  }
+  const sel = only ? items.filter((p) => (only === NO_GROUP ? !p.group : p.group === only)) : items;
+  const map = new Map();
+  for (const p of sel) {
+    const key = by === 'group' ? (p.group || NO_GROUP) : by === 'currency' ? (p.currency || 'CHF') : p.depotId;
+    const label = by === 'group' ? (p.group || 'Ohne Gruppe') : by === 'currency' ? (p.currency || 'CHF') : p.depotName + (p.bank ? ' · ' + p.bank : '');
+    const g = map.get(key) || { key, label, value: 0, items: [] };
+    g.value += p.value; g.items.push(p); map.set(key, g);
+  }
+  const total = sel.reduce((n, p) => n + p.value, 0);
+  const groups = [...map.values()].sort((a, b) => b.value - a.value).map((g) => ({ ...g, share: total ? g.value / total : 0, items: g.items.sort((a, b) => b.value - a.value) }));
+  return { total, groups, allGroups: [...allGroups].sort((a, b) => a.localeCompare(b, 'de')) };
+}
+
+/** Neue Kurse übernehmen: updates = [{posId, price (Rappen pro Stück), value (Rappen), date, source}]. Gesamtwert = Summe der Positionen. */
+export function applyPrices(s, depotId, updates, date) {
+  const d = need(s, depotId);
+  let n = 0;
+  for (const u of updates) {
+    const p = d.positions.find((x) => x.id === u.posId);
+    if (!p || !Number.isFinite(u.value) || u.value < 0) continue;
+    p.value = Math.round(u.value);
+    if (u.price) { p.price = Math.round(u.price); p.priceDate = u.date || date; if (u.source) p.priceSource = clean(u.source).slice(0, 120); }
+    n++;
+  }
+  if (n) { d.value = d.positions.reduce((t, p) => t + p.value, 0); note(d, date, d.value); }
+  return n;
+}
+
+// ---------------------------------------------------------------- Kurse aktualisieren (KI mit Websuche)
+export const pricePrompt = (positions, today) => `Heute ist ${today}. Suche mit der Websuche den aktuellen Kurs (letzter Schlusskurs oder Börsenkurs) pro Stück für diese Wertpapiere und gib NUR ein JSON-Objekt zurück, ohne Text davor oder danach:
+{"kurse":[{"id":"<id>","kurs":123.45,"waehrung":"CHF","kurs_chf":123.45,"datum":"YYYY-MM-DD","quelle":"Seite oder Börse","sicher":true}]}
+Regeln: Nimm den Kurs der Börsenkotierung in der Währung der Position, wenn möglich in CHF (SIX). kurs_chf ist der Kurs umgerechnet in CHF (bei CHF gleich kurs). datum ist das Datum des Kurses. «sicher» ist false, wenn das Wertpapier nicht eindeutig gefunden wurde, der Kurs älter als eine Woche ist oder du unsicher bist. Kein Kurs gefunden: kurs null. Erfinde nie einen Kurs.
+Wertpapiere:
+${positions.map((p) => `- id ${p.id}: ${p.name}${p.isin ? ', ISIN ' + p.isin : ''}${p.currency ? ', Währung ' + p.currency : ''}`).join('\n')}`;
+
+/** Antwort der KI (bereits als Objekt) in Vorschläge übersetzen: [{posId, price, value, date, source, sure, currency, warning}]. */
+export function mapPrices(r, positions) {
+  const out = [];
+  const list = r && Array.isArray(r.kurse) ? r.kurse : [];
+  for (const p of positions) {
+    const k = list.find((x) => String(x.id) === String(p.id));
+    if (!k || k.kurs == null || !isFinite(Number(k.kurs))) { out.push({ posId: p.id, price: 0, value: p.value, date: '', source: '', sure: false, warning: 'Kein Kurs gefunden.', none: true }); continue; }
+    const cur = clean(k.waehrung).toUpperCase() || p.currency || 'CHF';
+    const chf = cur === 'CHF' ? Number(k.kurs) : Number(k.kurs_chf);
+    let warning = '';
+    if (!isFinite(chf) || chf <= 0) { out.push({ posId: p.id, price: 0, value: p.value, date: clean(k.datum), source: clean(k.quelle), sure: false, warning: 'Kurs in ' + cur + ' ohne Umrechnung in CHF.', none: true }); continue; }
+    if (cur !== 'CHF') warning = 'Umgerechnet aus ' + cur + ' (ungefähr).';
+    if (p.qty == null || !(p.qty > 0)) { out.push({ posId: p.id, price: Math.round(chf * 100), value: p.value, date: clean(k.datum), source: clean(k.quelle), sure: false, warning: 'Anzahl fehlt, der Wert kann nicht berechnet werden.', none: true }); continue; }
+    out.push({ posId: p.id, price: Math.round(chf * 100), value: Math.round(chf * p.qty * 100), date: /^\d{4}-\d{2}-\d{2}$/.test(clean(k.datum)) ? clean(k.datum) : '', source: clean(k.quelle), sure: k.sicher !== false, warning, currency: cur });
+  }
+  return out;
+}
 /** Positionen ersetzen. Der Gesamtwert ist die Summe der Positionen. */
 export function setDepotPositions(s, id, positions, date) {
   const d = need(s, id);
   if (!DATE_RE.test(date || '')) throw new Error('Ungültiges Datum.');
-  const list = positions.map((p) => ({ id: p.id || uid(), name: String(p.name || '').trim(), qty: p.qty == null || p.qty === '' ? null : Number(p.qty), value: Math.max(0, Math.round(p.value || 0)) })).filter((p) => p.name || p.value);
+  const list = positions.map(normPos).filter((p) => p.name || p.value);
   d.positions = list;
   d.value = list.reduce((n, p) => n + p.value, 0);
   note(d, date, d.value);
@@ -82,7 +167,7 @@ export const DEPOT_SCHEMA = {
     depot: { type: 'STRING' },
     waehrung: { type: 'STRING' },
     gesamtwert: { type: 'NUMBER' },
-    positionen: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, anzahl: { type: 'NUMBER' }, wert: { type: 'NUMBER' } }, required: ['name', 'wert'] } }
+    positionen: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, isin: { type: 'STRING' }, anzahl: { type: 'NUMBER' }, wert: { type: 'NUMBER' } }, required: ['name', 'wert'] } }
   },
   required: ['positionen']
 };
@@ -91,7 +176,7 @@ Gib zurück:
 - depot: Name des Depots, falls sichtbar, sonst leer.
 - waehrung: Währung der Werte (z. B. CHF, USD).
 - gesamtwert: Gesamtwert des Depots, falls ausgewiesen.
-- positionen: pro Zeile ein Wertpapier: name (kurz, z. B. «Nestlé N»), anzahl (Stückzahl, falls sichtbar), wert (aktueller Marktwert der ganzen Position als Zahl, ohne Tausendertrennzeichen).
+- positionen: pro Zeile ein Wertpapier: name (kurz, z. B. «Nestlé N»), isin (12-stellig, nur wenn sichtbar), anzahl (Stückzahl, falls sichtbar), wert (aktueller Marktwert der ganzen Position als Zahl, ohne Tausendertrennzeichen).
 Erfinde nichts. Lass Zeilen weg, die du nicht lesen kannst. Zeilen wie «Total» oder «Cash» nicht als Position, ausser Cash ist eine eigene Zeile mit Betrag.`;
 
 /** KI-Antwort in {name, positions: [{name, qty, value}], total, warnings} übersetzen (Rappen). */
@@ -99,6 +184,7 @@ export function mapDepotResult(r) {
   const warnings = [];
   const positions = (r && Array.isArray(r.positionen) ? r.positionen : []).map((p) => ({
     name: String(p.name || '').trim(),
+    isin: String(p.isin || '').trim(),
     qty: p.anzahl == null || !isFinite(Number(p.anzahl)) ? null : Number(p.anzahl),
     value: Math.round(Math.abs(Number(p.wert) || 0) * 100)
   })).filter((p) => p.name || p.value);
