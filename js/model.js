@@ -38,7 +38,7 @@ export function migrate(doc) {
   if (!Array.isArray(s.settings.favorites)) s.settings.favorites = [];
   s.scheduled = s.scheduled || [];
   s.budgets = s.budgets || {};
-  s.categories.forEach((c) => { if (!validGoal(c.goal)) c.goal = null; });
+  s.categories.forEach((c) => { if (!validGoal(c.goal)) c.goal = null; if (!('accountId' in c)) c.accountId = null; });
   s.scheduled = s.scheduled.filter((x) => x && x.id && x.frequency && /^\d{4}-\d{2}-\d{2}$/.test(x.nextDate || ''));
   s.scheduled.forEach((x) => {
     if (!('toAccountId' in x)) x.toAccountId = null;
@@ -158,7 +158,7 @@ export function addCategory(s, groupId, name) {
   if (!name) throw new Error('Bitte einen Namen eingeben.');
   if (!s.groups.some((g) => g.id === groupId)) throw new Error('Gruppe nicht gefunden.');
   const sort = s.categories.filter((c) => c.groupId === groupId).length;
-  const c = { id: uid(), name, groupId, sort, hidden: false, goal: null };
+  const c = { id: uid(), name, groupId, sort, hidden: false, goal: null, accountId: null };
   s.categories.push(c);
   return c;
 }
@@ -173,6 +173,37 @@ export function renameCategory(s, id, name) {
   name = String(name || '').trim();
   if (!c || !name) throw new Error('Ungültiger Name.');
   c.name = name;
+}
+/** Standard-Konto einer Kategorie setzen (null = Hauptkonto). Nur offene Budget-Konten. */
+export function setCategoryAccount(s, categoryId, accountId) {
+  const c = s.categories.find((x) => x.id === categoryId);
+  if (!c) throw new Error('Kategorie nicht gefunden.');
+  if (!accountId) { c.accountId = null; return; }
+  const a = getAccount(s, accountId);
+  if (!a || a.closed || !a.onBudget) throw new Error('Bitte ein offenes Konto im Budget wählen.');
+  c.accountId = a.id;
+}
+/** Konto, von dem Ausgaben dieser Kategorie normalerweise abgehen (eigenes Standard-Konto, sonst Hauptkonto). */
+export function categoryAccountId(s, categoryId) {
+  const c = s.categories.find((x) => x.id === categoryId);
+  const a = c && c.accountId ? getAccount(s, c.accountId) : null;
+  if (a && !a.closed && a.onBudget) return a.id;
+  const m = mainAccount(s);
+  return m ? m.id : null;
+}
+/** Abgleich pro Budget-Konto: «ist drauf» (Kontostand) gegen «sollte drauf sein» (Verfügbar der Kategorien dieses Kontos; «Zu verteilen» beim Hauptkonto). */
+export function accountPlan(s, month, today) {
+  const v = monthView(s, month);
+  const open = s.accounts.filter((a) => a.onBudget && !a.closed);
+  const should = new Map(open.map((a) => [a.id, 0]));
+  const fallback = mainAccount(s);
+  const fbId = fallback && should.has(fallback.id) ? fallback.id : (open[0] && open[0].id);
+  for (const c of s.categories) {
+    const id = c.accountId && should.has(c.accountId) ? c.accountId : fbId;
+    if (id) should.set(id, should.get(id) + (v.available[c.id] || 0));
+  }
+  if (fbId) should.set(fbId, should.get(fbId) + (v.toAssign || 0));
+  return open.map((a) => { const is = accountBalance(s, a.id, today); const sh = should.get(a.id) || 0; return { accountId: a.id, is, should: sh, diff: is - sh }; });
 }
 /** Sparziel einer Kategorie setzen (goal = null entfernt es). */
 export function setGoal(s, id, goal) {

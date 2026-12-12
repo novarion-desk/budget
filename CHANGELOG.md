@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.21.0 – Standard-Konto pro Kategorie und Konten-Abgleich (2026-12-12)
+
+- **Standard-Konto pro Kategorie** (Knopf «Konto» im Budget bei der gewählten Kategorie, 🏦 unter Mehr → Kategorien). Vorgabe ist das Hauptkonto. Wählst du beim Erfassen die Kategorie, springt das Konto darauf (solange du das Konto nicht selbst gewählt hast).
+- **Abgleich der Konten** (Konten-Seite, ab zwei Budget-Konten): pro Konto «Ist drauf» (Kontostand) gegen «Sollte drauf sein» (Summe von «Verfügbar» der Kategorien dieses Kontos, «Zu verteilen» beim Hauptkonto) mit Differenz und Hinweis «es fehlen CHF …». Das Budget bleibt ein grosser Topf. Überweisungen (auch geplant) gab es schon. Cache `budget-v29`.
+
 ## 3.20.0 – Untere Leiste wie im Design «Himmel» (2026-12-12)
 
 - **Untere Leiste auf dem Handy** wie im Design: Budget und Konten links, grosser runder blauer **«+»** in der Mitte (ragt über die Leiste), Berichte und Mehr rechts. Aktiver Punkt blau und fett. Der alte «+»-Knopf unten rechts entfällt. «Buchungen» steckt unter Konten («Alle Buchungen») und unter Mehr. Am Laptop bleibt die Seitenleiste. Cache `budget-v28`.

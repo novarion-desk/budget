@@ -46,7 +46,7 @@ export function renderMore(root) {
     <h2 class="sec">Von YNAB umsteigen</h2>
     <div class="card"><p class="muted">Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.</p>
       <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
-    <p class="muted center">Budget · Version 3.20 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.21 · ${s.transactions.length} Buchungen</p></div>`;
 }
 
 function changeLogHtml() {
@@ -83,7 +83,7 @@ export function renderSettings(root) {
     </div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 3.20 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.21 · ${s.transactions.length} Buchungen</p></div>`;
   root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
   root.querySelector('#showage').addEventListener('change', (e) => store.mutate((st) => { st.settings.showAge = e.target.checked; }));
   store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });}
@@ -133,10 +133,11 @@ export function renderCategories(root) {
         ${cats.map((c, ci) => `<div class="cr${c.hidden ? ' dim' : ''}"><span>${esc(c.name)}${c.hidden ? ' <small>(ausgeblendet)</small>' : ''}</span><span class="tools">
           <button class="icon" data-act="c-fav" data-id="${c.id}" aria-label="Favorit (Schnellwahl beim Erfassen)" aria-pressed="${s.settings.favorites.includes(c.id)}">${s.settings.favorites.includes(c.id) ? '★' : '☆'}</button>
           <button class="icon" data-act="c-goal" data-id="${c.id}" aria-label="Sparziel">🎯</button>
+          <button class="icon" data-act="c-account" data-id="${c.id}" aria-label="Konto der Kategorie">🏦</button>
           <button class="icon" data-act="c-up" data-id="${c.id}" ${ci === 0 ? 'disabled' : ''} aria-label="Nach oben">↑</button><button class="icon" data-act="c-down" data-id="${c.id}" ${ci === cats.length - 1 ? 'disabled' : ''} aria-label="Nach unten">↓</button>
           <button class="icon" data-act="c-rename" data-id="${c.id}" aria-label="Umbenennen">✎</button><button class="icon" data-act="c-group" data-id="${c.id}" aria-label="In andere Gruppe">⇄</button>
           <button class="icon" data-act="c-hide" data-id="${c.id}" aria-label="Ein-/Ausblenden">${c.hidden ? '👁' : '🚫'}</button>
-          <button class="icon" data-act="c-del" data-id="${c.id}" aria-label="Löschen">🗑</button></span></div>${c.goal ? `<div class="goaltag">🎯 Ziel: ${esc(goalLabel(c))}</div>` : ''}`).join('')}
+          <button class="icon" data-act="c-del" data-id="${c.id}" aria-label="Löschen">🗑</button></span></div>${c.goal ? `<div class="goaltag">🎯 Ziel: ${esc(goalLabel(c))}</div>` : ''}${c.accountId && s.accounts.some((a) => a.id === c.accountId) ? `<div class="goaltag">🏦 Konto: ${esc(s.accounts.find((a) => a.id === c.accountId).name)}</div>` : ''}`).join('')}
         <button class="btn small" data-act="add-cat" data-id="${g.id}">+ Kategorie</button></div>`;
     }).join('')}
     ${groups.length ? '<p><button class="btn" data-act="defaults">Standardkategorien ergänzen</button></p>' : ''}</div>`;

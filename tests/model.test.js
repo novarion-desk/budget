@@ -485,3 +485,23 @@ test('KI: schnelle Anfrage probiert Denk-Einstellungen der Reihe nach', async ()
   assert.deepEqual(seen[2], { thinkingBudget: 0 });  // gemerkt
   ai._resetThink();
 });
+
+test('Standard-Konto pro Kategorie und Abgleich der Konten', async () => {
+  const { setCategoryAccount, categoryAccountId, accountPlan, setAssigned } = await import('../js/model.js');
+  const s = emptyState();
+  const main = addAccount(s, { name: 'Gemeinsam', onBudget: true }), tax = addAccount(s, { name: 'Steuer', onBudget: true });
+  addStartBalance(s, main.id, 100000, '2026-12-01'); addStartBalance(s, tax.id, 20000, '2026-12-01');
+  const g = addGroup(s, 'Fix'); const miete = addCategory(s, g.id, 'Miete'), steuern = addCategory(s, g.id, 'Steuern');
+  assert.equal(categoryAccountId(s, miete.id), main.id);
+  setCategoryAccount(s, steuern.id, tax.id);
+  assert.equal(categoryAccountId(s, steuern.id), tax.id);
+  setAssigned(s, '2026-12', steuern.id, 20000); setAssigned(s, '2026-12', miete.id, 50000);
+  const plan = accountPlan(s, '2026-12', '2026-12-12');
+  const p = (id) => plan.find((x) => x.accountId === id);
+  assert.equal(p(tax.id).should, 20000); assert.equal(p(tax.id).is, 20000); assert.equal(p(tax.id).diff, 0);
+  assert.equal(p(main.id).should, 100000);  // Miete 500 verfügbar + Zu verteilen 500; zusammen = Kontostand
+  assert.equal(p(main.id).diff, 0);
+  assert.throws(() => setCategoryAccount(s, steuern.id, 'gibtsnicht'));
+  setCategoryAccount(s, steuern.id, null);
+  assert.equal(categoryAccountId(s, steuern.id), main.id);
+});

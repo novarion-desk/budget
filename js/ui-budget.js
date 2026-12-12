@@ -92,6 +92,7 @@ export function renderBudget(root) {
         <button class="btn small" data-act="c-rename" data-id="${sel.id}">Umbenennen</button>
         <button class="btn small" data-act="c-fav" data-id="${sel.id}">${(s.settings.favorites || []).includes(sel.id) ? '★ Favorit' : '☆ Favorit'}</button>
         <button class="btn small" data-act="c-goal" data-id="${sel.id}">Ziel</button>
+        <button class="btn small" data-act="c-account" data-id="${sel.id}">Konto</button>
         <button class="btn small danger" data-act="c-del" data-id="${sel.id}">Löschen</button>
         <button class="btn small" data-act="sel-cat" data-id="">Schliessen</button></span></div>` : ''}
       <div class="tbl" role="table">

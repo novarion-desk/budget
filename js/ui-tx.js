@@ -152,6 +152,7 @@ export async function openTxDialog(opts = {}) {
     let splitRows = splits ? splits.map((p) => ({ categoryId: p.categoryId, amount: Math.abs(p.amount) })) : [{ categoryId: '', amount: 0 }, { categoryId: '', amount: 0 }];
     el('split').checked = !!splits;
     let userPickedCat = !!editing;
+    let userPickedAcc = !!editing;
     let showAll = false;
     const chipIds = favoriteCategories(s, todayISO());
     const chipsEl = f.querySelector('#chips');
@@ -242,10 +243,17 @@ export async function openTxDialog(opts = {}) {
         } else hint.hidden = true;
       }
     });
+    function syncAccountFromCat() {
+      if (userPickedAcc || curType() === 'transfer') return;
+      const c = s.categories.find((x) => x.id === el('category').value);
+      if (c && c.accountId && acc(c.accountId) && !acc(c.accountId).closed) { el('account').value = c.accountId; layout(); }
+    }
     f.addEventListener('change', (e) => {
+      if (e.target.name === 'category') syncAccountFromCat();
       if (e.target.name === 'category') { userPickedCat = true; f.querySelector('#sugg').hidden = true; }
       if (e.target.name === 'type' || e.target.name === 'account' || e.target.name === 'to' || e.target.name === 'split') {
         if (e.target.name === 'type') { el('category').value = ''; }
+        if (e.target.name === 'account') userPickedAcc = true;
         if (e.target.name === 'to' || e.target.name === 'account') { if (el('to').value === el('account').value) { const o = openAccounts.find((a) => a.id !== el('account').value); if (o) el('to').value = o.id; } }
         fillCategories(); layout();
       }
@@ -253,7 +261,7 @@ export async function openTxDialog(opts = {}) {
     });
     f.addEventListener('click', (e) => {
       const chip = e.target.closest('[data-cat]');
-      if (chip) { el('category').value = chip.dataset.cat; userPickedCat = true; layout(); if (!editing) { const v = parseAmount(el('amount').value); if (v != null && v !== 0) save(false); else { el('amount').focus(); toast('Erst den Betrag eintippen, dann den Favoriten tippen.'); } } return; }
+      if (chip) { el('category').value = chip.dataset.cat; userPickedCat = true; syncAccountFromCat(); layout(); if (!editing) { const v = parseAmount(el('amount').value); if (v != null && v !== 0) save(false); else { el('amount').focus(); toast('Erst den Betrag eintippen, dann den Favoriten tippen.'); } } return; }
       if (e.target.id === 'add-split') { splitRows.push({ categoryId: '', amount: 0 }); renderSplits(); }
       const rm = e.target.closest('[data-rm]'); if (rm) { splitRows.splice(+rm.dataset.rm, 1); renderSplits(); }
     });
