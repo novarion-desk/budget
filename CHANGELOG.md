@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.50
+- ISIN und Börsen-Symbol pro Position selbst eintragen und ändern: im Bearbeiten-Fenster des Depots hat jede Position jetzt beschriftete Felder (Name, Anzahl, Wert CHF, Whg., ISIN, Börsen-Symbol, Gruppe, Notiz). Ändert man die ISIN, wird ein vorgeschlagenes Symbol geleert, damit neu gesucht wird.
+- «Kurse aktualisieren»: pro Position eine klare Zeile, die Trefferauswahl ist lesbar (kurze Beschriftung, darunter Name, Börse, Währung, Typ, ISIN).
+- Fix: Beträge sahen wie «Kästchen» aus, weil die Klasse `.pos` doppelt verwendet wurde (Depot-Zeile und Pluszahl). Depot-Zeilen heissen jetzt `.posrow`.
+- Layout am Handy: Budget-Seite lief nach rechts über, Monatsleiste und Tabellen brechen jetzt um, breite Tabellen scrollen in ihrer Karte, Kopfzeile der Budget-Tabelle ist enger. Cache `budget-v60`.
+
 ## 3.49
 - Kurse für Positionen ohne ISIN: «Kurse aktualisieren» (EODHD) sucht jetzt über den Namen (SIX bevorzugt, Währung der Position zählt) und zeigt pro Position die besten Treffer zur Bestätigung (Ticker, Name, Währung). Unsichere Treffer sind nicht vorangehakt, bei keinem Treffer trägst du die ISIN selbst ein. Erst nach «Weiter» werden Kurse geholt, und erst mit «Übernehmen» werden Ticker (und die ISIN des Treffers, falls gültig) an der Position gespeichert.
 - Das Tageslimit kommt von EODHD (bei dir mehr als 20). Pro Lauf sind bis zu 300 Abrufe erlaubt, die App zählt mit und stoppt vor dem Limit.
