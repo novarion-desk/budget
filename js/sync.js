@@ -2,6 +2,7 @@
 import * as drive from './drive.js';
 import * as store from './store.js';
 import { decideSync } from './syncdecision.js';
+import { maybeAutoBackup } from './autobackup.js';
 
 const LS = { last: 'budget.sync.lastRemote', backup: 'budget.sync.lastBackup' };
 export const status = { state: drive.wasConnected() ? 'idle' : 'off', message: '', pending: null };
@@ -68,6 +69,7 @@ export async function check({ interactive = false } = {}) {
     set("error", e.message === "Offline" ? "Offline: Sicherung folgt später" : e.message);
   } finally {
     busy = false;
+    if (status.state === 'idle') maybeAutoBackup(drive, store).then(() => emit());   // höchstens eine Sicherung pro Tag
     if (status.state === 'idle' && store.get().updatedAt !== lastRemote()) scheduleUpload();   // Änderung während des Sicherns
   }
 }

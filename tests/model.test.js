@@ -908,3 +908,29 @@ test('Hausrechner: Kaufnebenkosten und Tragbarkeit', async () => {
   assert.ok(t.afford.ratio > 33 && !t.afford.ok); assert.ok(t.warnings.some((w) => /Tragbarkeit/.test(w)));
   assert.equal(W.houseCalc({ sources: [{ use: true, amount: 20000000 }], mortgage: 80000000 }).afford, null);   // ohne Einkommen keine Tragbarkeit
 });
+
+test('Automatische Sicherung: höchstens einmal pro Tag, nur nach Änderung; Erinnerung', async () => {
+  const A = await import('../js/autobackup.js');
+  const now = new Date('2026-12-12T15:00:00');
+  assert.equal(A.autoBackupDue({ on: true, lastAuto: '', stateStamp: 's1', lastStamp: '', now }), true);                       // noch nie
+  assert.equal(A.autoBackupDue({ on: true, lastAuto: '2026-12-12T08:00:00', stateStamp: 's2', lastStamp: 's1', now }), false);  // heute schon
+  assert.equal(A.autoBackupDue({ on: true, lastAuto: '2026-12-11T20:00:00', stateStamp: 's2', lastStamp: 's1', now }), true);   // gestern, geändert
+  assert.equal(A.autoBackupDue({ on: true, lastAuto: '2026-12-11T20:00:00', stateStamp: 's1', lastStamp: 's1', now }), false);  // nichts geändert
+  assert.equal(A.autoBackupDue({ on: false, lastAuto: '', stateStamp: 's1', lastStamp: '', now }), false);                     // ausgeschaltet
+  assert.equal(A.reminderAge({ days: 14, last: '2026-12-01T10:00:00', hasData: true, now }), null);                           // 11 Tage: noch gut
+  assert.equal(A.reminderAge({ days: 14, last: '2026-11-20T10:00:00', hasData: true, now }), 22);
+  assert.equal(A.reminderAge({ days: 14, last: '', hasData: true, now }), Infinity);                                          // nie gesichert
+  assert.equal(A.reminderAge({ days: 14, last: '', hasData: false, now }), null);                                             // keine Daten
+  assert.equal(A.reminderAge({ days: 0, last: '', hasData: true, now }), null);                                               // aus
+  // Ablauf mit Attrappe: sichert, merkt es sich und sichert heute nicht noch einmal
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  const saved = []; let stamp = 'a';
+  const drive = { wasConnected: () => true, hasToken: () => true, writeBackup: async (doc, kind) => { saved.push(kind); } };
+  const st = { makeDocument: () => ({ updatedAt: stamp }) };
+  assert.equal(await A.maybeAutoBackup(drive, st, now), true); assert.deepEqual(saved, ['auto']);
+  stamp = 'b'; assert.equal(await A.maybeAutoBackup(drive, st, now), false);                                                  // heute schon
+  assert.equal(await A.maybeAutoBackup(drive, st, new Date('2026-12-13T09:00:00')), true);                                    // nächster Tag
+  drive.hasToken = () => false; stamp = 'c'; assert.equal(await A.maybeAutoBackup(drive, st, new Date('2026-12-14T09:00:00')), false);   // kein stilles Token: kein Fenster
+  assert.ok(A.lastAny());
+});
