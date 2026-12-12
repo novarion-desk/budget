@@ -81,16 +81,17 @@ async function generateModel(model, parts, opts) {
   }
 }
 
-async function generateOnce(parts, { schema = null, system = '', signal, maxTokens = 0 } = {}, think = null, model = DEFAULT_MODEL) {
+async function generateOnce(parts, { schema = null, system = '', signal, maxTokens = 0, tools = null, withMeta = false } = {}, think = null, model = DEFAULT_MODEL) {
   const key = getKey();
   if (!key) throw new Error('Kein KI-Schlüssel gespeichert. Bitte unter Mehr → KI-Assistent eingeben.');
   const body = { contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.2 } };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   if (think) body.generationConfig.thinkingConfig = think;
   if (maxTokens && think) body.generationConfig.maxOutputTokens = maxTokens;
+  if (tools) body.tools = tools;
   if (schema) { body.generationConfig.responseMimeType = 'application/json'; body.generationConfig.responseSchema = schema; }
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 60000);
+  const timer = setTimeout(() => ctl.abort(), tools ? 90000 : 60000);
   let r;
   try {
     r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
@@ -108,12 +109,13 @@ async function generateOnce(parts, { schema = null, system = '', signal, maxToke
     if (r.status === 404) fail('Das KI-Modell «' + model + '» gibt es nicht.');
     if (r.status === 429) fail('Das KI-Limit ist erreicht. Bitte später nochmals versuchen.');
     if (r.status >= 500) fail('Das KI-Modell «' + model + '» ist gerade überlastet (' + r.status + ').');
-    if (r.status === 400 && /model|not supported|unsupported|schema|response_mime/i.test(msg)) fail('Das KI-Modell «' + model + '» kann das nicht: ' + msg.slice(0, 120));
+    if (r.status === 400 && /model|not supported|unsupported|schema|response_mime|tool|search|ground/i.test(msg)) fail('Das KI-Modell «' + model + '» kann das nicht: ' + msg.slice(0, 120));
     throw new Error('KI-Fehler ' + r.status + (msg ? ': ' + msg.slice(0, 160) : ''));
   }
   const j = await r.json();
   const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
   if (!text) { const er = new Error('Die KI hat nichts geliefert (evtl. blockiert). Bitte anders formulieren.'); er.modelFail = true; throw er; }
+  if (withMeta) { const ch = (j.candidates?.[0]?.groundingMetadata?.groundingChunks || []).map((c) => c.web && { uri: c.web.uri, title: c.web.title }).filter(Boolean); return { text, sources: ch }; }
   if (!schema) return text;
   try { return JSON.parse(text); } catch { throw new Error('Die Antwort der KI war nicht lesbar.'); }
 }

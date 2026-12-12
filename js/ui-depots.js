@@ -1,13 +1,17 @@
-// Depots und Portfolios: Karte auf der Konten-Seite (mit Gesamtübersicht), Dialog zum Bearbeiten, Screenshot-Import mit KI.
+// Depots und Portfolios: Karte auf der Konten-Seite, Seite «Depots» mit Umschalter, Dialog zum Bearbeiten,
+// Screenshot-Import und «Kurse aktualisieren» (KI mit Websuche, immer erst Vorschlag, nie automatisch gespeichert).
 import { esc, modal, toast, confirmDialog } from './dom.js';
 import * as store from './store.js';
 import { todayISO, parseAmount, amountToInput, formatDate } from './format.js';
 import { actions, money, moneyCls, rerender, listRow, pageHead } from './ui-common.js';
-import { addDepot, updateDepot, deleteDepot, setDepotValue, setDepotPositions, getDepot, overview, depotPrompt, DEPOT_SCHEMA, mapDepotResult } from './depots.js';
+import { addDepot, updateDepot, deleteDepot, setDepotValue, setDepotPositions, applyPrices, getDepot, overview, depotPrompt, DEPOT_SCHEMA, mapDepotResult, groupPositions, NO_GROUP, pricePrompt, mapPrices, validIsin } from './depots.js';
+import { extractJson } from './aiimport.js';
+import { uid } from './model.js';
 import * as ai from './ai.js';
 import { imageToJpeg } from './ui-ai.js';
 
-const OK = 'budget.ai.consent3';
+const OK = 'budget.ai.consent3', OK_PRICE = 'budget.ai.consent4';
+const ov = { by: 'depot', only: '' };
 
 /** Karte «Gesamtübersicht» + «Depots», für die Konten-Seite. */
 export function depotsCardHtml(s) {
@@ -26,45 +30,134 @@ export function depotsCardHtml(s) {
 
 actions['add-depot'] = () => openDepotDialog();
 actions['open-depot'] = (el) => openDepotDialog(el.dataset.id);
+actions['dep-by'] = (el) => { ov.by = el.dataset.by; rerender.fn(); };
+actions['dep-only'] = (el) => { ov.only = el.dataset.g === 'none' ? NO_GROUP : el.dataset.g === 'all' ? '' : el.dataset.g; rerender.fn(); };
+actions['dep-prices-all'] = () => {
+  const s = store.get();
+  const pos = [];
+  for (const d of (s.depots || []).filter((x) => !x.closed)) for (const p of d.positions) pos.push({ ...p, depotId: d.id, depotName: d.name });
+  openPriceReview(pos, (updates) => {
+    const by = new Map();
+    for (const u of updates) { const p = pos.find((x) => x.id === u.posId); if (p) (by.get(p.depotId) || by.set(p.depotId, []).get(p.depotId)).push(u); }
+    let n = 0;
+    store.mutate((st) => { for (const [id, list] of by) n += applyPrices(st, id, list, todayISO()); });
+    toast(n + ' Kurse übernommen.', '', { label: 'Rückgängig', fn: () => store.undo() }); rerender.fn();
+  });
+};
 
-const posRow = (p = {}) => `<tr class="pos"><td><input name="pname" value="${esc(p.name || '')}" placeholder="z. B. Nestlé N"></td><td><input name="pqty" inputmode="decimal" value="${p.qty == null ? '' : esc(String(p.qty))}" placeholder="Anzahl"></td><td class="num"><input name="pval" inputmode="decimal" value="${p.value ? esc(amountToInput(p.value)) : ''}" placeholder="Wert"></td><td><button type="button" class="btn small" data-rm aria-label="Position entfernen">×</button></td></tr>`;
+/** Eigene Seite «Depots»: Umschalter nach Depot / Gruppe / Währung, Ein-Klick-Filter auf eine Gruppe. */
+export function renderDepots(root) {
+  const s = store.get();
+  const g = groupPositions(s, ov.by, ov.only);
+  if (ov.only && ov.only !== NO_GROUP && !groupPositions(s, 'depot').allGroups.includes(ov.only)) ov.only = '';
+  const chips = (all) => `<div class="chips"><button class="chip${!ov.only ? ' on' : ''}" data-act="dep-only" data-g="all">Alle</button>${all.map((x) => `<button class="chip${ov.only === x ? ' on' : ''}" data-act="dep-only" data-g="${esc(x)}">${esc(x)}</button>`).join('')}<button class="chip${ov.only === NO_GROUP ? ' on' : ''}" data-act="dep-only" data-g="none">Ohne Gruppe</button></div>`;
+  const blocks = g.groups.map((x) => `<details class="card dgrp" ${g.groups.length <= 3 ? 'open' : ''}><summary><span class="dgl">${esc(x.label)}</span><span class="dgv">CHF ${money(x.value)} <small class="muted">${Math.round(x.share * 100)} %</small></span></summary>
+      <div class="dbar"><i style="width:${Math.max(2, Math.round(x.share * 100))}%"></i></div>
+      <table class="tbl pm"><tbody>${x.items.map((p) => `<tr><td>${esc(p.name)}${p.isin ? ` <small class="muted">${esc(p.isin)}</small>` : ''}<br><small class="muted">${[ov.by !== 'depot' ? esc(p.depotName) : '', ov.by !== 'group' && p.group ? esc(p.group) : '', p.qty != null ? p.qty + ' Stk.' : '', p.price ? 'Kurs ' + money(p.price) + (p.priceDate ? ' (' + esc(formatDate(p.priceDate)) + ')' : '') : '', p.note ? esc(p.note) : ''].filter(Boolean).join(' · ')}</small></td><td class="num">${money(p.value)}</td></tr>`).join('')}</tbody></table></details>`).join('');
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Depots', desc: 'Aktien, Fonds und Portfolios', back: 'goto-accounts' })}
+    ${g.total || g.groups.length ? `<div class="seg" role="radiogroup" aria-label="Darstellung">${[['depot', 'Nach Depot'], ['group', 'Nach Gruppe'], ['currency', 'Nach Währung']].map(([k, l]) => `<button type="button" class="segb${ov.by === k ? ' on' : ''}" data-act="dep-by" data-by="${k}">${l}</button>`).join('')}</div>
+    ${g.allGroups.length ? chips(g.allGroups) : '<p class="muted">Tipp: Gib Positionen eine Gruppe (z. B. «Kinder»), dann siehst du sie mit einem Klick einzeln.</p>'}
+    <div class="card bal"><span>${ov.only ? (ov.only === NO_GROUP ? 'Ohne Gruppe' : esc(ov.only)) : 'Alle Positionen'}</span><b>CHF ${money(g.total)}</b></div>
+    ${blocks || '<p class="muted">Keine Positionen in dieser Auswahl.</p>'}
+    <p><button class="btn" data-act="dep-prices-all">🔄 Kurse aktualisieren (KI)</button></p>` : ''}
+    ${depotsCardHtml(s)}</div>`;
+}
+
+const posRow = (p = {}) => `<div class="pos" data-id="${esc(p.id || uid())}" data-price="${p.price || ''}" data-pdate="${esc(p.priceDate || '')}" data-psrc="${esc(p.priceSource || '')}">
+  <div class="prow"><input name="pname" value="${esc(p.name || '')}" placeholder="Name, z. B. Nestlé N" aria-label="Name"><input name="pqty" inputmode="decimal" value="${p.qty == null ? '' : esc(String(p.qty))}" placeholder="Anzahl" aria-label="Anzahl" class="narrow"><input name="pval" inputmode="decimal" value="${p.value ? esc(amountToInput(p.value)) : ''}" placeholder="Wert CHF" aria-label="Wert in CHF" class="narrow"><button type="button" class="btn small" data-rm aria-label="Position entfernen">×</button></div>
+  <div class="prow"><input name="pisin" value="${esc(p.isin || '')}" placeholder="ISIN" aria-label="ISIN" autocapitalize="characters" spellcheck="false"><input name="pgroup" value="${esc(p.group || '')}" list="dgroups" placeholder="Gruppe, z. B. Kinder" aria-label="Gruppe"><input name="pcur" value="${esc(p.currency || '')}" placeholder="CHF" aria-label="Währung" class="tiny"></div>
+  <div class="prow"><input name="pnote" value="${esc(p.note || '')}" placeholder="Notiz" aria-label="Notiz"></div>${p.price ? `<small class="muted pinfo">Kurs ${money(p.price)}${p.priceDate ? ' vom ' + esc(formatDate(p.priceDate)) : ''}${p.priceSource ? ' · ' + esc(p.priceSource) : ''} (KI, ungeprüft)</small>` : ''}</div>`;
+
+/** Kurse per KI mit Websuche holen und als Vorschlag zeigen. onApply(updates) bekommt nur die abgehakten. */
+export async function openPriceReview(positions, onApply) {
+  const list = positions.filter((p) => p.name && p.qty > 0);
+  if (!list.length) { toast('Es braucht Positionen mit Name und Anzahl.', 'err'); return; }
+  if (!ai.hasKey()) { toast('Zuerst unter Mehr → Einstellungen den KI-Schlüssel eingeben.', 'err'); return; }
+  if (!localStorage.getItem(OK_PRICE)) {
+    if (!await confirmDialog('Name, ISIN und Währung deiner Positionen gehen an Google (Gemini), und die KI sucht damit im Web nach Kursen. Anzahl und Werte gehen nicht mit. Du bekommst nur einen Vorschlag und bestätigst selbst. Die Kurse sind eine KI-Schätzung aus der Websuche, keine amtlichen Kurse.', 'Verstanden', { title: 'Was an Google geht' })) return;
+    localStorage.setItem(OK_PRICE, '1');
+  }
+  const html = `<div id="pr-wait"><p>Die KI sucht die Kurse (kann bis zu einer Minute dauern) …</p><div class="aibar" role="status"><span></span><i></i></div></div><div id="pr-res" hidden></div>`;
+  return modal('Kurse aktualisieren', html, async (d, close) => {
+    const wait = d.querySelector('#pr-wait'), res = d.querySelector('#pr-res');
+    let r;
+    try {
+      r = await ai.generate([{ text: pricePrompt(list, todayISO()) }], { tools: [{ google_search: {} }], withMeta: true, maxTokens: 4000 });
+    } catch (ex) { wait.innerHTML = `<p class="err">${esc(ex.message)}</p><p class="muted">Du kannst die Werte auch von Hand oder per Screenshot eintragen.</p>`; return; }
+    let json; try { json = extractJson(r.text); } catch { json = null; }
+    const ups = mapPrices(json, list);
+    wait.hidden = true; res.hidden = false;
+    const sure = ups.filter((u) => !u.none).length;
+    res.innerHTML = `<div class="card fc bad"><b>KI-Schätzung aus der Websuche</b><p class="muted">Keine amtlichen Kurse, Börse, Währung und Datum können abweichen. Bitte mit deiner Bank vergleichen. Gespeichert wird erst mit «Übernehmen».</p></div>
+      <p class="muted">${sure} von ${ups.length} Kursen gefunden.</p>
+      <div class="avl">${ups.map((u) => { const p = list.find((x) => x.id === u.posId); return `<div class="avr" data-id="${esc(u.posId)}"><label class="avn"><input type="checkbox" class="pick" ${u.none || !u.sure ? '' : 'checked'} ${u.none ? 'disabled' : ''} aria-label="Übernehmen"> <b>${esc(p.name)}</b><small class="muted">${esc(p.isin || '')}${p.depotName ? ' · ' + esc(p.depotName) : ''}</small>${u.none ? `<small class="bad">${esc(u.warning)}</small>` : `<small class="muted">Kurs CHF ${money(u.price)}${u.date ? ' · ' + esc(formatDate(u.date)) : ' · Datum unbekannt'}${u.source ? ' · ' + esc(u.source) : ''}<br>bisher ${money(p.value)}</small>${u.sure ? '' : '<small class="bad">unsicher, bitte prüfen</small>'}${u.warning ? `<small class="muted">${esc(u.warning)}</small>` : ''}`}</label>${u.none ? '' : `<input name="v" inputmode="decimal" aria-label="Neuer Wert" value="${esc(amountToInput(u.value))}">`}</div>`; }).join('')}</div>
+      ${r.sources && r.sources.length ? `<details><summary class="muted">Quellen der Suche (${r.sources.length})</summary><ul class="warnl">${r.sources.slice(0, 12).map((x) => `<li>${esc(x.title || x.uri)}</li>`).join('')}</ul></details>` : ''}
+      <p class="err" id="pr-err" hidden></p><div class="actions"><span class="grow"></span><button type="button" class="btn primary" id="pr-go">Übernehmen</button></div>`;
+    res.querySelector('#pr-go').addEventListener('click', () => {
+      const out = [];
+      for (const row of res.querySelectorAll('.avr')) {
+        if (!row.querySelector('input.pick')?.checked) continue;
+        const u = ups.find((x) => x.posId === row.dataset.id), v = parseAmount(row.querySelector('[name=v]').value);
+        if (v == null || v < 0) { const e = res.querySelector('#pr-err'); e.textContent = 'Ungültiger Wert bei einer Position.'; e.hidden = false; return; }
+        out.push({ posId: u.posId, price: u.price, value: v, date: u.date, source: u.source });
+      }
+      if (!out.length) { toast('Nichts gewählt.', 'err'); return; }
+      close(true); onApply(out);
+    });
+  }, { wide: true });
+}
 
 /** Depot anlegen oder bearbeiten. */
 export function openDepotDialog(id) {
   const s = store.get();
   const d = id ? getDepot(s, id) : null;
   const hist = d ? d.history.slice(-8).reverse() : [];
+  const groups = groupPositions(s, 'depot').allGroups;
   const html = `<form id="df" novalidate>
     <label class="f"><span>Name</span><input name="name" value="${esc(d ? d.name : '')}" placeholder="z. B. Depot Bank A" required></label>
     <label class="f"><span>Bank / Anbieter</span><input name="bank" value="${esc(d ? d.bank : '')}" placeholder="optional"></label>
-    <div class="actions wrap"><button type="button" class="btn" id="d-shot">📷 Screenshot mit KI einlesen</button><button type="button" class="btn" id="d-add">+ Position</button></div>
+    <datalist id="dgroups">${groups.map((g) => `<option value="${esc(g)}">`).join('')}</datalist>
+    <div class="actions wrap"><button type="button" class="btn" id="d-shot">📷 Screenshot mit KI einlesen</button><button type="button" class="btn" id="d-add">+ Position</button><button type="button" class="btn" id="d-price">🔄 Kurse (KI)</button></div>
     <input type="file" id="d-file" accept="image/*" hidden>
     <div class="aibar" id="d-bar" hidden role="status"><span></span><i></i></div>
     <p class="err" id="d-err" role="alert" hidden></p><p class="hint" id="d-warn" hidden></p>
-    <div class="tblwrap"><table class="tbl pm aitbl"><thead><tr><th>Position</th><th>Anzahl</th><th class="num">Wert (CHF)</th><th></th></tr></thead><tbody id="d-pos">${d ? d.positions.map(posRow).join('') : ''}</tbody></table></div>
+    <div id="d-pos" class="poslist">${d ? d.positions.map(posRow).join('') : ''}</div>
     <div class="row2"><label class="f"><span>Gesamtwert (CHF)</span><input name="value" inputmode="decimal" value="${d && d.value ? esc(amountToInput(d.value)) : ''}" placeholder="0.00"></label>
     <label class="f"><span>Stand per</span><input type="date" name="date" value="${todayISO()}"></label></div>
-    <p class="muted" id="d-note">Mit Positionen ist der Gesamtwert ihre Summe, sonst trägst du ihn von Hand ein (z. B. einmal im Monat).</p>
+    <p class="muted" id="d-note">Mit Positionen ist der Gesamtwert ihre Summe, sonst trägst du ihn von Hand ein (z. B. einmal im Monat). Gruppe und Notiz pro Position sind frei, die Gruppe dient der Übersicht (z. B. «Kinder»).</p>
     ${hist.length ? `<details><summary class="muted">Verlauf</summary><table class="tbl pm"><tbody>${hist.map((h) => `<tr><td>${esc(formatDate(h.date))}</td><td class="num">${money(h.value)}</td></tr>`).join('')}</tbody></table></details>` : ''}
     <p class="err" id="derr" hidden></p>
     <div class="actions">${d ? '<button type="button" class="btn danger" id="d-del">Löschen</button>' : ''}<span class="grow"></span><button class="btn primary" type="submit">Speichern</button></div></form>`;
   return modal(d ? 'Depot bearbeiten' : 'Depot hinzufügen', html, (dlg, close) => {
     const f = dlg.querySelector('#df'), tb = dlg.querySelector('#d-pos'), valIn = f.elements.value;
     const err = (t) => { const p = dlg.querySelector('#derr'); p.textContent = t; p.hidden = false; };
-    const readPos = () => [...tb.querySelectorAll('tr.pos')].map((tr) => {
-      const q = tr.querySelector('[name=pqty]').value.trim().replace(/['’\s]/g, '').replace(',', '.');
-      const v = parseAmount(tr.querySelector('[name=pval]').value);
-      return { name: tr.querySelector('[name=pname]').value.trim(), qty: q === '' || isNaN(+q) ? null : +q, value: v == null ? 0 : Math.abs(v) };
+    const readPos = () => [...tb.querySelectorAll('.pos')].map((row) => {
+      const g = (n) => row.querySelector('[name=' + n + ']').value;
+      const q = g('pqty').trim().replace(/['’\s]/g, '').replace(',', '.');
+      const v = parseAmount(g('pval'));
+      return { id: row.dataset.id, name: g('pname').trim(), qty: q === '' || isNaN(+q) ? null : +q, value: v == null ? 0 : Math.abs(v), isin: g('pisin'), group: g('pgroup'), currency: g('pcur'), note: g('pnote'), price: +row.dataset.price || 0, priceDate: row.dataset.pdate, priceSource: row.dataset.psrc };
     });
     const sync = () => {
-      const has = tb.querySelector('tr.pos');
+      const has = tb.querySelector('.pos');
       valIn.readOnly = !!has;
       if (has) valIn.value = amountToInput(readPos().reduce((n, p) => n + p.value, 0));
     };
     sync();
     tb.addEventListener('input', sync);
-    tb.addEventListener('click', (e) => { if (e.target.closest('[data-rm]')) { e.target.closest('tr').remove(); sync(); } });
+    tb.addEventListener('click', (e) => { if (e.target.closest('[data-rm]')) { e.target.closest('.pos').remove(); sync(); } });
     dlg.querySelector('#d-add').addEventListener('click', () => { tb.insertAdjacentHTML('beforeend', posRow()); sync(); tb.lastElementChild.querySelector('input').focus(); });
+    dlg.querySelector('#d-price').addEventListener('click', () => {
+      const cur = readPos().map((p) => ({ ...p, depotName: f.elements.name.value }));
+      openPriceReview(cur, (ups) => {
+        for (const u of ups) {
+          const row = tb.querySelector(`.pos[data-id="${CSS.escape(u.posId)}"]`); if (!row) continue;
+          row.querySelector('[name=pval]').value = amountToInput(u.value);
+          row.dataset.price = u.price; row.dataset.pdate = u.date || ''; row.dataset.psrc = u.source || '';
+        }
+        sync();
+        const w = dlg.querySelector('#d-warn'); w.textContent = ups.length + ' Kurse eingetragen (KI-Schätzung). Gespeichert wird erst mit «Speichern».'; w.hidden = false;
+      });
+    });
 
     const shot = dlg.querySelector('#d-shot'), file = dlg.querySelector('#d-file'), bar = dlg.querySelector('#d-bar'), warn = dlg.querySelector('#d-warn');
     shot.addEventListener('click', async () => {
@@ -85,11 +178,12 @@ export function openDepotDialog(id) {
         const r = await ai.generate([{ text: 'Siehe Bild.' }, { inline_data: { mime_type: img.mime, data: img.data } }], { schema: DEPOT_SCHEMA, system: depotPrompt(), fast: true, maxTokens: 4000 });
         const m = mapDepotResult(r);
         if (m.positions.length) {
-          tb.innerHTML = m.positions.map(posRow).join('');
+          const old = readPos();
+          tb.innerHTML = m.positions.map((p) => { const o = old.find((x) => (p.isin && x.isin && x.isin.toUpperCase() === p.isin.toUpperCase()) || x.name.toLowerCase() === p.name.toLowerCase()); return posRow({ ...p, ...(o ? { id: o.id, group: o.group, note: o.note, currency: o.currency } : {}) }); }).join('');
           if (m.name && !f.elements.name.value.trim()) f.elements.name.value = m.name;
           sync();
         }
-        const w = [...m.warnings, `${m.positions.length} Positionen gelesen in ${((Date.now() - t0) / 1000).toFixed(1)} s. Bitte prüfen, gespeichert wird erst mit «Speichern».`];
+        const w = [...m.warnings, `${m.positions.length} Positionen gelesen in ${((Date.now() - t0) / 1000).toFixed(1)} s. Gruppe und Notiz bleiben bei gleichen Positionen erhalten. Bitte prüfen, gespeichert wird erst mit «Speichern».`];
         warn.textContent = w.join(' '); warn.hidden = false;
       } catch (ex) { const p = dlg.querySelector('#d-err'); p.textContent = ex.message; p.hidden = false; }
       shot.disabled = false; bar.hidden = true;
@@ -98,6 +192,7 @@ export function openDepotDialog(id) {
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       const pos = readPos().filter((p) => p.name || p.value);
+      const badIsin = pos.find((p) => p.isin && !validIsin(p.isin));
       let total = 0;
       if (!pos.length) { const v = valIn.value.trim() ? parseAmount(valIn.value) : 0; if (v == null || v < 0) return err('Ungültiger Gesamtwert.'); total = v; }
       const date = f.elements.date.value || todayISO();
@@ -109,18 +204,12 @@ export function openDepotDialog(id) {
           else { if (dep.positions.length) dep.positions = []; if (changed) setDepotValue(st, dep.id, total, date); }
         });
       } catch (x) { return err(x.message); }
-      toast('Gespeichert.'); close(true); rerender.fn();
+      toast(badIsin ? `Gespeichert. Die ISIN «${badIsin.isin}» sieht ungültig aus (Prüfziffer), bitte prüfen.` : 'Gespeichert.', badIsin ? 'err' : ''); close(true); rerender.fn();
     });
     const del = dlg.querySelector('#d-del');
     if (del) del.addEventListener('click', async () => {
       if (!await confirmDialog('Das Depot «' + d.name + '» mit allen Werten löschen? Das lässt sich mit «Rückgängig» zurücknehmen.', 'Löschen', { danger: true })) return;
       store.mutate((st) => deleteDepot(st, d.id)); toast('Depot gelöscht.', '', { label: 'Rückgängig', fn: () => store.undo() }); close(true); rerender.fn();
     });
-  });
-}
-
-/** Eigene Seite «Depots» (Gesamtübersicht, Liste, + Depot). */
-export function renderDepots(root) {
-  const s = store.get();
-  root.innerHTML = `<div class="page">${pageHead({ title: 'Depots', desc: 'Aktien, Fonds und Portfolios', back: 'goto-accounts' })}${depotsCardHtml(s)}</div>`;
+  }, { wide: true });
 }

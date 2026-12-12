@@ -732,3 +732,31 @@ test('Abgleichen: Haken pro Buchung, Summen, Bank-Import markiert als abgegliche
   const m = migrate(JSON.parse(JSON.stringify(s)));
   assert.equal(m.transactions.filter((t) => t.cleared).length, 2);   // Feld überlebt Migration
 });
+
+test('Depots: ISIN, Gruppen, Umschalter, Kurs-Vorschlag', async () => {
+  const D = await import('../js/depots.js');
+  const M = await import('../js/model.js');
+  assert.equal(D.validIsin('CH0038863350'), true);     // Nestlé
+  assert.equal(D.validIsin('ch0038863350'), true);
+  assert.equal(D.validIsin('CH0038863351'), false);
+  assert.equal(D.validIsin('abc'), false);
+  const s = M.emptyState();
+  const a = D.addDepot(s, { name: 'Bank A', bank: 'A' }), b = D.addDepot(s, { name: 'Bank B' });
+  D.setDepotPositions(s, a.id, [{ name: 'Nestlé', isin: 'ch0038863350', qty: 10, value: 100000, group: 'Kinder', note: 'Geschenk' }, { name: 'ETF', qty: 5, value: 50000, currency: 'USD' }], '2026-12-01');
+  D.setDepotPositions(s, b.id, [{ name: 'Fonds', qty: 2, value: 20000, group: 'Kinder' }, { name: 'Roche', value: 30000 }], '2026-12-01');
+  assert.equal(a.positions[0].isin, 'CH0038863350'); assert.equal('note' in a.positions[1], false);
+  const byD = D.groupPositions(s, 'depot');
+  assert.deepEqual(byD.groups.map((g) => [g.label, g.value]), [['Bank A · A', 150000], ['Bank B', 50000]]);
+  assert.deepEqual(byD.allGroups, ['Kinder']);
+  const byG = D.groupPositions(s, 'group');
+  assert.deepEqual(byG.groups.map((g) => [g.label, g.value]), [['Kinder', 120000], ['Ohne Gruppe', 80000]]);
+  assert.equal(D.groupPositions(s, 'depot', 'Kinder').total, 120000);
+  assert.equal(D.groupPositions(s, 'currency').groups.find((g) => g.key === 'USD').value, 50000);
+  assert.equal(D.groupPositions(s, 'group', D.NO_GROUP).total, 80000);
+  const ups = D.mapPrices({ kurse: [{ id: a.positions[0].id, kurs: 105.5, waehrung: 'CHF', datum: '2026-12-11', quelle: 'SIX', sicher: true }, { id: a.positions[1].id, kurs: 100, waehrung: 'USD' }] }, a.positions);
+  assert.equal(ups[0].value, 105500); assert.equal(ups[0].sure, true); assert.equal(ups[1].none, true);   // USD ohne CHF-Kurs
+  assert.equal(D.applyPrices(s, a.id, [{ posId: a.positions[0].id, price: 10550, value: 105500, date: '2026-12-11', source: 'SIX' }], '2026-12-12'), 1);
+  assert.equal(a.value, 155500); assert.equal(a.positions[0].priceDate, '2026-12-11');
+  assert.ok(D.pricePrompt(a.positions, '2026-12-12').includes('CH0038863350'));
+  assert.ok(!D.pricePrompt(a.positions, '2026-12-12').includes('105500'));   // keine Werte an die KI
+});
