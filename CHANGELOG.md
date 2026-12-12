@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.38.0 – Was kann ich mir leisten? (2026-12-12)
+
+- **Hausrechner** auf der Vermögensseite («Was kann ich mir leisten?», Adresse `#haus`): Pro Konto, Depot, PK, 3. Säule oder anderes Vermögen ein Haken «einsetzen» und ein Betrag, voreingestellt mit dem aktuellen Wert und frei änderbar (z. B. «von der PK nehme ich 100'000»). Dazu die Hypothek. Ergebnis: Eigenmittel plus Hypothek = möglicher Kaufpreis, mit Belehnung in Prozent.
+- «Maximal (80 % Belehnung)» setzt die Hypothek auf das 4-Fache der Eigenmittel. Warnungen: Belehnung über 80 %, und weniger als 10 % des Preises aus eigenen Mitteln ohne PK/3. Säule (übliche Bankregeln, Faustregeln).
+- Reine Rechnung: ändert nichts im Budget und in den Daten. Die Eingaben merkt sich nur dieses Gerät. Cache `budget-v48`.
+
 ## 3.37.0 – Kontostand korrigieren, Abgleich-Erinnerung (2026-12-12)
 
 - **«Kontostand korrigieren»** (Kontoseite und im Abgleichen-Fenster): echten Kontostand eingeben, die App bucht die Differenz als «Korrektur Kontostand» von heute. Auf Budget-Konten mit Kategorie, Vorgabe «Nicht erfasst» (Gruppe «Korrekturen», wird beim ersten Mal angelegt), damit das Budget stimmt. Rückgängig wie sonst.

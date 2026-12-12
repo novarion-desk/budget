@@ -102,3 +102,21 @@ export function mapItemResult(r) {
   const d = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(clean(x)) ? clean(x) : '');
   return { kind: ART[r && r.art] || '', name: clean(r && r.name), institution: clean(r && r.institution), value: val, date: d(r && r.datum), rate: r && r.zinssatz != null && isFinite(Number(r.zinssatz)) ? Number(r.zinssatz) : '', dueDate: d(r && r.faellig) };
 }
+
+/**
+ * Rechner «Was kann ich mir leisten?»: Eigenmittel (abgehakte Posten mit ihrem Betrag) plus Hypothek = möglicher Kaufpreis. Reine Rechnung.
+ * sources: [{use, amount (Rappen), pension (Vorsorgegeld: PK, 3. Säule)}], mortgage (Rappen).
+ * Gibt {own, hardOwn (ohne Vorsorgegelder), mortgage, price, ltv (% Belehnung), maxMortgage80, warnings}. Faustregeln der Banken: Hypothek höchstens 80 %, mindestens 10 % hartes Eigenkapital.
+ */
+export function houseCalc({ sources = [], mortgage = 0 } = {}) {
+  const used = sources.filter((x) => x.use && x.amount > 0);
+  const own = used.reduce((n, x) => n + x.amount, 0);
+  const hardOwn = used.filter((x) => !x.pension).reduce((n, x) => n + x.amount, 0);
+  const m = Math.max(0, Math.round(mortgage || 0));
+  const price = own + m;
+  const ltv = price > 0 ? m / price * 100 : 0;
+  const warnings = [];
+  if (price > 0 && ltv > 80.0001) warnings.push('Die Belehnung liegt bei ' + ltv.toFixed(1) + ' %. Banken geben üblicherweise höchstens 80 % des Kaufpreises als Hypothek.');
+  if (price > 0 && hardOwn < price * 0.1 - 0.5) warnings.push('Mindestens 10 % des Kaufpreises sollten nicht aus Pensionskasse oder 3. Säule stammen (übliche Bankregel). Hier sind es ' + (hardOwn / price * 100).toFixed(1) + ' %.');
+  return { own, hardOwn, mortgage: m, price, ltv, maxMortgage80: own * 4, warnings };
+}

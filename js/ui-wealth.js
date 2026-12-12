@@ -2,8 +2,9 @@
 import { esc, modal, toast, confirmDialog } from './dom.js';
 import * as store from './store.js';
 import { todayISO, currentMonth, addMonths, parseAmount, amountToInput, formatDate, formatMonth } from './format.js';
+import { accountBalance } from './model.js';
 import { actions, money, moneyCls, rerender, listRow, pageHead } from './ui-common.js';
-import { KINDS, isDebt, getItem, addItem, updateItem, deleteItem, setItemValue, wealthOverview, wealthSeries, ITEM_SCHEMA, itemPrompt, mapItemResult } from './wealth.js';
+import { KINDS, isDebt, getItem, addItem, updateItem, deleteItem, setItemValue, wealthOverview, wealthSeries, houseCalc, ITEM_SCHEMA, itemPrompt, mapItemResult } from './wealth.js';
 import { lineChart } from './charts.js';
 import * as ai from './ai.js';
 import { imageToJpeg } from './ui-ai.js';
@@ -25,7 +26,7 @@ export function renderWealth(root) {
   root.innerHTML = `<div class="page">${pageHead({ title: 'Vermögen', desc: 'Alles zusammen, auch ausserhalb des Budgets', back: 'goto-accounts' })}
     ${has ? `<div class="card bal"><span>Nettovermögen</span><b class="${moneyCls(o.net)}">CHF ${money(o.net)}</b></div>
     <div class="stats" style="display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)"><div class="stat"><small>Aktiven</small><b>${money(o.assets)}</b></div><div class="stat"><small>Passiven</small><b class="${o.debts ? 'neg' : ''}">${o.debts ? '−' : ''}${money(o.debts)}</b></div></div>${bar}` : ''}
-    <p><button class="btn primary" data-act="add-item">+ Posten</button></p>
+    <p><button class="btn primary" data-act="add-item">+ Posten</button> <button class="btn" data-act="goto-house">Was kann ich mir leisten?</button></p>
     <h2 class="sec">Aktiven <span>CHF ${money(o.assets)}</span></h2>
     <div class="card list">${listRow({ icon: 'konten', tone: 'konten', title: 'Konten', desc: 'Girokonten, Sparen, Bargeld', value: money(o.accounts), act: 'goto-accounts' })}${listRow({ icon: 'trend', tone: 'konten', title: 'Depots', desc: 'Aktien und Fonds', value: money(o.depots), act: 'goto-depots' })}</div>
     ${o.assetGroups.map(group).join('') || '<p class="muted">Noch kein Haus, keine PK und keine 3. Säule erfasst. Mit «+ Posten» legst du sie an, den Wert trägst du von Hand ein (mit «Stand per»).</p>'}
@@ -126,4 +127,50 @@ export function openItemDialog(id) {
       store.mutate((st) => deleteItem(st, a.id)); toast('Gelöscht.', '', { label: 'Rückgängig', fn: () => store.undo() }); close(true); rerender.fn();
     });
   }, { wide: true });
+}
+
+// ---------------------------------------------------------------- Rechner «Was kann ich mir leisten?»
+const K_HOUSE = 'budget.house.calc';
+const loadCalc = () => { try { return JSON.parse(localStorage.getItem(K_HOUSE) || '{}') || {}; } catch { return {}; } };
+actions['goto-house'] = () => { location.hash = '#haus'; };
+
+export function renderHouse(root) {
+  const s = store.get(), today = todayISO(), saved = loadCalc(), sv = saved.src || {};
+  const rows = [];
+  for (const a of s.accounts.filter((x) => !x.closed)) { const v = accountBalance(s, a.id, today); if (v > 0) rows.push({ key: 'acc:' + a.id, label: a.name, sub: 'Konto', value: v, pension: false, use: true }); }
+  for (const d of (s.depots || []).filter((x) => !x.closed)) if (d.value > 0) rows.push({ key: 'dep:' + d.id, label: d.name, sub: 'Depot', value: d.value, pension: false, use: true });
+  for (const a of (s.assets || []).filter((x) => !x.closed && !isDebt(x.kind))) rows.push({ key: 'ast:' + a.id, label: a.name, sub: KINDS[a.kind].label, value: a.value, pension: a.kind === 'pension' || a.kind === 'pillar3a', use: a.kind === 'other' });
+  for (const r of rows) { const x = sv[r.key]; if (x) { r.use = !!x.use; r.amount = x.amount; } if (r.amount == null) r.amount = r.value; }
+  const html = `<div class="page">${pageHead({ title: 'Was kann ich mir leisten?', desc: 'Reine Rechnung, ändert nichts im Budget', back: 'goto-wealth' })}
+    <p class="muted">Hake an, welches Vermögen du fürs Haus einsetzt. Den Betrag kannst du ändern, zum Beispiel «von der PK nehme ich 100'000». Dazu die Hypothek: Eigenmittel plus Hypothek ergibt den möglichen Kaufpreis.</p>
+    ${rows.length ? `<h2 class="sec">Eigenmittel</h2><div class="card list" id="hc-rows">${rows.map((r) => `<div class="avr" data-key="${esc(r.key)}" data-pension="${r.pension ? 1 : 0}"><label class="avn"><input type="checkbox" class="pick"${r.use ? ' checked' : ''} aria-label="Einsetzen"> <b>${esc(r.label)}</b><small class="muted">${esc(r.sub)} · vorhanden CHF ${money(r.value)}${r.pension ? ' · Vorsorgegeld' : ''}</small></label><input name="v" inputmode="decimal" aria-label="Betrag in CHF" value="${esc(amountToInput(r.amount))}"></div>`).join('')}</div>` : '<p class="muted">Noch kein Vermögen erfasst. Konten, Depots, PK und 3. Säule findest du auf der Vermögensseite.</p>'}
+    <h2 class="sec">Hypothek</h2>
+    <div class="card"><label class="f"><span>Hypothek (CHF)</span><input id="hc-m" inputmode="decimal" placeholder="0.00" value="${saved.mortgage ? esc(amountToInput(saved.mortgage)) : ''}"></label>
+      <div class="actions wrap"><button type="button" class="btn" id="hc-max">Maximal (80 % Belehnung)</button></div></div>
+    <div class="card hcres" id="hc-res" aria-live="polite"></div>
+    <div id="hc-warn"></div>
+    <p class="hint">Faustregeln, keine Beratung: Banken verlangen meist mindestens 20 % Eigenmittel, davon mindestens 10 % nicht aus PK oder 3. Säule. Nebenkosten (Notar, Grundbuch, Handänderungssteuer) und die Tragbarkeit (Zins, Amortisation, Unterhalt) sind hier nicht eingerechnet. Bitte mit deiner Bank klären.</p></div>`;
+  root.innerHTML = html;
+  const read = () => {
+    const src = {}, list = [];
+    for (const row of root.querySelectorAll('#hc-rows .avr')) {
+      const use = row.querySelector('input.pick').checked, v = parseAmount(row.querySelector('[name=v]').value), amount = v == null || v < 0 ? 0 : v;
+      src[row.dataset.key] = { use, amount }; list.push({ use, amount, pension: row.dataset.pension === '1' });
+    }
+    const mv = root.querySelector('#hc-m').value.trim() ? parseAmount(root.querySelector('#hc-m').value) : 0;
+    return { src, list, mortgage: mv == null || mv < 0 ? 0 : mv };
+  };
+  const upd = () => {
+    const { src, list, mortgage } = read();
+    const r = houseCalc({ sources: list, mortgage });
+    root.querySelector('#hc-res').innerHTML = `<div class="stats" style="display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)"><div class="stat"><small>Eigenmittel</small><b>CHF ${money(r.own)}</b></div><div class="stat"><small>Hypothek</small><b>CHF ${money(r.mortgage)}</b></div></div>
+      <p class="hcp">Möglicher Kaufpreis<b class="${r.price ? 'pos' : 'zero'}">CHF ${money(r.price)}</b></p><small class="muted">Belehnung ${r.price ? r.ltv.toFixed(1) : '0'} % · Eigenmittel ${r.price ? (r.own / r.price * 100).toFixed(1) : '0'} %</small>`;
+    root.querySelector('#hc-warn').innerHTML = r.warnings.map((w) => `<div class="card fc bad"><p>${esc(w)}</p></div>`).join('');
+    try { localStorage.setItem(K_HOUSE, JSON.stringify({ src, mortgage })); } catch {}
+    return r;
+  };
+  upd();
+  root.addEventListener('input', upd); root.addEventListener('change', upd);
+  const max = root.querySelector('#hc-max');
+  if (max) max.addEventListener('click', () => { const r = houseCalc({ sources: read().list, mortgage: 0 }); root.querySelector('#hc-m').value = amountToInput(r.maxMortgage80); upd(); });
 }

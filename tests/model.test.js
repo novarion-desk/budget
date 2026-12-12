@@ -870,3 +870,16 @@ test('Kontostand korrigieren: Differenz als Korrekturbuchung, Rückgängig, Erin
   addStartBalance(s, b.id, 5000, '2026-01-01');
   assert.equal(M.correctBalance(s, b.id, 6000, '2026-12-12').categoryId, null);
 });
+
+test('Hausrechner: Eigenmittel plus Hypothek, Belehnung, Warnungen', async () => {
+  const W = await import('../js/wealth.js');
+  const r = W.houseCalc({ sources: [{ use: true, amount: 10000000 }, { use: true, amount: 5000000, pension: true }, { use: false, amount: 99900000 }], mortgage: 60000000 });
+  assert.equal(r.own, 15000000); assert.equal(r.hardOwn, 10000000); assert.equal(r.price, 75000000);
+  assert.ok(Math.abs(r.ltv - 80) < 1e-9); assert.equal(r.warnings.length, 0);
+  assert.equal(r.maxMortgage80, 60000000);
+  const w = W.houseCalc({ sources: [{ use: true, amount: 5000000 }, { use: true, amount: 3000000, pension: true }], mortgage: 50000000 });
+  assert.ok(w.warnings.some((x) => /Belehnung/.test(x)));
+  const h = W.houseCalc({ sources: [{ use: true, amount: 2000000 }, { use: true, amount: 8000000, pension: true }], mortgage: 40000000 });
+  assert.ok(h.warnings.some((x) => /10 %/.test(x)));
+  assert.equal(W.houseCalc({}).price, 0);
+});
