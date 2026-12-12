@@ -3,16 +3,29 @@
 // Gratis-Plan: 20 Abrufe pro Tag (Suche 1, Kurs 1, ein unbekannter Ticker kostet auch 1). Mit gemerktem Ticker kostet eine Position 1 Abruf.
 const K_KEY = 'budget.eodhd.key';
 const BASE = 'https://eodhd.com/api';
+const K_WORKER = 'budget.eodhd.worker';
 const ls = () => (typeof localStorage === 'undefined' ? null : localStorage);
 export const getKey = () => (ls() && ls().getItem(K_KEY)) || '';
 export const hasKey = () => !!getKey();
 export function setKey(k) { const l = ls(); if (!l) return; if (k && k.trim()) l.setItem(K_KEY, k.trim()); else l.removeItem(K_KEY); }
 
+/** Adresse des Vermittlers (Cloudflare-Worker, siehe worker/). Leer = direkt zu eodhd.com (der Browser blockiert das meist: CORS). */
+export const getWorker = () => (ls() && ls().getItem(K_WORKER)) || '';
+export function setWorker(u) {
+  const l = ls(); if (!l) return;
+  const v = String(u || '').trim().replace(/\/+$/, '');
+  if (!v) { l.removeItem(K_WORKER); return; }
+  if (!/^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._~\/-]*)?$/.test(v)) throw new Error('Die Worker-Adresse muss mit https:// beginnen.');
+  l.setItem(K_WORKER, v);
+}
+
 async function call(path, params = {}) {
   const key = getKey(); if (!key) throw new Error('Kein EODHD-Schlüssel gespeichert.');
-  const qs = new URLSearchParams({ ...params, api_token: key, fmt: 'json' });
+  const worker = getWorker();
+  const qs = new URLSearchParams(worker ? { ...params, fmt: 'json' } : { ...params, api_token: key, fmt: 'json' });
   let r;
-  try { r = await fetch(BASE + path + '?' + qs.toString()); } catch { throw new Error('EODHD nicht erreichbar (offline, oder der Browser blockiert den Abruf).'); }
+  try { r = worker ? await fetch(worker + path + '?' + qs.toString(), { headers: { 'x-eod-key': key } }) : await fetch(BASE + path + '?' + qs.toString()); }
+  catch { throw new Error(worker ? 'Der Vermittler (Worker) ist nicht erreichbar. Bitte die Adresse prüfen.' : 'EODHD nicht erreichbar (offline, oder der Browser blockiert den Abruf). Dann hilft ein Vermittler: Einstellungen → Aktienkurse → Worker-Adresse.'); }
   if (r.status === 402) { const e = new Error('Das Tageslimit von EODHD ist aufgebraucht (Gratis: 20 Abrufe pro Tag, Neustart um Mitternacht GMT).'); e.limit = true; throw e; }
   if (r.status === 401 || r.status === 403) throw new Error('EODHD lehnt den Schlüssel ab. Bitte prüfen.');
   if (r.status === 429) { const e = new Error('EODHD: zu viele Anfragen, bitte kurz warten.'); e.limit = true; throw e; }
