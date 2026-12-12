@@ -28,6 +28,7 @@ export function emptyState() {
     budgets: {},             // {'YYYY-MM': {categoryId: Rappen zugewiesen}}
     scheduled: [],           // geplante Buchungen, siehe scheduled.js
     depots: [],              // Depots/Portfolios ausserhalb des Budgets, siehe depots.js
+    assets: [],              // Vermögensposten (Haus, PK, 3. Säule, Hypothek …), siehe wealth.js
     settings: { wizardDone: false, showAge: true, favorites: [], mainAccountId: null }
   };
 }
@@ -39,6 +40,7 @@ export function migrate(doc) {
   if (!Array.isArray(s.settings.favorites)) s.settings.favorites = [];
   s.scheduled = s.scheduled || [];
   s.depots = Array.isArray(s.depots) ? s.depots : [];
+  s.assets = Array.isArray(s.assets) ? s.assets : [];
   s.budgets = s.budgets || {};
   s.categories.forEach((c) => { if (!validGoal(c.goal)) c.goal = null; if (!('accountId' in c)) c.accountId = null; });
   s.scheduled = s.scheduled.filter((x) => x && x.id && x.frequency && /^\d{4}-\d{2}-\d{2}$/.test(x.nextDate || ''));

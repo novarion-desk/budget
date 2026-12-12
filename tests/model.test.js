@@ -760,3 +760,34 @@ test('Depots: ISIN, Gruppen, Umschalter, Kurs-Vorschlag', async () => {
   assert.ok(D.pricePrompt(a.positions, '2026-12-12').includes('CH0038863350'));
   assert.ok(!D.pricePrompt(a.positions, '2026-12-12').includes('105500'));   // keine Werte an die KI
 });
+
+test('Vermögen: Posten, Nettovermögen, Verlauf, Ausweis-Mapping, Migration', async () => {
+  const W = await import('../js/wealth.js');
+  const D = await import('../js/depots.js');
+  const M = await import('../js/model.js');
+  const s = M.emptyState();
+  const acc = M.addAccount(s, { name: 'P', type: 'checking', onBudget: true });
+  M.addStartBalance(s, acc.id, 1000000, '2026-01-05');
+  const dep = D.addDepot(s, { name: 'D' }); D.setDepotValue(s, dep.id, 2000000, '2026-02-28');
+  const house = W.addItem(s, { kind: 'house', name: 'Haus', value: 80000000, date: '2026-01-31', note: 'Schätzung' });
+  const pk = W.addItem(s, { kind: 'pension', name: 'PK', institution: 'Muster', value: 30000000, date: '2026-01-31' });
+  const hyp = W.addItem(s, { kind: 'mortgage', name: 'Tranche 1', value: 50000000, date: '2026-01-31', rate: '1.85', dueDate: '2030-03-31' });
+  assert.equal(hyp.rate, 1.85);
+  let o = W.wealthOverview(s, '2026-03-01');
+  assert.equal(o.assets, 1000000 + 2000000 + 80000000 + 30000000); assert.equal(o.debts, 50000000); assert.equal(o.net, 63000000);
+  W.setItemValue(s, hyp.id, 49000000, '2026-03-31');
+  const ser = W.wealthSeries(s, ['2026-01', '2026-02', '2026-03']);
+  assert.deepEqual(ser.map((p) => p.net), [61000000, 63000000, 64000000]);
+  assert.throws(() => W.addItem(s, { kind: 'x', name: 'a', date: '2026-01-01' }));
+  assert.throws(() => W.updateItem(s, hyp.id, { rate: 300 }));
+  W.updateItem(s, house.id, { closed: true });
+  assert.equal(W.wealthOverview(s, '2026-03-01').assets, 33000000);
+  const m = W.mapItemResult({ art: 'pk', name: 'PK Muster', wert: 123456.7, datum: '2026-12-31', zinssatz: null });
+  assert.deepEqual([m.kind, m.value, m.date, m.rate], ['pension', 12345670, '2026-12-31', '']);
+  assert.deepEqual(M.migrate({ accounts: [] }).assets, []);
+  const B = await import('../js/backup.js');
+  const s2 = JSON.parse(JSON.stringify(s)); s2.assets = [];
+  const diffs = B.diffStates(s2, s).filter((x) => x.kind === 'asset');
+  assert.equal(diffs.length, 3);
+  B.applyDiff(s2, s, diffs.map((x) => x.key)); assert.equal(s2.assets.length, 3);
+});
