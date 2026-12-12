@@ -1,0 +1,170 @@
+// Englische Texte für die Oberfläche. Schlüssel = deutscher Originaltext (genau so, wie er angezeigt wird).
+// Was hier fehlt, bleibt deutsch. Dynamische Texte stehen unten als Muster (PATTERNS).
+export const EN = {
+  // Navigation und Seiten
+  'Budget': 'Budget', 'Konten': 'Accounts', 'Buchungen': 'Transactions', 'Berichte': 'Reports', 'Mehr': 'More',
+  'Einstellungen': 'Settings', 'Zum Inhalt': 'Skip to content', 'Gib jedem Franken einen Job': 'Give every franc a job',
+  'Wo dein Geld liegt': 'Where your money is', 'Wohin dein Geld fliesst': 'Where your money goes',
+  'Wohin dein Geld fliesst und wie es sich entwickelt': 'Where your money goes and how it develops',
+  'KI, Konto, Sicherung und Darstellung an einem Ort': 'AI, account, backup and appearance in one place',
+  'Kategorien, Konten, Geplantes und Import': 'Categories, accounts, scheduled items and import',
+  'Diese App braucht JavaScript.': 'This app needs JavaScript.', 'Lädt …': 'Loading …',
+  // Budget
+  'Zu verteilen': 'To assign', 'Zugewiesen': 'Assigned', 'Aktivität': 'Activity', 'Verfügbar': 'Available',
+  'Jeder Franken hat einen Job.': 'Every franc has a job.', 'Noch Geld zu verteilen.': 'Money left to assign.',
+  'Mehr zugewiesen als vorhanden. Bitte Zuweisungen senken.': 'More assigned than available. Please lower assignments.',
+  'Vormonat holen': 'Copy last month', 'Vom Vormonat holen': 'Copy from last month', 'Budget des Vormonats': 'Last month\'s budget',
+  'Heute': 'Today', 'Kategorie': 'Category', 'Gruppe': 'Group', 'Gruppen und Kategorien': 'Groups and categories',
+  '+ Gruppe hinzufügen': '+ Add group', '+ Kategorie hinzufügen': '+ Add category', '+ Gruppe': '+ Group', '+ Kategorie': '+ Category',
+  'Reicht es bis Monatsende?': 'Will it last until month end?', 'Alle Kategorien': 'All categories', 'Erwartet': 'Expected', 'Am Ende': 'At end',
+  'Schätzung: bisheriges Tempo bei variablen Kategorien plus noch geplante Buchungen.': 'Estimate: pace so far for variable categories plus scheduled items.',
+  'Termine übersteigen das Budget': 'Scheduled items exceed the budget',
+  'Alter des Geldes': 'Age of money', 'Alter des Geldes im Budget anzeigen': 'Show age of money in the budget',
+  'Alle Ziele füllen': 'Fill all goals', 'Alle Ziele sind schon gedeckt.': 'All goals are already covered.', '✓ gedeckt': '✓ covered',
+  'Geld verschieben': 'Move money', 'Geld verschoben.': 'Money moved.', 'Verschieben': 'Move', 'Verschieben nach': 'Move to',
+  'Verschieben und löschen': 'Move and delete', 'In andere Gruppe verschieben': 'Move to another group',
+  'Ziel': 'Goal', 'Sparziel': 'Savings goal', 'Sparziel anlegen': 'Create savings goal', 'Sparziel angelegt.': 'Savings goal created.',
+  'Ziel entfernen': 'Remove goal', 'Ziel entfernt.': 'Goal removed.', 'Ziel gespeichert.': 'Goal saved.', 'Art des Ziels': 'Goal type',
+  'Bis zu einem Datum': 'By a date', 'Bis wann': 'By when', 'Pro Monat': 'Per month', 'Für alle kommenden Monate': 'For all coming months',
+  'Nur diesen Monat, Automatik beenden': 'This month only, stop automatic',
+  // Konten
+  'Konto': 'Account', 'Konto bearbeiten': 'Edit account', 'Konto hinzufügen': 'Add account', '+ Konto': '+ Account',
+  'Gesamt aller Konten': 'Total of all accounts', 'Im Budget': 'On budget', 'Ausserhalb des Budgets': 'Off budget', 'Geschlossen': 'Closed',
+  'Alle Buchungen': 'All transactions', 'Überweisung erfassen': 'Record transfer', 'Kontoauszug importieren': 'Import bank statement',
+  'Hauptkonto': 'Main account', '★ Hauptkonto': '★ Main account', 'Konto schliessen': 'Close account', 'Konto geschlossen.': 'Account closed.', 'Konto geöffnet.': 'Account reopened.',
+  'Wieder öffnen': 'Reopen', 'Abgleich der Konten': 'Account reconciliation', 'Ist drauf': 'Actual balance', 'Sollte drauf sein': 'Should have', 'Differenz': 'Difference',
+  'Konto der Kategorie': 'Account of the category', 'Noch kein Konto.': 'No account yet.', 'Noch keine Konten': 'No accounts yet', 'Keine Konten.': 'No accounts.',
+  'Name': 'Name', 'Typ': 'Type', 'Aktueller Kontostand (CHF)': 'Current balance (CHF)', 'Girokonto': 'Checking account', 'Sparkonto': 'Savings account', 'Bargeld': 'Cash',
+  'Konten verwalten und Überweisungen': 'Manage accounts and transfers', 'Saldo': 'Balance', 'Kontosalden': 'Account balances',
+  // Buchungen
+  'Neue Buchung': 'New transaction', 'Buchung bearbeiten': 'Edit transaction', 'Buchung anpassen': 'Adjust transaction', 'Buchung gespeichert.': 'Transaction saved.',
+  'Ausgabe': 'Expense', 'Einnahme': 'Income', 'Überweisung': 'Transfer', 'Überweisungen': 'Transfers', 'Betrag': 'Amount', 'Betrag (CHF)': 'Amount (CHF)',
+  'Empfänger': 'Payee', 'Empfänger / Zahler': 'Payee / payer', 'Datum': 'Date', 'Notiz': 'Note', 'Speichern': 'Save', 'Speichern + neue': 'Save + new', 'Speichern + nächste': 'Save + next',
+  'Löschen': 'Delete', 'Gelöscht.': 'Deleted.', 'Rückgängig': 'Undo', 'Abbrechen': 'Cancel', 'Schliessen': 'Close', 'Weiter': 'Next', 'Zurück': 'Back', 'Bearbeiten': 'Edit', 'Entfernen': 'Remove', 'Umbenennen': 'Rename',
+  'Auf mehrere Kategorien aufteilen (Split)': 'Split across several categories', 'Von Konto': 'From account', 'Von': 'From', 'Nach': 'To',
+  'Einnahme (zu verteilen)': 'Income (to assign)', 'Lohn (zählt für den Folgemonat)': 'Salary (counts for next month)', 'Bitte wählen …': 'Please choose …', 'Kategorie …': 'Category …', '(keine)': '(none)',
+  'Alle': 'All', 'Alle Arten': 'All types', 'Alle Konten': 'All accounts', 'Alle Monate': 'All months', 'Nur vorgemerkte': 'Pending only', 'Filter zurücksetzen': 'Reset filters',
+  'Suchen': 'Search', 'Was suchst du?': 'What are you looking for?', 'Liste, Suche und Filter': 'List, search and filters', 'Alle Ein- und Ausgaben, mit Suche und Filter': 'All income and expenses, with search and filters',
+  'Keine Buchungen für diesen Filter.': 'No transactions for this filter.', 'Noch keine Buchungen. Mit «Neu» die erste erfassen.': 'No transactions yet. Tap “New” to add the first.', '+ Neu': '+ New', '+ Buchung': '+ Transaction',
+  'Ohne Empfänger': 'No payee', 'Nicht zugeordnet': 'Unassigned', 'Total': 'Total', 'Ändern': 'Change', 'Änderung': 'Change',
+  'Betrag eintippen, dann auf einen Favoriten tippen: wird sofort gespeichert.': 'Type the amount, then tap a favourite: saved immediately.',
+  'Erst den Betrag eintippen, dann den Favoriten tippen.': 'Type the amount first, then tap the favourite.',
+  'Zukunftsdatum: wird vorgemerkt und erst an diesem Tag auf dem Konto verbucht.': 'Future date: kept pending and booked on the account on that day.',
+  '★ Favoriten': '★ Favourites', '★ Favorit': '★ Favourite', '☆ Favorit': '☆ Favourite',
+  'Bitte einen gültigen Betrag eingeben (z. B. 12.50).': 'Please enter a valid amount (e.g. 12.50).', 'Bitte ein gültiges Datum wählen.': 'Please choose a valid date.', 'Bitte eine Kategorie wählen.': 'Please choose a category.',
+  // Geplante Buchungen
+  'Geplante Buchungen': 'Scheduled transactions', 'Neue geplante Buchung': 'New scheduled transaction', 'Geplante Buchung bearbeiten': 'Edit scheduled transaction', 'Geplante Buchung gespeichert.': 'Scheduled transaction saved.',
+  'Fällige Buchungen': 'Due transactions', 'Noch nichts geplant.': 'Nothing scheduled yet.', 'Rhythmus': 'Frequency', 'Nächster Termin': 'Next date', 'Miete, Abos und Daueraufträge': 'Rent, subscriptions and standing orders',
+  'Einmalig': 'Once', 'Täglich': 'Daily', 'Wöchentlich': 'Weekly', 'Alle 2 Wochen': 'Every 2 weeks', 'Alle 4 Wochen': 'Every 4 weeks', 'Monatlich': 'Monthly', 'Alle 2 Monate': 'Every 2 months',
+  'Vierteljährlich': 'Quarterly', 'Alle 4 Monate': 'Every 4 months', 'Halbjährlich': 'Every 6 months', 'Jährlich': 'Yearly', 'Alle 2 Jahre': 'Every 2 years', 'Nicht wiederholen': 'Do not repeat', 'Wiederholen': 'Repeat',
+  'Überspringen': 'Skip', 'Buchen': 'Post', 'Übersprungen.': 'Skipped.',
+  // Berichte
+  'Ausgaben nach Kategorie': 'Spending by category', 'Einnahmen gegen Ausgaben': 'Income vs. expenses', 'Vermögen auf Budget-Konten': 'Net worth on budget accounts',
+  'Einnahmen': 'Income', 'Ausgaben': 'Expenses', 'Effektive Ausgaben': 'Net expenses', 'Als Tabelle anzeigen': 'Show as table', '3 Monate': '3 months', 'Ganze Historie': 'Full history',
+  'Keine Ausgaben in diesem Zeitraum.': 'No expenses in this period.', 'Keine Einnahmen oder Ausgaben in diesem Zeitraum.': 'No income or expenses in this period.', 'Noch kein Vermögen auf Budget-Konten.': 'No net worth on budget accounts yet.',
+  'Frag dein Budget': 'Ask your budget', '✨ Frag dein Budget': '✨ Ask your budget', '✨ Rückblick': '✨ Review', '✨ KI-Suche': '✨ AI search', '✨ Mit KI ausfüllen': '✨ Fill in with AI',
+  // Mehr / Einstellungen
+  'Kategorien': 'Categories', 'Alle Kategorien verwalten': 'Manage all categories', 'Gruppen, Kategorien und Sparziele verwalten': 'Manage groups, categories and savings goals',
+  'Miete, Abos, Daueraufträge': 'Rent, subscriptions, standing orders', 'Einrichtungsassistent': 'Setup assistant', 'Von YNAB umsteigen': 'Switch from YNAB', 'YNAB-Import …': 'YNAB import …',
+  'Darstellung': 'Appearance', 'Daten': 'Data', 'Sicherung': 'Backup', 'Letzte Änderungen': 'Recent changes', 'Sprache': 'Language', 'Deutsch': 'German', 'English': 'English',
+  'Eine einzelne Änderung wird zurückgenommen, ohne die späteren zu verlieren. Die Liste gilt, bis die App neu geladen wird.': 'A single change is undone without losing the later ones. The list lasts until the app is reloaded.',
+  'Seit dem Öffnen der App gibt es noch keine Änderungen.': 'There have been no changes since the app was opened.',
+  'Demo-Daten laden': 'Load demo data', 'Demo-Daten geladen.': 'Demo data loaded.', 'Alle Daten löschen': 'Delete all data', 'Alle Daten gelöscht.': 'All data deleted.',
+  'Vorherigen Stand wiederherstellen': 'Restore previous state', 'Bisherigen Stand als Datei sichern': 'Save current state as a file',
+  'Vor einem Import, Ersetzen oder Löschen legt die App den jetzigen Stand zur Sicherheit ab.': 'Before an import, replacement or deletion the app stores the current state as a safety copy.',
+  'In Google Drive sichern': 'Back up to Google Drive', 'Aus Google Drive wiederherstellen': 'Restore from Google Drive', 'JSON herunterladen': 'Download JSON', 'JSON hochladen und wiederherstellen': 'Upload JSON and restore',
+  'Alles durch diese Sicherung ersetzen': 'Replace everything with this backup', 'Unterschiede einzeln übernehmen': 'Apply differences one by one', 'Keine Unterschiede: Der jetzige Stand entspricht dieser Sicherung.': 'No differences: the current state matches this backup.',
+  'Anmeldung und Abgleich (Firebase)': 'Sign-in and sync (Firebase)', 'Abgleich über Google Drive (zusätzlich)': 'Sync via Google Drive (additional)', 'Mit Google Drive verbinden': 'Connect to Google Drive', 'Jetzt mit Drive abgleichen': 'Sync with Drive now',
+  'Abmelden': 'Sign out', 'Trennen': 'Disconnect', 'Nicht angemeldet.': 'Not signed in.', 'Nicht verbunden.': 'Not connected.', 'Angemeldet als ': 'Signed in as ', 'Partnerin / Partner hinzufügen': 'Add partner',
+  'KI-Assistent (Google Gemini)': 'AI assistant (Google Gemini)', 'Schlüssel eingeben': 'Enter key', 'Schlüssel ändern': 'Change key', 'Testen': 'Test', 'API-Schlüssel': 'API key', 'Gemini-Schlüssel': 'Gemini key', 'Modell': 'Model',
+  'Mit KI importieren': 'Import with AI', 'Start-Budget importieren': 'Import starting budget', 'Buchungen importieren': 'Import transactions', 'Start-Budget mit KI importieren': 'Import starting budget with AI', 'Buchungen mit KI importieren': 'Import transactions with AI',
+  '1. Prompt kopieren': '1. Copy prompt', '2. Antwort der KI hier einfügen': '2. Paste the AI answer here', '3. Prüfen': '3. Check', 'Prompt anzeigen': 'Show prompt', 'Kopiert ✓': 'Copied ✓', 'Übernehmen': 'Apply',
+  'Kontoauszug': 'Bank statement', 'Kontoauszug wählen': 'Choose bank statement', 'Kontoauszug (CSV oder XML)': 'Bank statement (CSV or XML)', 'Für welches Konto?': 'For which account?', 'camt.053 (XML)': 'camt.053 (XML)',
+  'Mit KI erfassen': 'Capture with AI', 'Auslesen': 'Read', 'Text oder Sprache': 'Text or voice', '📷 Foto / Kassenzettel': '📷 Photo / receipt', '🎤 Sprechen': '🎤 Speak', '⏹ Stopp': '⏹ Stop',
+  'Fragen': 'Ask', 'Deine Frage': 'Your question', 'Monatsrückblick': 'Monthly review', 'Rückblick erstellen': 'Create review', 'Neu erstellen': 'Create again', 'Mit KI suchen': 'Search with AI',
+  // Anmeldung
+  'E-Mail': 'Email', 'Passwort': 'Password', 'Passwort wiederholen': 'Repeat password', 'Passwort vergessen': 'Forgot password', 'Neu registrieren': 'Register', 'Anmelden': 'Sign in',
+  'Bitte E-Mail und Passwort eingeben.': 'Please enter email and password.', 'E-Mail oder Passwort stimmt nicht.': 'Email or password is wrong.', 'Die beiden Passwörter sind nicht gleich.': 'The two passwords do not match.',
+  'Anmeldung nicht möglich': 'Sign-in not possible', 'Keine Verbindung zum Internet.': 'No internet connection.',
+  // Einrichtung
+  'Willkommen! In vier kurzen Schritten richtest du dein Budget ein:': 'Welcome! Set up your budget in four short steps:', 'Einrichtung starten': 'Start setup', 'Später': 'Later', 'Fertig! Viel Erfolg mit dem Budget.': 'Done! Good luck with your budget.',
+  'Noch keine Kategorien': 'No categories yet', 'Standardkategorien übernehmen': 'Use default categories', 'Standardkategorien ergänzen': 'Add default categories', 'Standardkategorien ergänzt.': 'Default categories added.',
+  'Konten anlegen (privat, Sparen, Bargeld …)': 'Create accounts (private, savings, cash …)', 'Das Geld auf Kategorien verteilen': 'Distribute the money across categories', 'Aktuellen Kontostand pro Konto eintippen': 'Enter the current balance per account',
+  'Noch keine Daten': 'No data yet', 'Zu den Konten': 'To accounts', 'Zum Budget': 'To budget',
+  // Meldungen
+  'Gespeichert.': 'Saved.', 'Hinzugefügt.': 'Added.', 'Nichts zu ändern.': 'Nothing to change.', 'Nichts zu übernehmen.': 'Nothing to apply.', 'Nichts zum Rückgängigmachen.': 'Nothing to undo.', 'Nichts zu wiederholen.': 'Nothing to redo.',
+  'Gruppe angelegt.': 'Group created.', 'Kategorie angelegt.': 'Category created.', 'Neue Gruppe': 'New group', 'Neue Kategorie': 'New category', 'Name der Gruppe': 'Group name', 'Name der Kategorie': 'Category name', 'Gruppe umbenennen': 'Rename group', 'Kategorie umbenennen': 'Rename category',
+  'Bitte einen Namen eingeben.': 'Please enter a name.', 'Bitte ein Konto wählen.': 'Please choose an account.', 'Bitte zuerst ein Konto anlegen.': 'Please create an account first.', 'Lege zuerst ein Konto an.': 'Create an account first.',
+  'Der Betrag darf nicht 0 sein.': 'The amount must not be 0.', 'Ungültiger Betrag.': 'Invalid amount.', 'Ungültiges Datum.': 'Invalid date.', 'Betrag fehlt.': 'Amount missing.', 'Datum fehlt.': 'Date missing.', 'Betrag ist 0.': 'Amount is 0.',
+  'Offline: Abgleich folgt später': 'Offline: sync follows later', 'Gleiche ab …': 'Syncing …', 'Cloud: abgeglichen': 'Cloud: in sync', 'Cloud: gleiche ab': 'Cloud: syncing', 'Cloud: nicht angemeldet': 'Cloud: not signed in', 'Cloud: Haushalt fehlt': 'Cloud: household missing',
+  'Drive: gesichert': 'Drive: backed up', 'Drive: gleiche ab': 'Drive: syncing', 'Drive: nicht verbunden': 'Drive: not connected', 'Drive: Anmeldung nötig': 'Drive: sign-in needed', 'Konflikt bei der Sicherung': 'Backup conflict',
+  'Ja': 'Yes', 'Nein': 'No', 'Nein, danke': 'No, thanks', 'Verstanden': 'Understood', 'Später entscheiden': 'Decide later', 'Was an Google geht': 'What goes to Google', 'Was wird gesendet?': 'What is sent?',
+  'Kategorie wählen': 'Choose category', 'Keine Kategorie gewählt.': 'No category chosen.', 'keine Kategorie': 'no category', 'Seite nicht gefunden.': 'Page not found.',
+  'Zukunftsdatum': 'Future date', 'Pro Konto der aktuelle Saldo als Startsaldo': 'Current balance per account as starting balance',
+  // Monate und Tage
+  'Januar': 'January', 'Februar': 'February', 'März': 'March', 'April': 'April', 'Mai': 'May', 'Juni': 'June', 'Juli': 'July', 'August': 'August', 'September': 'September', 'Oktober': 'October', 'November': 'November', 'Dezember': 'December',
+  'Jan': 'Jan', 'Feb': 'Feb', 'Mär': 'Mar', 'Apr': 'Apr', 'Jun': 'Jun', 'Jul': 'Jul', 'Aug': 'Aug', 'Sep': 'Sep', 'Okt': 'Oct', 'Nov': 'Nov', 'Dez': 'Dec',
+
+  // Hilfetexte und Beschreibungen
+  'Tipp: In «Zugewiesen» tippen und den Betrag eingeben. Mit ↑ ↓ oder Enter springst du zur nächsten Zeile. Ein Tipp auf «Verfügbar» verschiebt Geld zwischen Kategorien. Ein Minus bleibt im Folgemonat bestehen. Sparziele setzt du unter Mehr → Kategorien (🎯) oder mit einem Tipp auf den Balken.': 'Tip: tap “Assigned” and enter the amount. Use ↑ ↓ or Enter to jump to the next row. Tapping “Available” moves money between categories. A negative balance carries over to the next month. Set savings goals under More → Categories (🎯) or by tapping the bar.',
+  '«Sollte drauf sein» ist die Summe von «Verfügbar» der Kategorien, die von diesem Konto abgehen (plus «Zu verteilen» beim Hauptkonto). Das Standard-Konto stellst du bei jeder Kategorie ein.': '“Should have” is the sum of “Available” of the categories paid from this account (plus “To assign” for the main account). You set the default account per category.',
+  'Tippe auf einen Wert für den genauen Betrag.': 'Tap a value for the exact amount.',
+  'Noch zu wenig Daten: es braucht Einnahmen und danach Ausgaben': 'Not enough data yet: it needs income and then expenses',
+  'Einnahmen und Ausgaben zählen nur Konten im Budget. Startsalden und Überweisungen zwischen Budget-Konten sind keine Einnahmen oder Ausgaben. Rückerstattungen verringern die Ausgabe der Kategorie.': 'Income and expenses only count accounts on the budget. Starting balances and transfers between budget accounts are not income or expenses. Refunds reduce the category’s expense.',
+  'KI-Schlüssel, Anmeldung und Abgleich, Sicherung, Darstellung': 'AI key, sign-in and sync, backup, appearance',
+  'Konten, Startsalden und Verteilung (erneut) durchgehen': 'Go through accounts, starting balances and distribution (again)',
+  'Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.': 'One-time import from “Export Plan” (plan and register file). With preview and review; nothing is silently overwritten.',
+  'Lohn-Regel: Wählst du bei einer Einnahme «Lohn», zählt sie immer für den Folgemonat bei «Zu verteilen». «Einnahme» zählt für den laufenden Monat.': 'Salary rule: if you choose “Salary” for an income, it always counts for the following month in “To assign”. “Income” counts for the current month.',
+  'Noch kein Schlüssel. Mit deinem eigenen Gemini-Schlüssel kann die App Buchungen aus Foto, Text oder Sprache ausfüllen.': 'No key yet. With your own Gemini key the app can fill in transactions from a photo, text or voice.',
+  'Der Schlüssel wird nie gesichert, nie abgeglichen und nie exportiert. Auf dem Handy deiner Frau trägst du ihn separat ein. Gesendet wird nur, was du gerade auslesen lässt, plus die Namen deiner Kategorien. Tipp: Setze in Google AI Studio ein Tageslimit für den Schlüssel.': 'The key is never backed up, synced or exported. Enter it separately on each device. Only what you have just asked to be read is sent, plus your category names. Tip: set a daily limit for the key in Google AI Studio.',
+  'Ohne Schlüssel: Die App gibt dir einen Prompt zum Kopieren. Du gibst ihn mit deinen Zahlen in eine KI deiner Wahl (ChatGPT, Claude, Gemini …) und fügst die Antwort hier ein. Du siehst alles zuerst als Liste, kannst einzeln anpassen, und es wird nichts gespeichert, bevor du «Übernehmen» tippst.': 'No key needed: the app gives you a prompt to copy. You give it, with your numbers, to an AI of your choice (ChatGPT, Claude, Gemini …) and paste the answer here. You first see everything as a list, can adjust items one by one, and nothing is saved until you tap “Apply”.',
+  'herunter und wähle die Datei hier. Die Kategorie wird aus deinen früheren Buchungen vorgeschlagen, bereits vorhandene Buchungen sind nicht angehakt. Die Datei bleibt auf deinem Gerät.': 'and choose the file here. The category is suggested from your earlier transactions; transactions that already exist are not ticked. The file stays on your device.',
+  'Eine unverschlüsselte JSON-Datei «budget-backup.json» im Drive-Ordner «Budget Backups». Handy und Laptop nutzen dieselbe Datei. Bei einem neueren Stand fragt die App, bevor sie etwas überschreibt.': 'An unencrypted JSON file “budget-backup.json” in the Drive folder “Budget Backups”. Phone and laptop use the same file. If a newer version exists the app asks before overwriting anything.',
+  'Sicherungen sind JSON-Dateien. Beim Wiederherstellen siehst du die Unterschiede und kannst alles ersetzen oder nur einzelne Punkte übernehmen. Der jetzige Stand lässt sich danach mit ↶ zurücknehmen.': 'Backups are JSON files. When restoring you see the differences and can replace everything or take over single items. The current state can then be undone with ↶.',
+  'Drive-Knöpfe fragen bei Bedarf nach der Google-Anmeldung.': 'Drive buttons ask for the Google sign-in when needed.',
+  'Wie alt die zuletzt ausgegebenen Franken im Schnitt sind': 'How old the most recently spent francs are on average',
+  '★ = Favorit: erscheint beim Erfassen als Ein-Tipp-Knopf': '★ = favourite: appears as a one-tap button when entering',
+  'Miete, Krankenkasse, Abos und Daueraufträge legst du hier einmal an. Wenn ein Termin fällig ist, schlägt dir die App die Buchung beim Öffnen vor.': 'Create rent, health insurance, subscriptions and standing orders here once. When a date is due the app suggests the transaction when you open it.',
+  'Ja. Nach den erwarteten Ausgaben bleiben auf den Budget-Konten ca.': 'Yes. Expected reserve on the budget accounts: approx.', 'Knapp. Bis Monatsende fehlen ca.': 'Tight. Short by approx.',
+  'vorgemerkt': 'pending', '⏳ vorgemerkt': '⏳ pending', 'Überweisung: ': 'Transfer: ', 'Startsaldo': 'Starting balance', 'Bargeld abgehoben': 'Cash withdrawn', 'Restaurant Rössli': 'Restaurant Rössli',
+  'Mit ↑ ↓': 'With ↑ ↓', 'Standardkategorien': 'Default categories',
+  'Mobilität': 'Mobility', 'Wohnen': 'Housing', 'Versicherungen': 'Insurance', 'Steuern': 'Taxes', 'Miete': 'Rent', 'Nebenkosten': 'Utilities', 'Strom': 'Electricity', 'Krankenkasse': 'Health insurance', 'Haftpflicht': 'Liability insurance', 'Hausrat': 'Household insurance',
+  'Essen': 'Food', 'Freizeit': 'Leisure', 'Ferien': 'Holidays', 'Auto': 'Car', 'Benzin': 'Fuel', 'Parkplatz': 'Parking', 'ÖV / Auto': 'Public transport / car', 'Kino & Bar': 'Cinema & bar', 'Arzt / Apotheke': 'Doctor / pharmacy', 'Sparen': 'Savings', 'Privat': 'Private'
+};
+
+// Dynamische Texte: [Muster, Ersatz]. $1 usw. = Treffer; Teile in «…» bleiben wie sie sind.
+const MONTHS = 'Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember';
+export const PATTERNS = [
+  [new RegExp(`^(${MONTHS}) (\\d{4})$`), (m, mo, y) => `${EN[mo]} ${y}`],
+  [/^(\d+) Buchungen? übernommen\.$/, (m, n) => `${n} transaction${n === '1' ? '' : 's'} applied.`],
+  [/^(\d+) Punkte? übernommen\.$/, (m, n) => `${n} item${n === '1' ? '' : 's'} applied.`],
+  [/^(\d+) Punkte? zurückgesetzt\.$/, (m, n) => `${n} item${n === '1' ? '' : 's'} reverted.`],
+  [/^Übernommen: (\d+) Konten, (\d+) Gruppen, (\d+) Kategorien, (\d+) Zuteilungen\.$/, (m, a, b, c, d) => `Applied: ${a} accounts, ${b} groups, ${c} categories, ${d} assignments.`],
+  [/^Erkannt in ([\d.]+) s\.$/, (m, s) => `Recognised in ${s} s.`],
+  [/^Liest … (\d+) s$/, (m, s) => `Reading … ${s} s`],
+  [/^(Foto wird gesendet und gelesen|Wird gelesen) … (\d+) s$/, (m, w, s) => `${w === 'Wird gelesen' ? 'Reading' : 'Sending and reading photo'} … ${s} s`],
+  [/^CHF ([\d'.\-−]+) mehr als nötig$/, (m, n) => `CHF ${n} more than needed`],
+  [/^es fehlen CHF ([\d'.\-−]+)$/, (m, n) => `CHF ${n} missing`],
+  [/^Alle Kategorien \((\d+) Tage übrig\)$/, (m, n) => `All categories (${n} days left)`],
+  [/^Rückgängig: (.+)$/, (m, r) => 'Undone: ' + changeText(r)],
+  [/^Wiederholt: (.+)$/, (m, r) => 'Redone: ' + changeText(r)],
+  [/^(.+) (hinzugefügt|gelöscht|geändert)(?: \(\+(\d+) weitere\))?$/, (m, w, v, n) => changeText(m)],
+  [/^Budget · Version ([\d.]+) · (\d+) Buchungen$/, (m, v, n) => `Budget · Version ${v} · ${n} transactions`],
+  [/^Vorschlag aus (\d+) früheren? Buchung(?:en)?$/, (m, n) => `Suggestion from ${n} earlier transaction${n === '1' ? '' : 's'}`],
+  [/^Neustart ab (.+)$/, (m, d) => `Fresh start from ${d}`],
+  [/^Konto «(.+)» (hinzugefügt|gelöscht|geändert)$/, (m, n, v) => `Account “${n}” ${VERB[v]}`],
+  [/^Gruppe «(.+)» (hinzugefügt|gelöscht|geändert)$/, (m, n, v) => `Group “${n}” ${VERB[v]}`],
+  [/^Kategorie «(.+)» (hinzugefügt|gelöscht|geändert)$/, (m, n, v) => `Category “${n}” ${VERB[v]}`],
+  [/^Buchung «(.*)»(?: \((.*)\))? (hinzugefügt|gelöscht|geändert)(?: \(\+(\d+) weitere\))?$/, (m, p, a, v, n) => `Transaction “${p}”${a ? ` (${a})` : ''} ${VERB[v]}${n ? ` (+${n} more)` : ''}`],
+  [/^Budget (\d{4}-\d{2}) geändert$/, (m, mo) => `Budget ${mo} changed`],
+  [/^Lohn → (.+)$/, (m, r) => `Salary → ${r.replace(new RegExp(`^(${MONTHS})`), (x) => EN[x])}`]
+];
+const VERB = { hinzugefügt: 'added', gelöscht: 'deleted', geändert: 'changed' };
+function changeText(s) {
+  const m = /^Buchung «(.*)»(?: \((.*)\))? (hinzugefügt|gelöscht|geändert)(?: \(\+(\d+) weitere\))?$/.exec(s);
+  if (m) return `Transaction “${m[1]}”${m[2] ? ` (${m[2]})` : ''} ${VERB[m[3]]}${m[4] ? ` (+${m[4]} more)` : ''}`;
+  const n = /^(Konto|Gruppe|Kategorie) «(.+)» (hinzugefügt|gelöscht|geändert)(?: \(\+(\d+) weitere\))?$/.exec(s);
+  if (n) return `${{ Konto: 'Account', Gruppe: 'Group', Kategorie: 'Category' }[n[1]]} “${n[2]}” ${VERB[n[3]]}${n[4] ? ` (+${n[4]} more)` : ''}`;
+  if (/^Einstellungen oder Plan geändert$/.test(s)) return 'Settings or plan changed';
+  return s;
+}
