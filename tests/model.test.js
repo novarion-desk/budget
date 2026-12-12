@@ -505,3 +505,38 @@ test('Standard-Konto pro Kategorie und Abgleich der Konten', async () => {
   setCategoryAccount(s, steuern.id, null);
   assert.equal(categoryAccountId(s, steuern.id), main.id);
 });
+
+test('KI-Import: Start-Budget aus JSON-Antwort', async () => {
+  const m = await import('../js/aiimport.js');
+  const s = emptyState();
+  const reply = 'Gerne! ```json\n{"konten":[{"name":"Privat","art":"giro","imBudget":true,"saldo":2500},{"name":"Depot Bank A","art":"giro","imBudget":false,"saldo":"12\'345.50"}],"gruppen":[{"name":"Wohnen","kategorien":[{"name":"Miete","monat":1450},{"name":"Strom","monat":"80.00"}]}]}\n```';
+  const prep = m.parseStartImport(reply, s);
+  assert.equal(prep.accounts.length, 2); assert.equal(prep.accounts[1].onBudget, false); assert.equal(prep.accounts[1].balance, 1234550);
+  assert.equal(prep.categories.length, 2);
+  const made = m.applyStartImport(s, prep, [...prep.accounts, ...prep.categories].map((x) => x.key), { today: '2026-12-12', month: '2026-12' });
+  assert.deepEqual(made, { accounts: 2, categories: 2, groups: 1, assigned: 2 });
+  assert.equal(accountBalance(s, s.accounts[0].id), 250000);
+  assert.equal(s.groups.length, 1);
+  // zweites Mal: nichts doppelt
+  const again = m.applyStartImport(s, m.parseStartImport(reply, s), [...prep.accounts, ...prep.categories].map((x) => x.key), { today: '2026-12-12', month: '2026-12' });
+  assert.equal(again.accounts, 0); assert.equal(s.accounts.length, 2); assert.equal(s.categories.length, 2);
+  assert.throws(() => m.parseStartImport('nur Text', s), /keine JSON/);
+  assert.throws(() => m.parseStartImport('{"konten": 5}', s), /Listen/);
+  assert.throws(() => m.parseStartImport('', s), /leer/);
+});
+
+test('KI-Import: Buchungen prüfen, Duplikate, Übernehmen', async () => {
+  const m = await import('../js/aiimport.js');
+  const s = emptyState();
+  const acc = addAccount(s, { name: 'Privat', onBudget: true }); const g = addGroup(s, 'Essen'); const c = addCategory(s, g.id, 'Lebensmittel');
+  addTransaction(s, { accountId: acc.id, date: '2026-12-01', payee: 'Migros', categoryId: c.id, amount: -2340 });
+  const reply = '{"buchungen":[{"datum":"2026-12-01","betrag":-23.40,"empfaenger":"Migros","kategorie":"Lebensmittel","konto":"Privat"},{"datum":"2026-12-05","betrag":-12.5,"empfaenger":"Coop","kategorie":"Gibtsnicht"},{"datum":"2026-12-25","betrag":5000,"empfaenger":"Arbeitgeber","kategorie":"Lohn"},{"datum":"kaputt","betrag":1,"empfaenger":"X"}]}';
+  const { items, warnings } = m.parseTxImport(reply, s, { today: '2026-12-12' });
+  assert.equal(items[0].duplicate, true); assert.equal(items[1].categoryId, ''); assert.equal(items[1].categoryGuess, 'Gibtsnicht');
+  assert.equal(items[2].categoryId, 'paycheck'); assert.ok(items[3].error); assert.equal(warnings.length, 1);
+  assert.throws(() => m.applyTxImport(s, items, ['t3']), /Datum/);
+  items[1].categoryId = c.id;
+  assert.equal(m.applyTxImport(s, items, ['t1', 't2']), 2);
+  assert.equal(s.transactions.length, 3);
+  assert.throws(() => m.parseTxImport('{"buchungen": []}', s), /leer/);
+});

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.22.0 – KI-Import (2026-12-12)
+
+- **Einstellungen → «Mit KI importieren»** mit zwei Fenstern, ohne Schlüssel (wie im SEK Planer): «Prompt kopieren», in eine KI deiner Wahl einfügen (mit deinen Zahlen), die JSON-Antwort ins Feld einfügen, «Prüfen».
+- **Start-Budget importieren:** Konten (mit Saldo, im Budget oder nicht), Gruppen, Kategorien und Monatsbeträge. Bestehende Namen werden nicht doppelt angelegt.
+- **Buchungen importieren:** Datum, Betrag, Empfänger, Kategorie, Konto; Kategorien und Konten der KI werden auf deine bestehenden abgebildet, Doppelte (gleiches Datum, Betrag, Empfänger) sind nicht angehakt, fehlerhafte Zeilen rot.
+- Die Antwort wird streng geprüft (auch mit Text oder ```json-Block drumherum), du kannst jede Zeile einzeln anpassen oder abwählen. Gespeichert wird erst bei «Übernehmen», mit Rückgängig. Cache `budget-v30`.
+
 ## 3.21.0 – Standard-Konto pro Kategorie und Konten-Abgleich (2026-12-12)
 
 - **Standard-Konto pro Kategorie** (Knopf «Konto» im Budget bei der gewählten Kategorie, 🏦 unter Mehr → Kategorien). Vorgabe ist das Hauptkonto. Wählst du beim Erfassen die Kategorie, springt das Konto darauf (solange du das Konto nicht selbst gewählt hast).
