@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.39.0 – Hausrechner: Hypothek abziehen (2026-12-12)
+
+- Beim Posten «Haus» im Rechner «Was kann ich mir leisten?» gibt es den Schalter **«Hypothek abziehen»**: Dann zählt Hauswert minus bestehende Hypothek (alle Tranchen zusammen, vorbelegt) als Eigenmittel. Hauswert und Hypothek sind frei änderbar, zum Beispiel für einen erwarteten Verkaufspreis. Ohne Schalter zählt der volle Betrag wie bisher. Cache `budget-v49`.
+
 ## 3.38.0 – Was kann ich mir leisten? (2026-12-12)
 
 - **Hausrechner** auf der Vermögensseite («Was kann ich mir leisten?», Adresse `#haus`): Pro Konto, Depot, PK, 3. Säule oder anderes Vermögen ein Haken «einsetzen» und ein Betrag, voreingestellt mit dem aktuellen Wert und frei änderbar (z. B. «von der PK nehme ich 100'000»). Dazu die Hypothek. Ergebnis: Eigenmittel plus Hypothek = möglicher Kaufpreis, mit Belehnung in Prozent.

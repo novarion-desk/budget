@@ -139,11 +139,12 @@ export function renderHouse(root) {
   const rows = [];
   for (const a of s.accounts.filter((x) => !x.closed)) { const v = accountBalance(s, a.id, today); if (v > 0) rows.push({ key: 'acc:' + a.id, label: a.name, sub: 'Konto', value: v, pension: false, use: true }); }
   for (const d of (s.depots || []).filter((x) => !x.closed)) if (d.value > 0) rows.push({ key: 'dep:' + d.id, label: d.name, sub: 'Depot', value: d.value, pension: false, use: true });
-  for (const a of (s.assets || []).filter((x) => !x.closed && !isDebt(x.kind))) rows.push({ key: 'ast:' + a.id, label: a.name, sub: KINDS[a.kind].label, value: a.value, pension: a.kind === 'pension' || a.kind === 'pillar3a', use: a.kind === 'other' });
-  for (const r of rows) { const x = sv[r.key]; if (x) { r.use = !!x.use; r.amount = x.amount; } if (r.amount == null) r.amount = r.value; }
+  for (const a of (s.assets || []).filter((x) => !x.closed && !isDebt(x.kind))) rows.push({ key: 'ast:' + a.id, label: a.name, sub: KINDS[a.kind].label, value: a.value, pension: a.kind === 'pension' || a.kind === 'pillar3a', use: a.kind === 'other', house: a.kind === 'house', deduct: false });
+  const oldMort = (s.assets || []).filter((x) => !x.closed && x.kind === 'mortgage').reduce((n, x) => n + x.value, 0);
+  for (const r of rows) { const x = sv[r.key]; if (x) { r.use = !!x.use; r.amount = x.amount; r.deduct = !!x.deduct; r.debt = x.debt; } if (r.amount == null) r.amount = r.value; if (r.debt == null) r.debt = oldMort; }
   const html = `<div class="page">${pageHead({ title: 'Was kann ich mir leisten?', desc: 'Reine Rechnung, ändert nichts im Budget', back: 'goto-wealth' })}
     <p class="muted">Hake an, welches Vermögen du fürs Haus einsetzt. Den Betrag kannst du ändern, zum Beispiel «von der PK nehme ich 100'000». Dazu die Hypothek: Eigenmittel plus Hypothek ergibt den möglichen Kaufpreis.</p>
-    ${rows.length ? `<h2 class="sec">Eigenmittel</h2><div class="card list" id="hc-rows">${rows.map((r) => `<div class="avr" data-key="${esc(r.key)}" data-pension="${r.pension ? 1 : 0}"><label class="avn"><input type="checkbox" class="pick"${r.use ? ' checked' : ''} aria-label="Einsetzen"> <b>${esc(r.label)}</b><small class="muted">${esc(r.sub)} · vorhanden CHF ${money(r.value)}${r.pension ? ' · Vorsorgegeld' : ''}</small></label><input name="v" inputmode="decimal" aria-label="Betrag in CHF" value="${esc(amountToInput(r.amount))}"></div>`).join('')}</div>` : '<p class="muted">Noch kein Vermögen erfasst. Konten, Depots, PK und 3. Säule findest du auf der Vermögensseite.</p>'}
+    ${rows.length ? `<h2 class="sec">Eigenmittel</h2><div class="card list" id="hc-rows">${rows.map((r) => `<div class="avr" data-key="${esc(r.key)}" data-pension="${r.pension ? 1 : 0}"><label class="avn"><input type="checkbox" class="pick"${r.use ? ' checked' : ''} aria-label="Einsetzen"> <b>${esc(r.label)}</b><small class="muted">${esc(r.sub)} · vorhanden CHF ${money(r.value)}${r.pension ? ' · Vorsorgegeld' : ''}</small></label><input name="v" inputmode="decimal" aria-label="${r.house ? 'Hauswert' : 'Betrag'} in CHF" value="${esc(amountToInput(r.amount))}">${r.house ? `<label class="avn hcd"><input type="checkbox" class="ded"${r.deduct ? ' checked' : ''}> Hypothek abziehen<small class="muted">Beim Verkauf wird zuerst die bestehende Hypothek zurückbezahlt. Hauswert und Hypothek kannst du ändern, z. B. erwarteter Verkaufspreis.</small></label><input name="d" inputmode="decimal" aria-label="Bestehende Hypothek in CHF" value="${esc(amountToInput(r.debt))}"><small class="muted hcn"></small>` : ''}</div>`).join('')}</div>` : '<p class="muted">Noch kein Vermögen erfasst. Konten, Depots, PK und 3. Säule findest du auf der Vermögensseite.</p>'}
     <h2 class="sec">Hypothek</h2>
     <div class="card"><label class="f"><span>Hypothek (CHF)</span><input id="hc-m" inputmode="decimal" placeholder="0.00" value="${saved.mortgage ? esc(amountToInput(saved.mortgage)) : ''}"></label>
       <div class="actions wrap"><button type="button" class="btn" id="hc-max">Maximal (80 % Belehnung)</button></div></div>
@@ -155,7 +156,10 @@ export function renderHouse(root) {
     const src = {}, list = [];
     for (const row of root.querySelectorAll('#hc-rows .avr')) {
       const use = row.querySelector('input.pick').checked, v = parseAmount(row.querySelector('[name=v]').value), amount = v == null || v < 0 ? 0 : v;
-      src[row.dataset.key] = { use, amount }; list.push({ use, amount, pension: row.dataset.pension === '1' });
+      const ded = row.querySelector('.ded'), dv = row.querySelector('[name=d]');
+      const debt = dv ? Math.max(0, parseAmount(dv.value) || 0) : 0, deduct = !!(ded && ded.checked);
+      src[row.dataset.key] = { use, amount, deduct, debt }; list.push({ use, amount, pension: row.dataset.pension === '1', deduct, debt });
+      const hn = row.querySelector('.hcn'); if (hn) hn.textContent = deduct ? 'Netto fürs Haus: CHF ' + money(Math.max(0, amount - debt)) + (debt > amount ? ' (Hypothek höher als der Wert)' : '') : '';
     }
     const mv = root.querySelector('#hc-m').value.trim() ? parseAmount(root.querySelector('#hc-m').value) : 0;
     return { src, list, mortgage: mv == null || mv < 0 ? 0 : mv };
