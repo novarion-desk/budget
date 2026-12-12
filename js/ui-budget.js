@@ -1,7 +1,7 @@
 // Budget-Ansicht: Zu verteilen, Monatstabelle (Zugewiesen / Aktivität / Verfügbar), Geld verschieben.
 import { esc, modal, toast, choiceDialog, promptDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { addCategory, monthView, setAssigned, setAssignedScoped, applyRecurring, recurringPending, moveMoney, previewSetAvailable, setAvailable, getCategory, previousMonthRows, applyPreviousMonth, addGroup } from './model.js';
+import { addCategory, monthView, setAssigned, setAssignedScoped, applyRecurring, recurringPending, moveMoney, getSubs, setSubs, subTotals, previewSetAvailable, setAvailable, getCategory, previousMonthRows, applyPreviousMonth, addGroup } from './model.js';
 import { formatMonth, addMonths, currentMonth, parseAmount, amountToInput, lastDayOfMonth } from './format.js';
 import { actions, money, moneyCls, categoryOptions, reconcileReminderHtml, backupReminderHtml, emptyHint, focusNext, rerender, nav, pageHead, icon } from './ui-common.js';
 import { ageOfMoney } from './reports.js';
@@ -13,7 +13,7 @@ import { forecastMonth } from './forecast.js';
 import { averageSpending, AVG_PERIODS } from './average.js';
 import { todayISO } from './format.js';
 
-export const view = { month: currentMonth(), selected: '' };
+export const view = { month: currentMonth(), selected: '', subsOpen: new Set() };
 
 /** Prognose «Reicht es bis Monatsende?» für den laufenden Monat. */
 function forecastHtml(s, m) {
@@ -62,10 +62,18 @@ export function renderBudget(root) {
   let tAsg = 0, tAct = 0, tAv = 0;
   const sel = view.selected ? getCategory(s, view.selected) : null;
   // Menü direkt unter der angetippten Zeile: die Zeile bleibt an ihrem Platz, ein zweiter Tipp schliesst das Menü wieder.
+  const subBlock = (c) => {
+    const rowsS = subTotals(s, m, c.id);
+    if (!getSubs(s, c.id).length && !rowsS.some((r) => r.name)) return '';
+    const open = view.subsOpen.has(c.id);
+    const body = open ? rowsS.map((r) => `<div class="subrow"><span>${r.name ? esc(r.name) : '<i>Ohne Unterpunkt</i>'}</span><span class="${moneyCls(r.activity)}">${r.activity ? money(r.activity) : '–'}</span></div>`).join('') : '';
+    return `<div class="subs"><button class="subtog" data-act="subs-toggle" data-id="${c.id}" aria-expanded="${open}">${open ? '▾' : '▸'} Unterpunkte (${rowsS.filter((r) => r.name).length})</button>${body}</div>`;
+  };
   let barShown = false;
   const selBar = (c) => { if (!sel || sel.id !== c.id || barShown) return ''; barShown = true; return `<div class="selbar card"><b>${esc(sel.name)}</b><span class="tools">
         <button class="btn small" data-act="c-rename" data-id="${sel.id}">Umbenennen</button>
         <button class="btn small" data-act="c-fav" data-id="${sel.id}">${(s.settings.favorites || []).includes(sel.id) ? '★ Favorit' : '☆ Favorit'}</button>
+        <button class="btn small" data-act="c-subs" data-id="${sel.id}">Unterpunkte</button>
         <button class="btn small" data-act="c-goal" data-id="${sel.id}">Ziel</button>
         <button class="btn small" data-act="c-account" data-id="${sel.id}">Konto</button>
         <button class="btn small danger" data-act="c-del" data-id="${sel.id}">Löschen</button>
@@ -78,7 +86,7 @@ export function renderBudget(root) {
         <input class="amt" inputmode="decimal" data-fk="${pre}a-${c.id}" data-cat="${c.id}" aria-label="Zugewiesen ${esc(c.name)}" value="${a ? esc(amountToInput(a)) : ''}" placeholder="0.00">
         <span class="act ${moneyCls(ac)}" data-label="Aktivität">${ac ? money(ac) : '–'}</span>
         <button class="avail ${over ? 'neg' : av > 0 ? 'pos' : 'zero'}" data-act="move" data-id="${c.id}" data-label="Verfügbar" aria-label="Verfügbar ändern ${esc(c.name)}">${money(av)}</button>
-        ${c.goal && !c.hidden ? goalRowHtml({ ...goalStatus(s, m, c.id, v), category: c }) : ''}</div>${selBar(c)}`;
+        ${c.goal && !c.hidden ? goalRowHtml({ ...goalStatus(s, m, c.id, v), category: c }) : ''}</div>${subBlock(c)}${selBar(c)}`;
   };
   const favs = (s.settings.favorites || []).map((id) => getCategory(s, id)).filter((c) => c && !c.hidden);
   if (favs.length) rows += `<div class="grow-h fav" role="row"><b>★ Favoriten</b><span></span><span></span><span></span></div>${favs.map((c) => catRow(c, 'f')).join('')}`;
@@ -96,7 +104,7 @@ export function renderBudget(root) {
         <input class="amt" inputmode="decimal" data-fk="a-${c.id}" data-cat="${c.id}" aria-label="Zugewiesen ${esc(c.name)}" value="${a ? esc(amountToInput(a)) : ''}" placeholder="0.00">
         <span class="act ${moneyCls(ac)}" data-label="Aktivität">${ac ? money(ac) : '–'}</span>
         <button class="avail ${over ? 'neg' : av > 0 ? 'pos' : 'zero'}" data-act="move" data-id="${c.id}" data-label="Verfügbar" aria-label="Verfügbar ändern ${esc(c.name)}">${money(av)}</button>
-        ${c.goal && !c.hidden ? goalRowHtml({ ...goalStatus(s, m, c.id, v), category: c }) : ''}</div>${selBar(c)}`;
+        ${c.goal && !c.hidden ? goalRowHtml({ ...goalStatus(s, m, c.id, v), category: c }) : ''}</div>${subBlock(c)}${selBar(c)}`;
     }).join('');
     tAsg += ga; tAct += gc; tAv += gv;
     rows += `<div class="grow-h" role="row"><b>${esc(g.name)}</b><span>${money(ga)}</span><span>${money(gc)}</span><span>${money(gv)}</span></div>${crow}`;
@@ -151,6 +159,18 @@ actions['add-group-budget'] = async () => {
 actions['goto-categories'] = () => nav.go('#kategorien');
 actions['this-month'] = () => { view.month = currentMonth(); rerender.fn(); };
 actions['sel-cat'] = (el) => { view.selected = view.selected === el.dataset.id ? '' : el.dataset.id; rerender.fn(); };
+actions['subs-toggle'] = (el) => { const id = el.dataset.id; if (view.subsOpen.has(id)) view.subsOpen.delete(id); else view.subsOpen.add(id); rerender.fn(); };
+actions['c-subs'] = async (el) => {
+  const id = el.dataset.id, s0 = store.get(), c = getCategory(s0, id);
+  if (!c) return;
+  const r = await modal(c.name + ': Unterpunkte', `<form id="sbf" data-autosave novalidate>
+    <p class="muted">Ein Unterpunkt pro Zeile, z. B. Benzin und Zug unter Transport. Beim Erfassen wählst du einen davon. Das Budget bleibt pro Kategorie, die Unterpunkte zeigen nur die Summe der Ausgaben. Bereits erfasste Buchungen behalten ihre Beschriftung.</p>
+    <label class="f"><span>Unterpunkte</span><textarea name="t" rows="6" placeholder="Benzin&#10;Zug">${esc(getSubs(s0, id).join('\n'))}</textarea></label>
+    <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Speichern</button></div></form>`,
+    (d, close) => d.querySelector('#sbf').addEventListener('submit', (e) => { e.preventDefault(); close({ t: e.target.elements.t.value }); }));
+  if (!r) return;
+  try { store.mutate((st) => setSubs(st, id, r.t.split('\n'))); view.subsOpen.add(id); toast('Unterpunkte gespeichert.', '', { label: 'Rückgängig', fn: () => store.undo() }); } catch (e) { toast(e.message, 'err'); }
+};
 actions['to-list'] = () => { filter.month = view.month; filter.categoryId = view.selected; filter.q = ''; filter.accountId = ''; filter.limit = 100; nav.go('#buchungen'); };
 actions['copy-prev'] = async () => {
   const m = view.month, s = store.get();

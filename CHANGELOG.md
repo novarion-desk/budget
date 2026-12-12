@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.45
+- Unterpunkte pro Kategorie (z. B. Transport: Benzin, Zug): In der Budget-Tabelle Kategorie antippen, «Unterpunkte», ein Name pro Zeile. Beim Erfassen erscheint «Unterpunkt» zur Auswahl (optional). In der Tabelle klappst du «Unterpunkte» unter der Kategorie auf und siehst die Summe pro Unterpunkt im Monat. Das Budget bleibt pro Kategorie. In der Buchungsliste steht «Kategorie › Unterpunkt».
+- Nur eine Beschriftung, kein Schema-Umbau: ältere Stände und andere Geräte bleiben kompatibel. Bei Split-Buchungen, Bank- und KI-Import gibt es noch keinen Unterpunkt; wechselt die Kategorie, fällt er weg. Berichte rechnen weiter pro Kategorie. Cache `budget-v55`.
+
 ## 3.44
 - Tipp auf «Verfügbar» einer Kategorie: neuen Betrag eintippen. Die App rechnet die Differenz aus und ändert die Zuteilung des laufenden Monats um genau diesen Betrag. «Zu verteilen» sinkt oder steigt um dasselbe, Kontostände und Gesamtgeld bleiben gleich, es entsteht keine Buchung. Reicht «Zu verteilen» nicht, kommt vorher eine Warnung. Rückgängig geht. «Geld verschieben» ist weiter im selben Fenster erreichbar.
 - Hinweis im Fenster: Stimmt das Gesamtgeld nicht mit der Bank, beim Konto «Kontostand korrigieren» wählen.

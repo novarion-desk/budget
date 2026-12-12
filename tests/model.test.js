@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   emptyState, addAccount, addGroup, addCategory, addTransaction, addTransfer, addStartBalance, updateTransaction,
   deleteTransaction, setAssigned, moveMoney, computeBudget, monthView, budgetAccountsTotal, accountBalance,
-  getAssigned, previewSetAvailable, setAvailable, validateDocument, migrate, INCOME, deleteCategory, previousMonthRows, applyPreviousMonth
+  getAssigned, getSubs, setSubs, subTotals, previewSetAvailable, setAvailable, validateDocument, migrate, INCOME, deleteCategory, previousMonthRows, applyPreviousMonth
 } from '../js/model.js';
 import { parseAmount, formatAmount, parseDate, formatDate, addMonths, formatMonth } from '../js/format.js';
 import { decideSync } from '../js/syncdecision.js';
@@ -1026,4 +1026,36 @@ test('setAvailable: Warnung, wenn Zu verteilen negativ würde', () => {
   addStartBalance(s, giro.id, 10000, '2026-01-01');
   assert.ok(previewSetAvailable(s, '2026-01', food.id, 50000).toAssignAfter < 0);
   assert.ok(previewSetAvailable(s, '2026-01', food.id, 5000).toAssignAfter >= 0);
+});
+
+test('Unterpunkte: Buchungen beschriften, Summe pro Unterpunkt, Budget bleibt pro Kategorie', () => {
+  const { s, giro, food } = setup();
+  addStartBalance(s, giro.id, 100000, '2026-01-01');
+  assert.deepEqual(setSubs(s, food.id, [' Migros ', 'Beck', 'migros', '']), ['Migros', 'Beck']);
+  const a = addTransaction(s, { accountId: giro.id, date: '2026-01-05', amount: -3000, categoryId: food.id, sub: 'Migros' });
+  addTransaction(s, { accountId: giro.id, date: '2026-01-06', amount: -500, categoryId: food.id, sub: 'Beck' });
+  addTransaction(s, { accountId: giro.id, date: '2026-01-07', amount: -700, categoryId: food.id });
+  addTransaction(s, { accountId: giro.id, date: '2026-01-08', amount: -900, categoryId: food.id, sub: 'Unbekannt' });
+  assert.equal(a.sub, 'Migros');
+  const t = subTotals(s, '2026-01', food.id);
+  assert.deepEqual(t.map((r) => [r.name, r.activity]), [['Migros', -3000], ['Beck', -500], ['', -1600]]);
+  assert.equal(monthView(s, '2026-01').activity[food.id], -5100);
+  assertInvariant(s, '2026-01');
+});
+
+test('Unterpunkte: Kategoriewechsel und Split entfernen die Beschriftung, altes Label bleibt sichtbar', () => {
+  const { s, giro, food, fun } = setup();
+  addStartBalance(s, giro.id, 100000, '2026-01-01');
+  setSubs(s, food.id, ['Migros']);
+  const t = addTransaction(s, { accountId: giro.id, date: '2026-01-05', amount: -3000, categoryId: food.id, sub: 'Migros' });
+  updateTransaction(s, t.id, { memo: 'x' });
+  assert.equal(t.sub, 'Migros');
+  setSubs(s, food.id, []);
+  assert.equal(getSubs(s, food.id).length, 0);
+  assert.equal(subTotals(s, '2026-01', food.id)[0].name, 'Migros');
+  setSubs(s, food.id, ['Migros']);
+  updateTransaction(s, t.id, { categoryId: fun.id });
+  assert.equal(t.sub, undefined);
+  assert.equal(food.subs.length, 1);
+  assert.equal(fun.subs, undefined);
 });
