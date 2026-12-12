@@ -41,6 +41,20 @@ export function setDepotValue(s, id, value, date) {
   return d;
 }
 const clean = (x) => String(x == null ? '' : x).trim();
+/** Anlageklassen (optionales Feld position.assetClass; ohne Eintrag schlägt die App aus dem Namen eine vor). */
+export const CLASSES = { stock: 'Aktien', bond: 'Obligationen', fund: 'Fonds / ETF', realestate: 'Immobilien', gold: 'Gold / Rohstoffe', cash: 'Liquidität', other: 'Andere' };
+export function guessClass(name) {
+  const n = clean(name).toLowerCase();
+  if (!n) return 'other';
+  if (/gold|silber|silver|platin|rohstoff|commodit/.test(n)) return 'gold';
+  if (/immobil|real estate|\breit\b|property|sima\b|ifca|swisscanto.*immo/.test(n)) return 'realestate';
+  if (/bond|obligation|anleihe|treasur|fixed income|kassenobl|corporate|staatsanl/.test(n)) return 'bond';
+  if (/geldmarkt|money market|festgeld|liquidit|\bcash\b/.test(n)) return 'cash';
+  if (/\betf\b|ucits|fonds|\bfund\b|index|msci|ishares|vanguard|xtrackers|spdr|amundi|ftse|s&p|all-world|\bworld\b/.test(n)) return 'fund';
+  return 'stock';
+}
+/** Wirksame Klasse einer Position: eigene Wahl, sonst Vorschlag aus dem Namen (Positionen ohne Namen: «Andere»). */
+export const classOf = (p) => (CLASSES[p.assetClass] ? p.assetClass : p.bare ? 'other' : guessClass(p.name));
 /** Position bereinigen. Optionale Felder (isin, note, group, currency, price, …) werden nur gesetzt, wenn sie einen Wert haben. */
 export function normPos(p) {
   const o = { id: p.id || uid(), name: clean(p.name), qty: p.qty == null || p.qty === '' ? null : Number(p.qty), value: Math.max(0, Math.round(p.value || 0)) };
@@ -48,6 +62,7 @@ export function normPos(p) {
   if (clean(p.note)) o.note = clean(p.note);
   if (clean(p.group)) o.group = clean(p.group);
   const cur = clean(p.currency).toUpperCase(); if (cur) o.currency = cur;
+  if (CLASSES[p.assetClass]) o.assetClass = p.assetClass;
   if (clean(p.eodTicker)) o.eodTicker = clean(p.eodTicker).slice(0, 30);
   if (p.price) { o.price = Math.round(p.price); if (p.priceDate) o.priceDate = p.priceDate; if (p.priceSource) o.priceSource = clean(p.priceSource); if (p.priceNative) { o.priceNative = Number(p.priceNative); o.priceCur = clean(p.priceCur).toUpperCase(); } }
   return o;
@@ -77,8 +92,8 @@ export function groupPositions(s, by = 'depot', only = '') {
   const sel = only ? items.filter((p) => (only === NO_GROUP ? !p.group : p.group === only)) : items;
   const map = new Map();
   for (const p of sel) {
-    const key = by === 'group' ? (p.group || NO_GROUP) : by === 'currency' ? (p.currency || 'CHF') : p.depotId;
-    const label = by === 'group' ? (p.group || 'Ohne Gruppe') : by === 'currency' ? (p.currency || 'CHF') : p.depotName + (p.bank ? ' · ' + p.bank : '');
+    const key = by === 'class' ? classOf(p) : by === 'group' ? (p.group || NO_GROUP) : by === 'currency' ? (p.currency || 'CHF') : p.depotId;
+    const label = by === 'class' ? CLASSES[classOf(p)] : by === 'group' ? (p.group || 'Ohne Gruppe') : by === 'currency' ? (p.currency || 'CHF') : p.depotName + (p.bank ? ' · ' + p.bank : '');
     const g = map.get(key) || { key, label, value: 0, items: [] };
     g.value += p.value; g.items.push(p); map.set(key, g);
   }

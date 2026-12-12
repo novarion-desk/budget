@@ -4,7 +4,7 @@ import { esc, modal, toast, confirmDialog } from './dom.js';
 import * as store from './store.js';
 import { todayISO, parseAmount, amountToInput, formatDate } from './format.js';
 import { actions, money, moneyCls, rerender, listRow, pageHead } from './ui-common.js';
-import { addDepot, updateDepot, deleteDepot, setDepotValue, setDepotPositions, applyPrices, getDepot, overview, depotPrompt, depotTextPrompt, DEPOT_SCHEMA, mapDepotResult, parseTable, groupPositions, NO_GROUP, pricePrompt, mapPrices, validIsin, repairPositionIds, dupPositionIds } from './depots.js';
+import { addDepot, updateDepot, deleteDepot, setDepotValue, setDepotPositions, applyPrices, getDepot, overview, depotPrompt, depotTextPrompt, DEPOT_SCHEMA, mapDepotResult, parseTable, groupPositions, NO_GROUP, pricePrompt, mapPrices, validIsin, repairPositionIds, dupPositionIds, CLASSES, classOf } from './depots.js';
 import { extractJson } from './aiimport.js';
 import { fetchFx } from './fx.js';
 import { uid } from './model.js';
@@ -70,6 +70,7 @@ const posRow = (p = {}) => `<div class="posrow" data-id="${esc(p.id || uid())}" 
   <div class="prow"><label class="pf grow2"><small>Name</small><input name="pname" value="${esc(p.name || '')}" placeholder="z. B. Nestlé N" aria-label="Name"></label><button type="button" class="btn small" data-rm aria-label="Position entfernen">×</button></div>
   <div class="prow"><label class="pf qty"><small>Anzahl</small><input name="pqty" inputmode="decimal" value="${p.qty == null ? '' : esc(String(p.qty))}" placeholder="0" aria-label="Anzahl"></label><label class="pf val"><small>Wert CHF</small><input name="pval" inputmode="decimal" value="${p.value ? esc(amountToInput(p.value)) : ''}" placeholder="0.00" aria-label="Wert in CHF"></label><label class="pf tiny"><small>Whg.</small><input name="pcur" value="${esc(p.currency || '')}" placeholder="CHF" aria-label="Währung"></label></div>
   <div class="prow"><label class="pf"><small>ISIN</small><input name="pisin" value="${esc(p.isin || '')}" placeholder="CH0038863350" aria-label="ISIN" autocapitalize="characters" spellcheck="false"></label><label class="pf"><small>Börsen-Symbol</small><input name="petk" value="${esc(p.eodTicker || '')}" placeholder="NESN.SW" aria-label="Börsen-Symbol" autocapitalize="characters" spellcheck="false"></label></div>
+  <div class="prow"><label class="pf"><small>Anlageklasse</small><select name="pcls" aria-label="Anlageklasse"><option value="">Automatisch: ${esc(CLASSES[classOf(p)])}</option>${Object.entries(CLASSES).map(([k, v]) => `<option value="${k}"${p.assetClass === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label></div>
   <div class="prow"><label class="pf"><small>Gruppe</small><input name="pgroup" value="${esc(p.group || '')}" list="dgroups" placeholder="z. B. Kinder" aria-label="Gruppe"></label><label class="pf"><small>Notiz</small><input name="pnote" value="${esc(p.note || '')}" placeholder="optional" aria-label="Notiz"></label></div>${p.price ? `<small class="muted pinfo">Kurs ${p.priceNative ? esc(p.priceCur) + ' ' + p.priceNative.toFixed(2) + ' = CHF ' : 'CHF '}${money(p.price)}${p.priceDate ? ' vom ' + esc(formatDate(p.priceDate)) : ''}${p.priceSource ? ' · ' + esc(p.priceSource) : ''} (KI, ungeprüft)</small>` : ''}</div>`;
 
 /** Kurse per KI mit Websuche holen und als Vorschlag zeigen. onApply(updates) bekommt nur die abgehakten. */
@@ -245,7 +246,7 @@ export function openDepotDialog(id) {
       const g = (n) => row.querySelector('[name=' + n + ']').value;
       const q = g('pqty').trim().replace(/['’\s]/g, '').replace(',', '.');
       const v = parseAmount(g('pval'));
-      return { id: row.dataset.id, name: g('pname').trim(), qty: q === '' || isNaN(+q) ? null : +q, value: v == null ? 0 : Math.abs(v), isin: g('pisin'), group: g('pgroup'), currency: g('pcur'), note: g('pnote'), price: +row.dataset.price || 0, priceDate: row.dataset.pdate, priceSource: row.dataset.psrc, priceNative: +row.dataset.pnat || 0, priceCur: row.dataset.pcurx || '', eodTicker: g('petk').trim().toUpperCase() };
+      return { id: row.dataset.id, name: g('pname').trim(), qty: q === '' || isNaN(+q) ? null : +q, value: v == null ? 0 : Math.abs(v), isin: g('pisin'), group: g('pgroup'), currency: g('pcur'), note: g('pnote'), price: +row.dataset.price || 0, priceDate: row.dataset.pdate, priceSource: row.dataset.psrc, priceNative: +row.dataset.pnat || 0, priceCur: row.dataset.pcurx || '', eodTicker: g('petk').trim().toUpperCase(), assetClass: g('pcls') };
     });
     const sync = () => {
       const has = tb.querySelector('.posrow');

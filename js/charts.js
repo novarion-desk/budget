@@ -105,3 +105,26 @@ export function lineChart(points, { width = 340, height = 200 } = {}) {
     'pt' + (i === n - 1 ? ' last' : ''))).join('');
   return svg(width, height, gridLines(scale, y, left, width, 8) + `<path class="line l1" d="${path}"/>` + marks, 'line');
 }
+
+/** Ringdiagramm. items: [{label, value, c?}] (value > 0). c = Farbnummer 1..8 (sonst fortlaufend). Antippbare Stücke wie bei den anderen Diagrammen. */
+export function donut(items, { width = 300 } = {}) {
+  const size = Math.max(200, Math.min(width, 260)), R = size / 2 - 22, ring = Math.max(26, Math.round(size * 0.13));
+  const cx = size / 2, cy = size / 2, total = items.reduce((n, i) => n + i.value, 0);
+  if (!total) return svg(width, 10, '', 'donut');
+  let a0 = -Math.PI / 2;
+  const pt = (a) => `${r1(cx + R * Math.cos(a))} ${r1(cy + R * Math.sin(a))}`;
+  const arcs = items.map((it, i) => {
+    const cls = 'p' + (((it.c || i + 1) - 1) % 8 + 1);
+    const frac = it.value / total, a1 = a0 + frac * Math.PI * 2;
+    let shape;
+    if (frac >= 0.9999) shape = `<circle class="slice ${cls}" cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(R)}" stroke-width="${ring}"/>`;
+    else {
+      const gap = Math.min(0.02, (a1 - a0) / 3), s = a0 + gap / 2, e = a1 - gap / 2;
+      shape = `<path class="slice ${cls}" stroke-width="${ring}" d="M${pt(s)}A${r1(R)} ${r1(R)} 0 ${e - s > Math.PI ? 1 : 0} 1 ${pt(e)}"/>`;
+    }
+    a0 = a1;
+    return mark(i, `${it.label}: ${formatAmount(it.value)} (${Math.round(frac * 100)} %)`, shape);
+  }).join('');
+  const w = Math.min(width, size);
+  return `<svg class="ch donut" viewBox="0 0 ${r1(size)} ${r1(size)}" width="${r1(w)}" height="${r1(w)}" role="group" xmlns="http://www.w3.org/2000/svg">${arcs}</svg>`;
+}
