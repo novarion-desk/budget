@@ -66,10 +66,11 @@ export function renderDepots(root) {
     ${depotsCardHtml(s)}</div>`;
 }
 
-const posRow = (p = {}) => `<div class="pos" data-id="${esc(p.id || uid())}" data-price="${p.price || ''}" data-pdate="${esc(p.priceDate || '')}" data-psrc="${esc(p.priceSource || '')}" data-pnat="${p.priceNative || ''}" data-pcurx="${esc(p.priceCur || '')}" data-etk="${esc(p.eodTicker || '')}">
-  <div class="prow"><input name="pname" value="${esc(p.name || '')}" placeholder="Name, z. B. Nestlé N" aria-label="Name"><input name="pqty" inputmode="decimal" value="${p.qty == null ? '' : esc(String(p.qty))}" placeholder="Anzahl" aria-label="Anzahl" class="narrow"><input name="pval" inputmode="decimal" value="${p.value ? esc(amountToInput(p.value)) : ''}" placeholder="Wert CHF" aria-label="Wert in CHF" class="narrow"><button type="button" class="btn small" data-rm aria-label="Position entfernen">×</button></div>
-  <div class="prow"><input name="pisin" value="${esc(p.isin || '')}" placeholder="ISIN" aria-label="ISIN" autocapitalize="characters" spellcheck="false"><input name="pgroup" value="${esc(p.group || '')}" list="dgroups" placeholder="Gruppe, z. B. Kinder" aria-label="Gruppe"><input name="pcur" value="${esc(p.currency || '')}" placeholder="CHF" aria-label="Währung" class="tiny"></div>
-  <div class="prow"><input name="pnote" value="${esc(p.note || '')}" placeholder="Notiz" aria-label="Notiz"></div>${p.price ? `<small class="muted pinfo">Kurs ${p.priceNative ? esc(p.priceCur) + ' ' + p.priceNative.toFixed(2) + ' = CHF ' : 'CHF '}${money(p.price)}${p.priceDate ? ' vom ' + esc(formatDate(p.priceDate)) : ''}${p.priceSource ? ' · ' + esc(p.priceSource) : ''} (KI, ungeprüft)</small>` : ''}</div>`;
+const posRow = (p = {}) => `<div class="posrow" data-id="${esc(p.id || uid())}" data-price="${p.price || ''}" data-pdate="${esc(p.priceDate || '')}" data-psrc="${esc(p.priceSource || '')}" data-pnat="${p.priceNative || ''}" data-pcurx="${esc(p.priceCur || '')}" data-etk0="${esc(p.eodTicker || '')}">
+  <div class="prow"><label class="pf grow2"><small>Name</small><input name="pname" value="${esc(p.name || '')}" placeholder="z. B. Nestlé N" aria-label="Name"></label><button type="button" class="btn small" data-rm aria-label="Position entfernen">×</button></div>
+  <div class="prow"><label class="pf qty"><small>Anzahl</small><input name="pqty" inputmode="decimal" value="${p.qty == null ? '' : esc(String(p.qty))}" placeholder="0" aria-label="Anzahl"></label><label class="pf val"><small>Wert CHF</small><input name="pval" inputmode="decimal" value="${p.value ? esc(amountToInput(p.value)) : ''}" placeholder="0.00" aria-label="Wert in CHF"></label><label class="pf tiny"><small>Whg.</small><input name="pcur" value="${esc(p.currency || '')}" placeholder="CHF" aria-label="Währung"></label></div>
+  <div class="prow"><label class="pf"><small>ISIN</small><input name="pisin" value="${esc(p.isin || '')}" placeholder="CH0038863350" aria-label="ISIN" autocapitalize="characters" spellcheck="false"></label><label class="pf"><small>Börsen-Symbol</small><input name="petk" value="${esc(p.eodTicker || '')}" placeholder="NESN.SW" aria-label="Börsen-Symbol" autocapitalize="characters" spellcheck="false"></label></div>
+  <div class="prow"><label class="pf"><small>Gruppe</small><input name="pgroup" value="${esc(p.group || '')}" list="dgroups" placeholder="z. B. Kinder" aria-label="Gruppe"></label><label class="pf"><small>Notiz</small><input name="pnote" value="${esc(p.note || '')}" placeholder="optional" aria-label="Notiz"></label></div>${p.price ? `<small class="muted pinfo">Kurs ${p.priceNative ? esc(p.priceCur) + ' ' + p.priceNative.toFixed(2) + ' = CHF ' : 'CHF '}${money(p.price)}${p.priceDate ? ' vom ' + esc(formatDate(p.priceDate)) : ''}${p.priceSource ? ' · ' + esc(p.priceSource) : ''} (KI, ungeprüft)</small>` : ''}</div>`;
 
 /** Kurse per KI mit Websuche holen und als Vorschlag zeigen. onApply(updates) bekommt nur die abgehakten. */
 export async function openPriceReview(positions, onApply) {
@@ -145,12 +146,13 @@ async function openEodReview(list, onApply) {
         try { found.push({ p, ...(await eod.searchByName(p.name, p.currency)) }); }
         catch (ex) { if (ex.notFound) found.push({ p, hits: [], sure: false }); else if (ex.limit) { stop = ex.message; break; } else { fail(ex.message); return; } }
       }
-      const label = (h) => `${h.ticker} · ${h.name}${h.cur ? ' · ' + h.cur : ''}${h.type ? ' · ' + h.type : ''}`;
+      const label = (h) => `${h.ticker} · ${h.name}${h.cur ? ' · ' + h.cur : ''}`, full = (h) => `${h.name} · Börse ${h.exchange}${h.cur ? ' · ' + h.cur : ''}${h.type ? ' · ' + h.type : ''}${h.isin ? ' · ' + h.isin : ''}`;
       wait.hidden = true; res.hidden = false;
       res.innerHTML = `<div class="card fc"><b>${unm.length} Positionen ohne ISIN</b><p class="muted">Die App hat über den Namen gesucht (SIX bevorzugt). Wähle pro Position den passenden Treffer, oder lass ihn weg und trage die ISIN selbst ein. Erst nach «Weiter» werden Kurse geholt und Symbol/ISIN bei «Übernehmen» an der Position gespeichert. ${searchCalls} Abrufe benutzt.${stop ? ' Gestoppt: ' + esc(stop) + '.' : ''}</p></div>
-        <div class="avl">${found.map((f, i) => `<div class="avr" data-i="${i}"><label class="avn"><input type="checkbox" class="pick" ${f.sure && f.hits.length ? 'checked' : ''} ${f.hits.length ? '' : 'disabled'} aria-label="Zuordnen"> <b>${esc(f.p.name)}</b><small class="muted">${esc(f.p.depotName || '')}${f.p.currency ? ' · ' + esc(f.p.currency) : ''}${f.hits.length ? (f.sure ? '' : ' · unsicher, bitte prüfen') : ' · kein Treffer, ISIN von Hand eintragen'}</small></label>${f.hits.length ? `<select name="h" aria-label="Treffer">${f.hits.map((h, k) => `<option value="${k}">${esc(label(h))}</option>`).join('')}</select>` : ''}</div>`).join('')}</div>
+        <div class="avl">${found.map((f, i) => `<div class="avr" data-i="${i}"><label class="avn"><input type="checkbox" class="pick" ${f.sure && f.hits.length ? 'checked' : ''} ${f.hits.length ? '' : 'disabled'} aria-label="Zuordnen"> <b>${esc(f.p.name)}</b><small class="muted">${esc(f.p.depotName || '')}${f.p.currency ? ' · ' + esc(f.p.currency) : ''}${f.hits.length ? (f.sure ? '' : ' · unsicher, bitte prüfen') : ' · kein Treffer, ISIN von Hand eintragen'}</small></label>${f.hits.length ? `<select name="h" aria-label="Treffer">${f.hits.map((h, k) => `<option value="${k}">${esc(label(h))}</option>`).join('')}</select><small class="muted hitinfo">${esc(full(f.hits[0]))}</small>` : ''}</div>`).join('')}</div>
         ${unm.length > found.length ? `<p class="muted">${unm.length - found.length} Positionen kommen beim nächsten Mal dran (Tageslimit).</p>` : ''}
         <div class="actions"><span class="grow"></span><button type="button" class="btn primary" id="mt-go">Weiter mit Kursen</button></div>`;
+      res.addEventListener('change', (e) => { if (e.target.name !== 'h') return; const row = e.target.closest('.avr'), h = found[+row.dataset.i].hits[+e.target.value], info = row.querySelector('.hitinfo'); if (info && h) info.textContent = full(h); });
       await new Promise((resolve) => res.querySelector('#mt-go').addEventListener('click', () => {
         for (const row of res.querySelectorAll('.avr')) {
           if (!row.querySelector('input.pick')?.checked) continue;
@@ -239,28 +241,32 @@ export function openDepotDialog(id) {
   return modal(d ? 'Depot bearbeiten' : 'Depot hinzufügen', html, (dlg, close) => {
     const f = dlg.querySelector('#df'), tb = dlg.querySelector('#d-pos'), valIn = f.elements.value;
     const err = (t) => { const p = dlg.querySelector('#derr'); p.textContent = t; p.hidden = false; };
-    const readPos = () => [...tb.querySelectorAll('.pos')].map((row) => {
+    const readPos = () => [...tb.querySelectorAll('.posrow')].map((row) => {
       const g = (n) => row.querySelector('[name=' + n + ']').value;
       const q = g('pqty').trim().replace(/['’\s]/g, '').replace(',', '.');
       const v = parseAmount(g('pval'));
-      return { id: row.dataset.id, name: g('pname').trim(), qty: q === '' || isNaN(+q) ? null : +q, value: v == null ? 0 : Math.abs(v), isin: g('pisin'), group: g('pgroup'), currency: g('pcur'), note: g('pnote'), price: +row.dataset.price || 0, priceDate: row.dataset.pdate, priceSource: row.dataset.psrc, priceNative: +row.dataset.pnat || 0, priceCur: row.dataset.pcurx || '', eodTicker: row.dataset.etk || '' };
+      return { id: row.dataset.id, name: g('pname').trim(), qty: q === '' || isNaN(+q) ? null : +q, value: v == null ? 0 : Math.abs(v), isin: g('pisin'), group: g('pgroup'), currency: g('pcur'), note: g('pnote'), price: +row.dataset.price || 0, priceDate: row.dataset.pdate, priceSource: row.dataset.psrc, priceNative: +row.dataset.pnat || 0, priceCur: row.dataset.pcurx || '', eodTicker: g('petk').trim().toUpperCase() };
     });
     const sync = () => {
-      const has = tb.querySelector('.pos');
+      const has = tb.querySelector('.posrow');
       valIn.readOnly = !!has;
       if (has) valIn.value = amountToInput(readPos().reduce((n, p) => n + p.value, 0));
     };
     sync();
-    tb.addEventListener('input', sync);
-    tb.addEventListener('click', (e) => { if (e.target.closest('[data-rm]')) { e.target.closest('.pos').remove(); sync(); } });
+    tb.addEventListener('input', (e) => {
+      sync();
+      // Wer die ISIN ändert, will das Wertpapier wechseln: das alte Börsen-Symbol wird geleert, damit es neu gesucht wird
+      if (e.target.name === 'pisin') { const row = e.target.closest('.posrow'), et = row.querySelector('[name=petk]'); if (et && row.dataset.etk0 && et.value.trim().toUpperCase() === row.dataset.etk0.toUpperCase()) et.value = ''; }
+    });
+    tb.addEventListener('click', (e) => { if (e.target.closest('[data-rm]')) { e.target.closest('.posrow').remove(); sync(); } });
     dlg.querySelector('#d-add').addEventListener('click', () => { tb.insertAdjacentHTML('beforeend', posRow()); sync(); tb.lastElementChild.querySelector('input').focus(); });
     dlg.querySelector('#d-price').addEventListener('click', () => {
       const cur = readPos().map((p) => ({ ...p, depotName: f.elements.name.value }));
       openPriceReview(cur, (ups) => {
         for (const u of ups) {
-          const row = tb.querySelector(`.pos[data-id="${CSS.escape(u.posId)}"]`); if (!row) continue;
+          const row = tb.querySelector(`.posrow[data-id="${CSS.escape(u.posId)}"]`); if (!row) continue;
           row.querySelector('[name=pval]').value = amountToInput(u.value);
-          row.dataset.price = u.price; row.dataset.pdate = u.date || ''; row.dataset.psrc = u.source || ''; if (u.ticker) row.dataset.etk = u.ticker; if (u.isin) { const ii = row.querySelector('[name=pisin]'); if (ii && !ii.value.trim()) ii.value = u.isin; } row.dataset.pnat = u.native && u.cur && u.cur !== 'CHF' ? u.native : ''; row.dataset.pcurx = u.native && u.cur && u.cur !== 'CHF' ? u.cur : '';
+          row.dataset.price = u.price; row.dataset.pdate = u.date || ''; row.dataset.psrc = u.source || ''; if (u.ticker) { const et = row.querySelector('[name=petk]'); if (et) et.value = u.ticker; } if (u.isin) { const ii = row.querySelector('[name=pisin]'); if (ii && !ii.value.trim()) ii.value = u.isin; } row.dataset.pnat = u.native && u.cur && u.cur !== 'CHF' ? u.native : ''; row.dataset.pcurx = u.native && u.cur && u.cur !== 'CHF' ? u.cur : '';
         }
         sync();
         const w = dlg.querySelector('#d-warn'); w.textContent = ups.length + ' Kurse eingetragen (KI-Schätzung). Gespeichert wird erst mit «Speichern».'; w.hidden = false;
