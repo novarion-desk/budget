@@ -453,3 +453,14 @@ test('Kategorie lernen: Empfänger-Schlüssel, Häufigkeit, Wortanfang, Einnahme
   assert.equal(suggestCategory(s, 'Arbeitgeber AG', { type: 'in' }).categoryId, PAYCHECK);
   assert.equal(suggestCategory(s, 'Arbeitgeber AG', { type: 'out' }), null);
 });
+
+test('describeChange beschreibt Änderungen', async () => {
+  const { describeChange, diffStates } = await import('../js/backup.js');
+  const a = emptyState(); const acc = addAccount(a, { name: 'Giro', onBudget: true, startBalance: 0 });
+  const before = JSON.parse(JSON.stringify(a));
+  addTransaction(a, { accountId: acc.id, date: '2026-12-01', payee: 'Migros', categoryId: INCOME, amount: -1250 });
+  const txt = describeChange(diffStates(a, before));
+  assert.match(txt, /Buchung «Migros» \(-12\.50\) hinzugefügt/);
+  assert.equal(describeChange(diffStates(before, a)).includes('gelöscht'), true);
+  assert.equal(describeChange([]), 'Einstellungen oder Plan geändert');
+});

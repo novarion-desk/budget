@@ -45,9 +45,19 @@ export function renderMore(root) {
     <h2 class="sec">Von YNAB umsteigen</h2>
     <div class="card"><p class="muted">Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.</p>
       <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
-    <p class="muted center">Budget · Version 3.17 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.18 · ${s.transactions.length} Buchungen</p></div>`;
 }
 
+function changeLogHtml() {
+  const log = store.changeLog();
+  if (!log.length) return '<p class="muted">Seit dem Öffnen der App gibt es noch keine Änderungen.</p>';
+  return '<ul class="chglog">' + log.slice(0, 20).map((c) => `<li><span class="chgtxt">${esc(c.label)}<small class="muted"> · ${esc(fmtTime(c.at))}</small></span>${c.canRevert ? `<button class="btn" data-act="chg-revert" data-i="${c.index}">Rückgängig</button>` : ''}</li>`).join('') + '</ul><p class="muted">Eine einzelne Änderung wird zurückgenommen, ohne die späteren zu verlieren. Die Liste gilt, bis die App neu geladen wird.</p>';
+}
+actions['chg-revert'] = (el) => {
+  try { const n = store.revertChange(Number(el.dataset.i)); toast(n + (n === 1 ? ' Punkt' : ' Punkte') + ' zurückgesetzt.'); }
+  catch (e) { toast(e.message || 'Das lässt sich nicht mehr zurücksetzen.', 'err'); }
+  rerender.fn();
+};
 export function renderSettings(root) {
   const s = store.get();
   const connected = drive.wasConnected();
@@ -63,6 +73,8 @@ export function renderSettings(root) {
     ${backupCardHtml()}
     <div class="card"><div class="actions wrap"><button class="btn" data-act="restore" id="restore-btn" hidden>Vorherigen Stand wiederherstellen</button></div>
       <p class="muted">Vor einem Import, Ersetzen oder Löschen legt die App den jetzigen Stand zur Sicherheit ab.</p></div>
+    <h2 class="sec">Letzte Änderungen</h2>
+    <div class="card" id="changelog">${changeLogHtml()}</div>
     <h2 class="sec">Darstellung</h2>
     <div class="card">
       <div class="seg" role="radiogroup" aria-label="Design">${Object.entries(THEMES).map(([k, v]) => `<label><input type="radio" name="theme" value="${k}"${k === theme ? ' checked' : ''}><span>${v}</span></label>`).join('')}</div>
@@ -70,7 +82,7 @@ export function renderSettings(root) {
     </div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 3.17 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.18 · ${s.transactions.length} Buchungen</p></div>`;
   root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
   root.querySelector('#showage').addEventListener('change', (e) => store.mutate((st) => { st.settings.showAge = e.target.checked; }));
   store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });}

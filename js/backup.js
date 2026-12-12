@@ -35,6 +35,20 @@ export function diffStates(cur, bak) {
   return out;
 }
 
+/** Kurzer Text zu einer Änderung (changes = diffStates(nachher, vorher)): «Buchung «Migros» (12.50) hinzugefügt». */
+export function describeChange(changes) {
+  if (!changes || !changes.length) return 'Einstellungen oder Plan geändert';
+  const d = changes[0];
+  const verb = d.op === 'remove' ? 'hinzugefügt' : d.op === 'restore' ? 'gelöscht' : 'geändert';
+  let what;
+  if (d.kind === 'tx') {
+    const payee = String(d.label || '').split(' · ').slice(1).join(' · ') || '(ohne Empfänger)';
+    const amt = String(d.detail || '').split(' · ')[0];
+    what = 'Buchung «' + payee + '»' + (amt ? ' (' + amt + ')' : '');
+  } else what = d.label;
+  return what + ' ' + verb + (changes.length > 1 ? ' (+' + (changes.length - 1) + ' weitere)' : '');
+}
+
 /** Gewählte Unterschiede (Schlüssel) in `cur` übernehmen. Gibt die Zahl der angewendeten Punkte zurück. */
 export function applyDiff(cur, bak, keys) {
   const pick = new Set(keys);

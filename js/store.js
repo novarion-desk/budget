@@ -1,14 +1,20 @@
 // Zentraler Zustand: Laden, Ändern (mutate), Speichern (entprellt), Abonnenten.
 import { dbGet, dbSet } from './db.js';
 import { emptyState, migrate, validateDocument, SCHEMA_VERSION } from './model.js';
+import { diffStates, applyDiff, describeChange } from './backup.js';
 
 let state = emptyState();
 const subs = new Set();
 const changeSubs = new Set();
 let saveTimer = 0, lastStamp = '';
-const history = [];                 // Zustände vor den letzten Änderungen (Text), für «Rückgängig»
+const history = [];                 // {text, changes, label, at}: Zustand vor jeder Änderung (Text) und was sich geändert hat, für «Rückgängig»
 const HISTORY_MAX = 30;
-const future = [];                  // zurückgenommene Zustände, für «Vorwärts»
+const future = [];                  // zurückgenommene Einträge (gleiche Form), für «Vorwärts»
+function entryFor(beforeText, afterState) {
+  let changes = [];
+  try { changes = diffStates(afterState, JSON.parse(beforeText)); } catch { changes = []; }
+  return { text: beforeText, changes, label: describeChange(changes), at: new Date().toISOString() };
+}
 
 export const get = () => state;
 /** Fremde Daten (Sicherung) auf das aktuelle Schema bringen, ohne den Zustand zu ändern. */
@@ -46,7 +52,7 @@ export function mutate(fn) {
   try { fn(state); }
   catch (e) { state = migrate(JSON.parse(backup)); throw e; }
   state.updatedAt = stamp();
-  history.push(backup); if (history.length > HISTORY_MAX) history.shift();
+  history.push(entryFor(backup, state)); if (history.length > HISTORY_MAX) history.shift();
   future.length = 0;
   persist();
   subs.forEach((f) => f());
@@ -54,27 +60,40 @@ export function mutate(fn) {
 }
 export const canUndo = () => history.length > 0;
 export const canRedo = () => future.length > 0;
-/** Letzte Änderung zurücknehmen. Gibt false zurück, wenn nichts mehr da ist. */
+/** Letzte Änderung zurücknehmen. Gibt den Text dazu zurück (false, wenn nichts mehr da ist). */
 export function undo() {
   if (!history.length) return false;
-  future.push(JSON.stringify(state));
-  state = migrate(JSON.parse(history.pop()));
+  const e = history.pop();
+  future.push({ ...e, text: JSON.stringify(state) });
+  state = migrate(JSON.parse(e.text));
   state.updatedAt = stamp();
   persist();
   subs.forEach((f) => f());
   changeSubs.forEach((f) => f());
-  return true;
+  return e.label || 'Änderung';
 }
-/** Zurückgenommene Änderung wiederholen. */
+/** Zurückgenommene Änderung wiederholen. Gibt den Text dazu zurück. */
 export function redo() {
   if (!future.length) return false;
-  history.push(JSON.stringify(state));
-  state = migrate(JSON.parse(future.pop()));
+  const e = future.pop();
+  history.push({ ...e, text: JSON.stringify(state) });
+  state = migrate(JSON.parse(e.text));
   state.updatedAt = stamp();
   persist();
   subs.forEach((f) => f());
   changeSubs.forEach((f) => f());
-  return true;
+  return e.label || 'Änderung';
+}
+/** Liste der letzten Änderungen, neueste zuerst: {index, label, at, canRevert}. */
+export const changeLog = () => history.map((e, index) => ({ index, label: e.label, at: e.at, canRevert: e.changes.length > 0 })).reverse();
+/** Eine einzelne frühere Änderung rückgängig machen, ohne die späteren zu verlieren. Gibt die Zahl der zurückgesetzten Punkte zurück. */
+export function revertChange(index) {
+  const e = history[index];
+  if (!e || !e.changes.length) return 0;
+  const before = JSON.parse(e.text);
+  let n = 0;
+  mutate((s) => { n = applyDiff(s, before, e.changes.map((c) => c.key)); if (!n) throw new Error('Nichts zu ändern.'); });
+  return n;
 }
 
 export function isEmpty() { return state.accounts.length === 0 && state.transactions.length === 0; }

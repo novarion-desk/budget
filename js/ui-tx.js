@@ -128,7 +128,7 @@ export async function openTxDialog(opts = {}) {
       <label><input type="radio" name="type" value="transfer"><span>Überweisung</span></label>
     </div>
     <label class="f amt"><span>Betrag (CHF)</span><input name="amount" inputmode="decimal" placeholder="0.00" value="${amount ? esc(amountToInput(amount)) : ''}" required autofocus></label>
-    <div id="chips" class="catchips" role="group" aria-label="Favoriten-Kategorien" hidden></div>
+    <div id="favbox" hidden><p class="muted favhint">Betrag eintippen, dann auf einen Favoriten tippen: wird sofort gespeichert.</p><div id="chips" class="catchips favbtns" role="group" aria-label="Favoriten-Kategorien"></div></div>
     <label class="f" id="cat-row"><span id="l-cat">Kategorie</span><select name="category"></select></label>
     <p class="muted" id="sugg" hidden></p>
     <label class="f" data-hide="transfer"><span>Empfänger / Zahler</span><input name="payee" list="payees" value="${esc(payee)}" placeholder="z. B. Migros"><datalist id="payees">${payeeList(s).map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label>
@@ -155,6 +155,7 @@ export async function openTxDialog(opts = {}) {
     let showAll = false;
     const chipIds = favoriteCategories(s, todayISO());
     const chipsEl = f.querySelector('#chips');
+    const favBox = f.querySelector('#favbox');
     function paintChips() {
       const cur = el('category').value;
       chipsEl.innerHTML = chipIds.map((id) => `<button type="button" class="chip pick${id === cur ? ' on' : ''}" data-cat="${id}" aria-pressed="${id === cur}">${esc(categoryName(s, id))}</button>`).join('');
@@ -203,7 +204,7 @@ export async function openTxDialog(opts = {}) {
       f.querySelector('#split-row').hidden = t === 'transfer' || !acc(el('account').value)?.onBudget;
       const showCat = needsCategory() && !isSplit;
       const useChips = showCat && t === 'out' && chipIds.length > 0;
-      chipsEl.hidden = !useChips;
+      favBox.hidden = !useChips;
       if (useChips) paintChips();
       const cv = el('category').value;
       f.querySelector('#cat-row').hidden = !showCat;
@@ -252,7 +253,7 @@ export async function openTxDialog(opts = {}) {
     });
     f.addEventListener('click', (e) => {
       const chip = e.target.closest('[data-cat]');
-      if (chip) { el('category').value = chip.dataset.cat; userPickedCat = true; layout(); if (!editing) { const v = parseAmount(el('amount').value); if (v != null && v !== 0) save(false); } return; }
+      if (chip) { el('category').value = chip.dataset.cat; userPickedCat = true; layout(); if (!editing) { const v = parseAmount(el('amount').value); if (v != null && v !== 0) save(false); else { el('amount').focus(); toast('Erst den Betrag eintippen, dann den Favoriten tippen.'); } } return; }
       if (e.target.id === 'add-split') { splitRows.push({ categoryId: '', amount: 0 }); renderSplits(); }
       const rm = e.target.closest('[data-rm]'); if (rm) { splitRows.splice(+rm.dataset.rm, 1); renderSplits(); }
     });
