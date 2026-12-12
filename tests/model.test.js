@@ -823,3 +823,21 @@ test('Wechselkurse (EZB über Frankfurter) und Google-Fehlermeldung bei Limit', 
   await assert.rejects(() => ai.generate([{ text: 'x' }], { tools: [{ google_search: {} }] }), (e) => e.modelFail && /limit: 0/.test(e.message) && /Modelle versucht/.test(e.message));
   ai._resetModels();
 });
+
+test('Depot-Import: Zahlen, Tabelle ohne KI, Währung pro Position', async () => {
+  const D = await import('../js/depots.js');
+  assert.equal(D.parseNum("1'234.50"), 1234.5); assert.equal(D.parseNum('1.234,50'), 1234.5); assert.equal(D.parseNum('USD 1,234.50'), 1234.5); assert.equal(D.parseNum('abc'), null);
+  const t = D.parseTable("Bezeichnung;ISIN;Anzahl;Whg;Marktwert\nNestlé N;CH0038863350;10;CHF;1'000.00\nApple;US0378331005;5;USD;1'500.00\nTotal;;;;2500");
+  assert.ok(t.ok); assert.equal(t.r.positionen.length, 2); assert.equal(t.r.positionen[1].waehrung, 'USD');
+  assert.equal(D.parseTable('irgendein Fliesstext\nohne Tabelle').ok, false);
+  const m = D.mapDepotResult(t.r, { USD: 0.8 });
+  assert.equal(m.positions[1].value, 120000); assert.equal(m.positions[1].currency, 'USD'); assert.equal(m.positions[1].check, false);
+  // Währung unlesbar: nicht auf CHF raten, «Währung prüfen»
+  const u = D.mapDepotResult({ positionen: [{ name: 'X', wert: 100 }, { name: 'Y', isin: 'CH0038863350', wert: 50 }, { name: 'Z', wert: 10, waehrung: 'EUR' }] }, {});
+  assert.equal(u.positions[0].currency, ''); assert.ok(u.positions[0].check);
+  assert.equal(u.positions[1].currency, 'CHF'); assert.ok(u.positions[1].check && !u.positions[1].curSure);
+  assert.ok(u.positions[2].check && /EUR/.test(u.positions[2].note));
+  // Kurs-Vorschlag: abweichende Währung wird markiert
+  const pr = D.mapPrices({ kurse: [{ id: 'a', kurs: 10, waehrung: 'EUR', sicher: true }] }, [{ id: 'a', name: 'A', qty: 2, value: 1, currency: 'USD' }], { EUR: 0.9 });
+  assert.equal(pr[0].sure, false); assert.match(pr[0].warning, /Währung prüfen/);
+});
