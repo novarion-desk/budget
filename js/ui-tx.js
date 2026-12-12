@@ -1,4 +1,5 @@
 // Buchungen: Liste mit Filter und Erfassungsdialog (Ausgabe, Einnahme, Überweisung, Split).
+import { allTags, hasTag } from './tags.js';
 import { esc, modal, toast, confirmDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
 import { addTransaction, addTransfer, updateTransaction, deleteTransaction, getAccount, getTxn, categoryName, favoriteCategories, mainAccount, monthView, futureMatches, applyCategoryToFuture, setGoal, INCOME, PAYCHECK, suggestCategory } from './model.js';
@@ -8,7 +9,7 @@ import { addMonthsToDate, monthDiff, currentMonth, addMonths } from './format.js
 import { actions, money, moneyCls, categoryOptions, accountOptions, listRow } from './ui-common.js';
 
 // ---------------------------------------------------------------- Liste
-export const filter = { q: '', month: '', categoryId: '', accountId: '', type: '', limit: 100, from: '', to: '', ids: null, label: '' };
+export const filter = { q: '', month: '', categoryId: '', accountId: '', type: '', limit: 100, from: '', to: '', ids: null, label: '', tag: '' };
 
 export function filterTxns(s, f) {
   const q = (f.q || '').trim().toLowerCase();
@@ -16,6 +17,7 @@ export function filterTxns(s, f) {
     if (f.accountId && t.accountId !== f.accountId) return false;
     if (f.month && monthOf(t.date) !== f.month) return false;
     if (f.from && t.date < f.from) return false;
+    if (f.tag && !hasTag(t, f.tag)) return false;
     if (f.to && t.date > f.to) return false;
     if (f.type === 'out' && !(t.amount < 0 && !t.transferTxnId)) return false;
     if (f.type === 'in' && !(t.amount > 0 && !t.transferTxnId)) return false;
@@ -64,6 +66,7 @@ export function txBrowserHtml(s, { fixedAccount = '' } = {}) {
     <input type="search" id="f-q" placeholder="Suchen (Empfänger, Notiz)" value="${esc(filter.q)}" aria-label="Suchen">
     <select id="f-month" aria-label="Monat"><option value="">Alle Monate</option>${months.map((m) => `<option value="${m}"${m === filter.month ? ' selected' : ''}>${formatMonth(m)}</option>`).join('')}</select>
     <select id="f-cat" aria-label="Kategorie">${catOpts}</select>
+    ${allTags(s).length ? `<select id="f-tag" aria-label="Stichwort"><option value="">Alle Stichwörter</option>${allTags(s).map((x) => `<option value="${esc(x.tag)}"${x.tag.toLowerCase() === (filter.tag || '').toLowerCase() ? ' selected' : ''}>#${esc(x.tag)} (${x.count})</option>`).join('')}</select>` : ''}
     <select id="f-type" aria-label="Art"><option value="">Alle Arten</option>${[['out', 'Ausgaben'], ['in', 'Einnahmen'], ['transfer', 'Überweisungen'], ['pending', 'Nur vorgemerkte']].map(([k, l]) => `<option value="${k}"${k === filter.type ? ' selected' : ''}>${l}</option>`).join('')}</select>
     ${fixedAccount ? '' : `<select id="f-acc" aria-label="Konto"><option value="">Alle Konten</option>${accountOptions(s, filter.accountId, { includeClosed: true })}</select>`}
   </div><p class="muted" id="fsum"></p><div id="txlist">${txListHtml(s, { ...filter, accountId: fixedAccount || filter.accountId }, { showAccount: !fixedAccount })}</div>`;
@@ -72,18 +75,18 @@ export function bindTxBrowser(root, { fixedAccount = '' } = {}) {
   const upd = () => {
     const f = { ...filter, accountId: fixedAccount || filter.accountId, today: todayISO() }, s = store.get();
     $('#txlist', root).innerHTML = txListHtml(s, f, { showAccount: !fixedAccount });
-    const active = filter.q || filter.month || filter.categoryId || filter.type || filter.from || filter.to || (filter.ids && filter.ids.length) || (!fixedAccount && filter.accountId);
+    const active = filter.q || filter.month || filter.categoryId || filter.type || filter.from || filter.to || filter.tag || (filter.ids && filter.ids.length) || (!fixedAccount && filter.accountId);
     const list = active ? filterTxns(s, f) : [];
     const sum = list.reduce((n, t) => n + (t.transferTxnId ? 0 : t.amount), 0);
     const el = $('#fsum', root);
     if (el) el.innerHTML = active ? `${filter.label ? esc(filter.label) + ' · ' : ''}${list.length} Treffer · Summe CHF ${money(sum)} <button class="btn small" id="f-reset">Filter zurücksetzen</button>` : '';
   };
   const on = (id, key, ev = 'input') => { const el = $(id, root); if (el) el.addEventListener(ev, () => { filter[key] = el.value; filter.limit = 100; upd(); }); };
-  on('#f-q', 'q'); on('#f-month', 'month', 'change'); on('#f-cat', 'categoryId', 'change'); $('#f-cat', root)?.addEventListener('change', () => { filter.ids = null; filter.label = ''; }); on('#f-acc', 'accountId', 'change'); on('#f-type', 'type', 'change');
+  on('#f-q', 'q'); on('#f-tag', 'tag', 'change'); on('#f-month', 'month', 'change'); on('#f-cat', 'categoryId', 'change'); $('#f-cat', root)?.addEventListener('change', () => { filter.ids = null; filter.label = ''; }); on('#f-acc', 'accountId', 'change'); on('#f-type', 'type', 'change');
   root.addEventListener('click', (e) => {
     if (e.target.id !== 'f-reset') return;
-    Object.assign(filter, { q: '', month: '', categoryId: '', accountId: '', type: '', limit: 100, from: '', to: '', ids: null, label: '' });
-    ['#f-q', '#f-month', '#f-cat', '#f-acc', '#f-type'].forEach((id) => { const x = $(id, root); if (x) x.value = ''; });
+    Object.assign(filter, { q: '', month: '', categoryId: '', accountId: '', type: '', limit: 100, from: '', to: '', ids: null, label: '', tag: '' });
+    ['#f-q', '#f-month', '#f-cat', '#f-acc', '#f-type', '#f-tag'].forEach((id) => { const x = $(id, root); if (x) x.value = ''; });
     upd();
   });
   root._updateList = upd; upd();
@@ -142,7 +145,8 @@ export async function openTxDialog(opts = {}) {
     ${editing ? '' : `<label class="f" id="repeat-row"><span>Wiederholen</span><select name="repeat"><option value="">Nicht wiederholen</option>${Object.entries(FREQUENCIES).filter(([k]) => k !== 'once').map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label>`}
     <label class="chk" id="split-row" data-hide="transfer"><input type="checkbox" name="split"><span>Auf mehrere Kategorien aufteilen (Split)</span></label>
     <div id="splits" class="splits" hidden></div>
-    <label class="f"><span>Notiz</span><input name="memo" value="${esc(memo)}"></label>
+    <label class="f"><span>Notiz</span><input name="memo" value="${esc(memo)}" placeholder="Stichwort mit #, z. B. #Ferien"></label>
+    <div class="chips" id="tagchips">${allTags(store.get()).slice(0, 8).map((x) => `<button type="button" class="chip" data-tag="${esc(x.tag)}">#${esc(x.tag)}</button>`).join('')}</div>
     <p class="err" id="txerr" role="alert" hidden></p>
     <div class="actions">${editing ? '<button type="button" class="btn danger" id="del">Löschen</button>' : ''}<span class="grow"></span>
       ${editing ? '' : '<button type="button" class="btn" id="save-new">Speichern + neue</button>'}<button type="submit" class="btn primary">Speichern</button></div>
@@ -151,6 +155,7 @@ export async function openTxDialog(opts = {}) {
   return modal(editing ? 'Buchung bearbeiten' : 'Neue Buchung', html, (d, close) => {
     const f = d.querySelector('#txf');
     const el = (n) => f.elements[n];
+    f.querySelector('#tagchips')?.addEventListener('click', (e) => { const b = e.target.closest('[data-tag]'); if (!b) return; const m = el('memo'); if (hasTag({ memo: m.value }, b.dataset.tag)) return; m.value = (m.value.trim() + ' #' + b.dataset.tag).trim(); });
     f.querySelector(`input[name=type][value=${type}]`).checked = true;
     let splitRows = splits ? splits.map((p) => ({ categoryId: p.categoryId, amount: Math.abs(p.amount) })) : [{ categoryId: '', amount: 0 }, { categoryId: '', amount: 0 }];
     el('split').checked = !!splits;

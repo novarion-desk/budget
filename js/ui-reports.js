@@ -3,6 +3,7 @@
 import { esc } from './dom.js';
 import * as store from './store.js';
 import { PERIODS, periodMonths, trendMonths, spendingByCategory, topWithRest, incomeVsExpenses, netWorthSeries, periodTotals, ageOfMoney } from './reports.js';
+import { tagTotals } from './tags.js';
 import { totalSeries } from './depots.js';
 import { filter } from './ui-tx.js';
 import { barsH, groupedBars, lineChart } from './charts.js';
@@ -21,6 +22,7 @@ export function periodLabel(months) {
   return `${shortMonth(a)} ${a.slice(0, 4)} – ${shortMonth(b)} ${b.slice(0, 4)}`;
 }
 
+let tagShown = null;
 let shown = null;      // Daten des Kategorie-Diagramms für «Buchungen anzeigen»
 let current = {};      // id -> { svg(width), detail(i), sel }
 let ro = null, lastW = 0;
@@ -87,6 +89,10 @@ export function renderReports(root) {
     tw = chartCard('tw', 'Gesamtvermögen (Konten + Depots)', `Stand am Monatsende, ${esc(tlabel)}`, chartBox('tw') + tableHtml(['Monatsende', 'Konten', 'Depots', 'Gesamt'], ts.map((p) => [formatMonth(p.month), money(p.accounts), money(p.depots), money(p.total)])));
   }
 
+  const tg = tagTotals(s, months).slice(0, 12);
+  const tagCard = tg.length ? `<section class="card chartcard"><h2>Stichwörter</h2><p class="pdesc">Ausgaben mit #Stichwort in der Notiz, ${esc(label)}</p><div class="list">${tg.map((x) => listRow({ icon: 'folder', tone: 'berichte', title: '#' + esc(x.tag), desc: x.count + ' Buchungen', value: money(x.amount), act: 'rep-tag', id: x.tag })).join('')}</div></section>` : '';
+  tagShown = { from: months[0] + '-01', to: lastDayOfMonth(months[months.length - 1]), label };
+
   root.innerHTML = `<div class="page">${pageHead({ title: 'Berichte', desc: 'Wohin dein Geld fliesst und wie es sich entwickelt', actions: '<button class="btn small" data-act="ai-ask">✨ Frag dein Budget</button><button class="btn small" data-act="ai-review">✨ Rückblick</button>' })}
     <div class="seg" role="radiogroup" aria-label="Zeitraum">${Object.entries(PERIODS).map(([k, v]) => `<label><input type="radio" name="rperiod" value="${k}"${k === rep.period ? ' checked' : ''}><span>${v.label}</span></label>`).join('')}</div>
     <div class="monthbar"><button class="icon" data-act="rep-prev" aria-label="Früherer Zeitraum">${icon('back')}</button><h2>${esc(label)}</h2>
@@ -96,6 +102,7 @@ export function renderReports(root) {
     ${chartCard('ie', 'Einnahmen gegen Ausgaben', `Pro Monat, ${esc(tlabel)}`, inex)}
     ${chartCard('nw', 'Vermögen auf Budget-Konten', `Stand am Monatsende, ${esc(tlabel)}`, line)}
     ${tw}
+    ${tagCard}
     <div class="card list">${listRow({ icon: 'clock', tone: 'berichte', title: 'Alter des Geldes', desc: age.days == null ? 'Noch zu wenig Daten: es braucht Einnahmen und danach Ausgaben' : `Durchschnitt der letzten ${age.samples} Ausgaben, älteste Franken zuerst`, value: age.days == null ? '–' : `${age.days} ${age.days === 1 ? 'Tag' : 'Tage'}` })}</div>
     <p class="hint">Einnahmen und Ausgaben zählen nur Konten im Budget. Startsalden und Überweisungen zwischen Budget-Konten sind keine Einnahmen oder Ausgaben. Rückerstattungen verringern die Ausgabe der Kategorie.</p></div>`;
 
@@ -147,5 +154,10 @@ actions['rep-show'] = (el) => {
   if (!it) return;
   const ids = it.rest ? shown.spendItems.filter((x) => !shown.items.some((y) => y.categoryId === x.categoryId)).map((x) => x.categoryId) : [it.categoryId];
   Object.assign(filter, { q: '', month: '', accountId: '', type: '', categoryId: '', limit: 100, from: shown.from, to: shown.to, ids, label: it.name + ', ' + shown.label });
+  nav.go('#buchungen');
+};
+actions['rep-tag'] = (el) => {
+  if (!tagShown) return;
+  Object.assign(filter, { q: '', month: '', accountId: '', type: '', categoryId: '', limit: 100, from: tagShown.from, to: tagShown.to, ids: null, tag: el.dataset.id, label: '#' + el.dataset.id + ', ' + tagShown.label });
   nav.go('#buchungen');
 };

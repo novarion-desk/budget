@@ -4,7 +4,10 @@ import { INCOME, PAYCHECK, monthView, accountBalance } from './model.js';
 import { addMonths } from './format.js';
 
 const K_KEY = 'budget.ai.key', K_MODEL = 'budget.ai.model';
-export const DEFAULT_MODEL = 'gemini-flash-latest';
+export const DEFAULT_MODEL = 'auto';   // «auto»: schnellstes verfügbares Modell zuerst, bei Fehler das nächste
+const K_LIST = 'budget.ai.models', K_OK = 'budget.ai.lastok';
+// Notliste, falls die Modellliste von Google nicht geladen werden kann (schnellstes zuerst)
+export const STATIC_MODELS = ['gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'];
 const ls = () => (typeof localStorage === 'undefined' ? null : localStorage);
 export const getKey = () => (ls() && ls().getItem(K_KEY)) || '';
 export const getModel = () => (ls() && ls().getItem(K_MODEL)) || DEFAULT_MODEL;
@@ -15,6 +18,37 @@ export function setKey(key, model) {
   if (model && model.trim() && model.trim() !== DEFAULT_MODEL) l.setItem(K_MODEL, model.trim()); else l.removeItem(K_MODEL);
 }
 
+const SKIP = /tts|image|live|embed|computer|robotics|audio|transcribe|translate|banana|omni|veo|imagen|aqa|gemma|learnlm|thinking|exp(?!ress)/i;
+/** Modelle aus der Google-Liste (models: [{name, supportedGenerationMethods}]) nach Tempo ordnen: lite vor flash vor pro; Alias «-latest» und stabile vor Vorschau, neuere Version zuerst. */
+export function rankModels(models) {
+  const rows = [];
+  for (const m of models || []) {
+    const name = String(m.name || '').replace(/^models\//, '');
+    if (!/^gemini-/.test(name) || SKIP.test(name)) continue;
+    if (m.supportedGenerationMethods && !m.supportedGenerationMethods.includes('generateContent')) continue;
+    const tier = /lite/.test(name) ? 0 : /flash/.test(name) ? 1 : /pro/.test(name) ? 3 : 2;
+    const ver = parseFloat((name.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1]) || 99;   // «latest» = 99 (zeigt auf das neueste)
+    rows.push({ name, tier, ver, preview: /preview/.test(name) ? 1 : 0 });
+  }
+  rows.sort((a, b) => a.tier - b.tier || a.preview - b.preview || b.ver - a.ver || a.name.localeCompare(b.name));
+  return rows.map((r) => r.name);
+}
+/** Reihenfolge der zu versuchenden Modelle: eigene Wahl, zuletzt erfolgreiches, dann die Liste. */
+async function modelChain() {
+  const l = ls(), chosen = l && l.getItem(K_MODEL), key = getKey();
+  let list = [];
+  try { const c = JSON.parse((l && l.getItem(K_LIST)) || 'null'); if (c && Date.now() - c.at < 86400000 && c.list.length) list = c.list; } catch {}
+  if (!list.length && key) {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+      if (r.ok) { list = rankModels((await r.json()).models); if (list.length && l) l.setItem(K_LIST, JSON.stringify({ at: Date.now(), list })); }
+    } catch {}
+  }
+  const ok = l && l.getItem(K_OK);
+  return [...new Set([chosen, ok && list.includes(ok) ? ok : null, ...(list.length ? list : STATIC_MODELS), ...STATIC_MODELS].filter(Boolean))].slice(0, 6);
+}
+export const _resetModels = () => { const l = ls(); if (l) { l.removeItem(K_LIST); l.removeItem(K_OK); } };
+
 /** Anfrage an Gemini. parts: [{text}] oder [{inline_data:{mime_type,data}}]. Mit schema kommt geparstes JSON zurück, sonst Text. */
 // Schnelle Aufgaben (Buchung auslesen, Suche) brauchen kein langes Nachdenken. Je nach Modell heisst die Einstellung anders:
 // zuerst thinkingLevel «minimal» (Gemini 3), dann thinkingBudget 0 (Gemini 2.5), sonst ohne. Die erste, die geht, wird gemerkt.
@@ -23,9 +57,23 @@ let thinkIdx = 0;
 export const _resetThink = () => { thinkIdx = 0; };
 
 export async function generate(parts, opts = {}) {
-  if (!opts.fast) return generateOnce(parts, opts, null);
+  const chain = await modelChain();
+  let last = null;
+  for (let i = 0; i < chain.length; i++) {
+    try {
+      const r = await generateModel(chain[i], parts, opts);
+      const l = ls(); if (l) l.setItem(K_OK, chain[i]);
+      return r;
+    } catch (e) { last = e; if (!e.modelFail || i === chain.length - 1) break; thinkIdx = 0; }
+  }
+  if (last && last.modelFail && chain.length > 1) last.message += ' (' + chain.length + ' Modelle versucht)';
+  throw last;
+}
+
+async function generateModel(model, parts, opts) {
+  if (!opts.fast) return generateOnce(parts, opts, null, model);
   for (;;) {
-    try { return await generateOnce(parts, opts, THINK_VARIANTS[thinkIdx]); }
+    try { return await generateOnce(parts, opts, THINK_VARIANTS[thinkIdx], model); }
     catch (e) {
       if (e.thinking && thinkIdx < THINK_VARIANTS.length - 1) { thinkIdx++; continue; }
       throw e;
@@ -33,7 +81,7 @@ export async function generate(parts, opts = {}) {
   }
 }
 
-async function generateOnce(parts, { schema = null, system = '', signal, maxTokens = 0 } = {}, think = null) {
+async function generateOnce(parts, { schema = null, system = '', signal, maxTokens = 0 } = {}, think = null, model = DEFAULT_MODEL) {
   const key = getKey();
   if (!key) throw new Error('Kein KI-Schlüssel gespeichert. Bitte unter Mehr → KI-Assistent eingeben.');
   const body = { contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.2 } };
@@ -45,10 +93,10 @@ async function generateOnce(parts, { schema = null, system = '', signal, maxToke
   const timer = setTimeout(() => ctl.abort(), 60000);
   let r;
   try {
-    r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(getModel()) + ':generateContent', {
+    r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: signal || ctl.signal
     });
-  } catch (e) { throw new Error(e.name === 'AbortError' ? 'Die KI hat zu lange gebraucht.' : 'Keine Verbindung zur KI (offline?).'); }
+  } catch (e) { const er = new Error(e.name === 'AbortError' ? 'Die KI hat zu lange gebraucht.' : 'Keine Verbindung zur KI (offline?).'); er.modelFail = e.name === 'AbortError'; throw er; }
   finally { clearTimeout(timer); }
   if (!r.ok) {
     let msg = '';
@@ -56,13 +104,16 @@ async function generateOnce(parts, { schema = null, system = '', signal, maxToke
     if (think && r.status === 400 && /think/i.test(msg)) { const er = new Error('thinking'); er.thinking = true; throw er; }
     if (r.status === 400 && /api key/i.test(msg)) throw new Error('Der KI-Schlüssel wird nicht akzeptiert. Bitte prüfen.');
     if (r.status === 403) throw new Error('Der KI-Schlüssel hat keine Berechtigung (' + (msg || '403') + ').');
-    if (r.status === 404) throw new Error('Das KI-Modell «' + getModel() + '» gibt es nicht. Unter Mehr → KI-Assistent ein anderes Modell eintragen.');
-    if (r.status === 429) throw new Error('Das KI-Limit ist erreicht. Bitte später nochmals versuchen.');
+    const fail = (m) => { const er = new Error(m); er.modelFail = true; throw er; };
+    if (r.status === 404) fail('Das KI-Modell «' + model + '» gibt es nicht.');
+    if (r.status === 429) fail('Das KI-Limit ist erreicht. Bitte später nochmals versuchen.');
+    if (r.status >= 500) fail('Das KI-Modell «' + model + '» ist gerade überlastet (' + r.status + ').');
+    if (r.status === 400 && /model|not supported|unsupported|schema|response_mime/i.test(msg)) fail('Das KI-Modell «' + model + '» kann das nicht: ' + msg.slice(0, 120));
     throw new Error('KI-Fehler ' + r.status + (msg ? ': ' + msg.slice(0, 160) : ''));
   }
   const j = await r.json();
   const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-  if (!text) throw new Error('Die KI hat nichts geliefert (evtl. blockiert). Bitte anders formulieren.');
+  if (!text) { const er = new Error('Die KI hat nichts geliefert (evtl. blockiert). Bitte anders formulieren.'); er.modelFail = true; throw er; }
   if (!schema) return text;
   try { return JSON.parse(text); } catch { throw new Error('Die Antwort der KI war nicht lesbar.'); }
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.30.0 – Berichte antippen, Shortcut, Stichwörter, Gemini-Fallback, Depots sichtbar (2026-12-12)
+
+- **Bericht → Buchungen:** Tippe auf eine Kategorie im Diagramm, dann «Buchungen anzeigen»: die Buchungsliste zeigt genau diese Kategorie im gewählten Zeitraum (mit Summe).
+- **Shortcut:** App-Symbol lange drücken → «Buchung erfassen» (Android), oder der Link `…/#neu` (iPhone-Kurzbefehl). Unter Einstellungen «Link kopieren».
+- **Stichwörter:** `#Ferien` in der Notiz einer Buchung; Chips zum Antippen im Erfassen-Fenster, Filter «Stichwort» in der Buchungsliste und Bericht «Stichwörter» (Ausgaben pro Stichwort, antippen zeigt die Buchungen). Kein neues Datenfeld, geht auch auf älteren Geräten.
+- **Gemini:** «auto» holt die Modellliste von Google, probiert das schnellste Modell (lite) zuerst und nimmt bei «nicht gefunden», Limit oder Überlastung das nächste. Das zuletzt funktionierende wird gemerkt.
+- **Depots besser auffindbar:** eigene Seite «Depots» (Mehr → Depots und Portfolios, Knopf «Depots» auf der Konten-Seite), Depot-Bereich auf der Konten-Seite weiter oben.
+- **Design:** Kopfzeile der Seiten bricht auf schmalen Handys sauber um (Berichte: Knöpfe unter dem Titel). Cache `budget-v39`.
+
 ## 3.26.0 – Depots und Gesamtübersicht (2026-12-12)
 
 - **Depots / Portfolios** (Konten-Seite → «+ Depot»): Name, Bank, Positionen (Name, Anzahl, Wert) oder nur ein Gesamtwert von Hand («Stand per» Datum). Jeder gespeicherte Stand wird im Verlauf festgehalten. Depots liegen ausserhalb des Budgets, Wertänderungen verändern «Zu verteilen» nicht.

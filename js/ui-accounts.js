@@ -55,14 +55,14 @@ export function renderAccounts(root) {
   const on = s.accounts.filter((a) => a.onBudget && !a.closed), off = s.accounts.filter((a) => !a.onBudget && !a.closed), closed = s.accounts.filter((a) => a.closed);
   const today = todayISO(), sum = (l) => l.reduce((n, a) => n + accountBalance(s, a.id, today), 0);
   const open = s.accounts.filter((a) => !a.closed), total = sum(open);
-  root.innerHTML = `<div class="page">${pageHead({ title: 'Konten', desc: 'Wo dein Geld liegt', actions: '<button class="btn primary" data-act="add-account">+ Konto</button>' })}
+  root.innerHTML = `<div class="page">${pageHead({ title: 'Konten', desc: 'Wo dein Geld liegt', actions: '<button class="btn" data-act="goto-depots">Depots</button><button class="btn primary" data-act="add-account">+ Konto</button>' })}
     ${!s.accounts.length ? emptyHint('Noch keine Konten', 'Lege dein erstes Konto an, zum Beispiel «Privat» (Girokonto), «Sparen» oder «Bargeld».', 'Einrichtung starten', 'wizard') : ''}
     ${open.length > 1 ? `<div class="card bal"><span>Gesamt aller Konten</span><b class="${moneyCls(total)}">CHF ${money(total)}</b></div>` : ''}
     ${on.length ? `<h2 class="sec">Im Budget <span>CHF ${money(sum(on))}</span></h2><div class="card list">${on.map((a) => accRow(s, a)).join('')}</div>` : ''}
     ${off.length ? `<h2 class="sec">Ausserhalb des Budgets <span>CHF ${money(sum(off))}</span></h2><div class="card list">${off.map((a) => accRow(s, a)).join('')}</div>` : ''}
     ${closed.length ? `<h2 class="sec">Geschlossen</h2><div class="card list">${closed.map((a) => accRow(s, a)).join('')}</div>` : ''}
-    ${planCardHtml(s)}
     ${s.accounts.length || (s.depots || []).length ? depotsCardHtml(s) : ''}
+    ${planCardHtml(s)}
     ${s.accounts.length ? '<p><button class="btn" data-act="goto-all">Alle Buchungen</button> <button class="btn" data-act="new-transfer">Überweisung erfassen</button> <button class="btn" data-act="bank-import">Kontoauszug importieren</button></p>' : ''}</div>`;
 }
 
@@ -86,8 +86,9 @@ export function renderAllTx(root) {
 
 // ---- Aktionen
 actions['open-account'] = (el) => nav.go('#konto/' + el.dataset.id);
+actions['goto-depots'] = () => nav.go('#depots');
 actions['goto-accounts'] = () => nav.go('#konten');
-actions['goto-all'] = () => { filter.accountId = ''; Object.assign(filter, { from: '', to: '', ids: null, label: '' }); nav.go('#buchungen'); };
+actions['goto-all'] = () => { filter.accountId = ''; Object.assign(filter, { from: '', to: '', ids: null, label: '', tag: '' }); nav.go('#buchungen'); };
 actions['new-tx'] = (el) => openTxDialog({ accountId: el.dataset.acc, type: 'out' });
 actions['new-transfer'] = (el) => openTxDialog({ accountId: el.dataset.acc, type: 'transfer' });
 actions['add-account'] = () => openAccountDialog();
