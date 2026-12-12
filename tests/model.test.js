@@ -480,7 +480,7 @@ test('KI: schnelle Anfrage probiert Denk-Einstellungen der Reihe nach', async ()
   };
   const schema = { type: 'OBJECT', properties: { a: { type: 'NUMBER' } } };
   assert.deepEqual(await ai.generate([{ text: 'x' }], { schema, fast: true, maxTokens: 400 }), { a: 1 });
-  assert.deepEqual(seen, [{ thinkingLevel: 'minimal' }, { thinkingBudget: 0 }]);
+  assert.deepEqual(seen, [{ thinkingLevel: 'low' }, { thinkingBudget: 0 }]);
   await ai.generate([{ text: 'x' }], { schema, fast: true });
   assert.deepEqual(seen[2], { thinkingBudget: 0 });  // gemerkt
   ai._resetThink();
@@ -666,7 +666,10 @@ test('Gemini: Modelle nach Tempo ordnen, Fallback auf das nächste Modell', asyn
     { name: 'models/gemini-2.5-flash-preview-tts', supportedGenerationMethods: g }, { name: 'models/gemini-embedding-001', supportedGenerationMethods: ['embedContent'] },
     { name: 'models/gemini-2.5-flash-image', supportedGenerationMethods: g }
   ]);
-  assert.deepEqual(r, ['gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.5-pro']);
+  assert.deepEqual(r, ['gemini-3.1-flash-lite', 'gemini-3.1-flash-lite-preview']);   // nur neue Flash-Lite/Flash, kein Pro, kein «-latest», keine alten 2.5
+  const only25 = A.rankModels([{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: g }, { name: 'models/gemini-2.5-flash-lite', supportedGenerationMethods: g }]);
+  assert.deepEqual(only25, ['gemini-2.5-flash-lite', 'gemini-2.5-flash']);   // nur wenn nichts Neueres da ist
+  assert.deepEqual(A.rankModels([{ name: 'models/gemini-3.5-flash', supportedGenerationMethods: g }, { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: g }, { name: 'models/gemini-3.1-flash', supportedGenerationMethods: g }]), ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-flash']);
 });
 
 test('Gemini: bei 404/429/Überlastung wird das nächste Modell versucht, Schlüsselfehler nicht', async () => {
@@ -677,17 +680,23 @@ test('Gemini: bei 404/429/Überlastung wird das nächste Modell versucht, Schlü
   const tried = [];
   const ok = { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'hallo' }] } }] }) };
   globalThis.fetch = async (url) => {
-    if (/\/models\?/.test(url)) return { ok: true, status: 200, json: async () => ({ models: [{ name: 'models/gemini-3.1-flash-lite', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-2.5-flash-lite', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] }) };
+    if (/\/models\?/.test(url)) { assert.match(url, /pageSize=1000/); return { ok: true, status: 200, json: async () => ({ models: ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'].map((n) => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) }) }; }
     const m = decodeURIComponent(/models\/([^:]+):/.exec(url)[1]); tried.push(m);
-    if (m === 'gemini-3.1-flash-lite') return { ok: false, status: 404, json: async () => ({ error: { message: 'not found' } }) };
-    if (m === 'gemini-2.5-flash-lite') return { ok: false, status: 503, json: async () => ({ error: { message: 'overloaded' } }) };
+    if (m === 'gemini-3.5-flash-lite') return { ok: false, status: 404, json: async () => ({ error: { message: 'This model models/gemini-3.5-flash-lite is no longer available to new users.' } }) };
+    if (m === 'gemini-3.5-flash') return { ok: false, status: 503, json: async () => ({ error: { message: 'overloaded' } }) };
     return ok;
   };
   assert.equal(await ai.generate([{ text: 'x' }]), 'hallo');
-  assert.deepEqual(tried, ['gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash']);
+  assert.deepEqual(tried, ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-flash']);   // alte 2.5-Namen kommen nicht vor
   tried.length = 0;
   await ai.generate([{ text: 'x' }]);
-  assert.deepEqual(tried, ['gemini-2.5-flash']);   // zuletzt funktionierendes zuerst
+  assert.deepEqual(tried, ['gemini-3.1-flash']);   // zuletzt funktionierendes zuerst
+  // Modell «no longer available» mit Status 400/403 geht auch zum nächsten Modell
+  ai._resetModels(); tried.length = 0;
+  const f0 = globalThis.fetch;
+  globalThis.fetch = async (url) => { if (/\/models\?/.test(url)) return f0(url); const m = decodeURIComponent(/models\/([^:]+):/.exec(url)[1]); tried.push(m); return m === 'gemini-3.5-flash-lite' ? { ok: false, status: 403, json: async () => ({ error: { message: 'no longer available to new users' } }) } : ok; };
+  await ai.generate([{ text: 'x' }]);
+  assert.deepEqual(tried, ['gemini-3.5-flash-lite', 'gemini-3.5-flash']);
   globalThis.fetch = async (url) => /\/models\?/.test(url) ? { ok: false, status: 500, json: async () => ({}) } : { ok: false, status: 403, json: async () => ({ error: { message: 'nope' } }) };
   ai._resetModels();
   await assert.rejects(() => ai.generate([{ text: 'x' }]), /Berechtigung/);
