@@ -545,6 +545,20 @@ export function unrecordedCategory(s) {
   const g = s.groups.find((x) => x.name === 'Korrekturen') || addGroup(s, 'Korrekturen');
   return addCategory(s, g.id, UNRECORDED);
 }
+/**
+ * Alte Korrekturbuchungen («Korrektur Kontostand») aus der Kategorie «Nicht erfasst» nach «Zu verteilen» verschieben.
+ * Keine Buchung wird gelöscht oder im Betrag geändert, nur die Kategorie wechselt. Gibt { count, sum } zurück.
+ */
+export function movedCorrectionsPreview(s) {
+  const f = s.categories.find((c) => c.name === UNRECORDED);
+  const list = f ? s.transactions.filter((t) => t.categoryId === f.id && !t.splits && t.payee === 'Korrektur Kontostand') : [];
+  return { list, count: list.length, sum: list.reduce((n, t) => n + t.amount, 0) };
+}
+export function moveCorrectionsToIncome(s) {
+  const { list, count, sum } = movedCorrectionsPreview(s);
+  for (const t of list) t.categoryId = INCOME;
+  return { count, sum };
+}
 /** Merkt, wann ein Konto zuletzt mit der Bank abgeglichen wurde (für die Erinnerung). */
 export function markReconciled(s, accountId, date) {
   s.settings.reconciledAt = Object.assign({}, s.settings.reconciledAt, { [accountId]: date });
@@ -561,7 +575,7 @@ export function correctBalance(s, accountId, realBalance, date, categoryId = nul
   const diff = realBalance - before;
   if (diff === 0) throw new Error('Der Kontostand stimmt schon, es gibt nichts zu korrigieren.');
   let cat = categoryId;
-  if (account.onBudget && !cat) cat = unrecordedCategory(s).id;
+  if (account.onBudget && !cat) cat = INCOME;   // Mehr Geld da = mehr «Zu verteilen», fehlt Geld = weniger «Zu verteilen» (wie eine Einnahme/Ausgabe ohne Kategorie)
   const t = addTransaction(s, { accountId, date, payee: 'Korrektur Kontostand', categoryId: account.onBudget ? cat : null, memo: 'Kontostand korrigiert (gebucht ' + (before / 100).toFixed(2) + ', echt ' + (realBalance / 100).toFixed(2) + ')', amount: diff, cleared: true });
   markReconciled(s, accountId, date);
   return t;

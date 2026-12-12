@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.46
+- Fix «Kontostand korrigieren»: Die Korrektur geht jetzt standardmässig nach «Zu verteilen» (Einnahme-Kategorie). Mehr Geld als gebucht erhöht «Zu verteilen», fehlendes Geld senkt es. Vorher landete der Betrag in der Kategorie «Nicht erfasst», dort stieg nur «Verfügbar», und «Zu verteilen» blieb gleich. Wer will, wählt weiter eine Kategorie.
+- Alte Korrekturen: Liegen Korrekturbuchungen in «Nicht erfasst», zeigt die Budget-Seite einen Knopf «Nach Zu verteilen verschieben». Nur die Kategorie der Buchung wechselt, nichts wird gelöscht, Rückgängig geht. Das gilt auch für Korrekturen aus dem Start-Budget-Import (Aktualisieren). Cache `budget-v56`.
+
 ## 3.45
 - Unterpunkte pro Kategorie (z. B. Transport: Benzin, Zug): In der Budget-Tabelle Kategorie antippen, «Unterpunkte», ein Name pro Zeile. Beim Erfassen erscheint «Unterpunkt» zur Auswahl (optional). In der Tabelle klappst du «Unterpunkte» unter der Kategorie auf und siehst die Summe pro Unterpunkt im Monat. Das Budget bleibt pro Kategorie. In der Buchungsliste steht «Kategorie › Unterpunkt».
 - Nur eine Beschriftung, kein Schema-Umbau: ältere Stände und andere Geräte bleiben kompatibel. Bei Split-Buchungen, Bank- und KI-Import gibt es noch keinen Unterpunkt; wechselt die Kategorie, fällt er weg. Berichte rechnen weiter pro Kategorie. Auf der Depot-Seite sind die Positionen eines Depots (bzw. einer Gruppe) beim Öffnen immer zugeklappt: sichtbar sind nur Name, Betrag und Prozent, Aufklappen per Tipp. Cache `budget-v55`.

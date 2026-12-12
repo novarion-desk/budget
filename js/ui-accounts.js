@@ -1,7 +1,7 @@
 // Konten: Übersicht, Kontoansicht mit Buchungen, Alle Buchungen, Konto anlegen/bearbeiten.
 import { esc, modal, toast, confirmDialog } from './dom.js';
 import * as store from './store.js';
-import { addAccount, updateAccount, addStartBalance, accountBalance, pendingTotal, mainAccount, setMainAccount, getAccount, ACCOUNT_TYPES, setCategoryAccount, accountPlan, reconcileInfo, setCleared, correctBalance, markReconciled, unrecordedCategory, UNRECORDED } from './model.js';
+import { addAccount, updateAccount, addStartBalance, accountBalance, pendingTotal, mainAccount, setMainAccount, getAccount, ACCOUNT_TYPES, setCategoryAccount, accountPlan, reconcileInfo, setCleared, correctBalance, markReconciled, INCOME } from './model.js';
 import { parseAmount, todayISO, currentMonth } from './format.js';
 import { actions, money, moneyCls, categoryOptions, reconcileReminderHtml, emptyHint, typeLabel, nav, rerender, pageHead, listRow } from './ui-common.js';
 import { depotsCardHtml } from './ui-depots.js';
@@ -184,14 +184,13 @@ function openCorrectBalance(accountId, presetBank) {
   const s = store.get(), a = getAccount(s, accountId);
   if (!a) return;
   const today = todayISO(), booked = accountBalance(s, a.id, today);
-  const unrec = s.categories.find((c) => c.name === UNRECORDED);
   const html = `<form id="cbf" novalidate>
     <p class="muted">Man vergisst manchmal eine Buchung. Gib den echten Kontostand ein (laut Bank oder Bargeld). Die App bucht die Differenz als «Korrektur Kontostand» von heute. Mit «Rückgängig» nimmst du es zurück.</p>
     <div class="card bal"><span>Gebucht in der App</span><b class="${moneyCls(booked)}">CHF ${money(booked)}</b></div>
     <label class="f"><span>Echter Kontostand (CHF)</span><input name="real" inputmode="decimal" placeholder="0.00" value="${esc(presetBank)}" autofocus></label>
     <p id="cb-diff" class="muted"></p>
-    ${a.onBudget ? `<label class="f"><span>Kategorie der Korrektur</span><select name="cat">${unrec ? '' : `<option value="__unrec" selected>${UNRECORDED} (wird angelegt)</option>`}${categoryOptions(s, unrec ? unrec.id : '__unrec', { income: true })}</select></label>
-    <p class="muted">Mit «Nicht erfasst» stimmt das Budget wieder, ohne dass du eine andere Kategorie verfälschst. Fehlt Geld, wird die Kategorie belastet, ist mehr da, bekommt sie es gutgeschrieben.</p>` : ''}
+    ${a.onBudget ? `<label class="f"><span>Kategorie der Korrektur</span><select name="cat">${categoryOptions(s, INCOME, { income: true })}</select></label>
+    <p class="muted">Vorgabe «Einnahme (zu verteilen)»: Ist mehr Geld da, steigt «Zu verteilen», fehlt Geld, sinkt es. Wähle eine Kategorie, wenn die Differenz dorthin gehört.</p>` : ''}
     <p class="err" id="cb-err" hidden></p>
     <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Korrektur buchen</button></div></form>`;
   return modal('Kontostand korrigieren: ' + a.name, html, (d, close) => {
@@ -211,8 +210,7 @@ function openCorrectBalance(accountId, presetBank) {
       if (v == null) { er.textContent = 'Bitte den echten Kontostand eingeben.'; er.hidden = false; return; }
       try {
         store.mutate((st) => {
-          let cat = f.elements.cat ? f.elements.cat.value : null;
-          if (cat === '__unrec') cat = unrecordedCategory(st).id;
+          const cat = f.elements.cat ? f.elements.cat.value : null;
           correctBalance(st, a.id, v, today, cat || null);
         });
       } catch (x) { er.textContent = x.message; er.hidden = false; return; }

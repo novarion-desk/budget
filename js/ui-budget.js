@@ -1,7 +1,7 @@
 // Budget-Ansicht: Zu verteilen, Monatstabelle (Zugewiesen / Aktivität / Verfügbar), Geld verschieben.
 import { esc, modal, toast, choiceDialog, promptDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { addCategory, monthView, setAssigned, setAssignedScoped, applyRecurring, recurringPending, moveMoney, getSubs, setSubs, subTotals, previewSetAvailable, setAvailable, getCategory, previousMonthRows, applyPreviousMonth, addGroup } from './model.js';
+import { addCategory, monthView, setAssigned, setAssignedScoped, applyRecurring, recurringPending, moveMoney, movedCorrectionsPreview, moveCorrectionsToIncome, getSubs, setSubs, subTotals, previewSetAvailable, setAvailable, getCategory, previousMonthRows, applyPreviousMonth, addGroup } from './model.js';
 import { formatMonth, addMonths, currentMonth, parseAmount, amountToInput, lastDayOfMonth } from './format.js';
 import { actions, money, moneyCls, categoryOptions, reconcileReminderHtml, backupReminderHtml, emptyHint, focusNext, rerender, nav, pageHead, icon } from './ui-common.js';
 import { ageOfMoney } from './reports.js';
@@ -119,6 +119,7 @@ export function renderBudget(root) {
         <button class="btn small" data-act="avg-budget" title="Durchschnitt der letzten Monate als Vorschlag">Schnitt</button>
         <button class="icon" data-act="next-month" aria-label="Folgemonat">${icon('chev')}</button></div>
       ${due.length ? `<button class="banner" data-act="open-due">${due.length === 1 ? '1 geplante Buchung ist' : due.length + ' geplante Buchungen sind'} fällig. Jetzt prüfen</button>` : ''}
+      ${(() => { const cp = movedCorrectionsPreview(s); return cp.count ? `<button class="banner" data-act="fix-corrections">${cp.count === 1 ? '1 Korrekturbuchung liegt' : cp.count + ' Korrekturbuchungen liegen'} in «Nicht erfasst» (CHF ${money(cp.sum)}). Nach «Zu verteilen» verschieben</button>` : ''; })()}
       ${rtaBox(v)}
       ${ageChip(s, m)}
       ${backupReminderHtml(s)}${reconcileReminderHtml(s)}
@@ -159,6 +160,14 @@ actions['add-group-budget'] = async () => {
 actions['goto-categories'] = () => nav.go('#kategorien');
 actions['this-month'] = () => { view.month = currentMonth(); rerender.fn(); };
 actions['sel-cat'] = (el) => { view.selected = view.selected === el.dataset.id ? '' : el.dataset.id; rerender.fn(); };
+actions['fix-corrections'] = async () => {
+  const cp = movedCorrectionsPreview(store.get());
+  if (!cp.count) return;
+  const go = await choiceDialog('Korrekturen nach «Zu verteilen»', `${cp.count === 1 ? 'Eine Korrekturbuchung' : cp.count + ' Korrekturbuchungen'} (zusammen CHF ${money(cp.sum)}) liegen in der Kategorie «Nicht erfasst». Sie werden zu «Einnahme (zu verteilen)»: «Zu verteilen» ${cp.sum >= 0 ? 'steigt' : 'sinkt'} um CHF ${money(Math.abs(cp.sum))}, «Nicht erfasst» wird um denselben Betrag kleiner. Kontostände und Beträge der Buchungen bleiben gleich. Rückgängig geht.`, [{ value: 'ok', label: 'Verschieben', kind: 'primary' }, { value: '', label: 'Abbrechen' }]);
+  if (go !== 'ok') return;
+  store.mutate((st) => moveCorrectionsToIncome(st));
+  toast('Verschoben.', '', { label: 'Rückgängig', fn: () => store.undo() });
+};
 actions['subs-toggle'] = (el) => { const id = el.dataset.id; if (view.subsOpen.has(id)) view.subsOpen.delete(id); else view.subsOpen.add(id); rerender.fn(); };
 actions['c-subs'] = async (el) => {
   const id = el.dataset.id, s0 = store.get(), c = getCategory(s0, id);
