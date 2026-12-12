@@ -37,7 +37,7 @@ actions['bank-import'] = (el) => {
         const warnings = [`${res.kind === 'camt' ? 'camt.053' : 'CSV'}: ${items.length} Buchungen gefunden.`];
         const bad = items.filter((x) => x.error).length; if (bad) warnings.push(`${bad} Zeile${bad === 1 ? '' : 'n'} mit Fehler (rot), bitte korrigieren oder abwählen.`);
         const dup = items.filter((x) => x.duplicate).length; if (dup) warnings.push(`${dup} schon vorhanden (nicht angehakt).`);
-        mountReview({ s1, s2, close, prep: { items, warnings }, listHtml: txReviewHtml, collect: txReviewCollect, apply: (st, p, keys) => `${applyTxImport(st, p.items, keys)} Buchungen übernommen.`, doneText: 'Übernommen.' });
+        mountReview({ s1, s2, close, prep: { items, warnings }, listHtml: txReviewHtml, collect: txReviewCollect, apply: (st, p, keys) => `${applyTxImport(st, p.items, keys, { cleared: true })} Buchungen übernommen (als abgeglichen markiert).`, doneText: 'Übernommen.' });
       } catch (ex) { err.textContent = ex.message; err.hidden = false; }
     });
   }, { wide: true });

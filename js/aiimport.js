@@ -160,13 +160,13 @@ export function parseTxImport(text, s, { today } = {}) {
 }
 
 /** Gewählte Buchungen übernehmen. Gibt Zahl der angelegten Buchungen zurück; wirft bei Fehlern, ohne etwas zu speichern (mutate rollt zurück). */
-export function applyTxImport(s, items, keys) {
+export function applyTxImport(s, items, keys, { cleared = false } = {}) {
   const pick = new Set(keys);
   let n = 0;
   for (const it of items.filter((x) => pick.has(x.key))) {
     if (it.error) throw new Error(`«${it.payee || it.date}»: ${it.error}`);
     const acc = getAccount(s, it.accountId);
-    addTransaction(s, { accountId: it.accountId, date: it.date, payee: it.payee, categoryId: acc && acc.onBudget ? (it.categoryId || (it.amount > 0 ? INCOME : null)) : null, memo: it.memo, amount: it.amount });
+    addTransaction(s, { accountId: it.accountId, date: it.date, payee: it.payee, categoryId: acc && acc.onBudget ? (it.categoryId || (it.amount > 0 ? INCOME : null)) : null, memo: it.memo, amount: it.amount, cleared });
     n++;
   }
   return n;

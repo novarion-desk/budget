@@ -708,3 +708,27 @@ test('Schnitt: Durchschnitt der letzten Monate, aufgerundet, Monate vor der erst
   assert.equal(r3.rows[0].avg, 42525); assert.equal(r3.rows[0].suggested, 43000);
   assert.equal(averageSpending(emptyState(), '2026-12').rows.length, 0);
 });
+
+test('Abgleichen: Haken pro Buchung, Summen, Bank-Import markiert als abgeglichen', async () => {
+  const M = await import('../js/model.js');
+  const { applyTxImport } = await import('../js/aiimport.js');
+  const s = emptyState();
+  const a = addAccount(s, { name: 'P', type: 'checking', onBudget: true });
+  addStartBalance(s, a.id, 100000, '2026-12-01');
+  const g = addGroup(s, 'G'); const c = addCategory(s, g.id, 'Essen');
+  const t1 = addTransaction(s, { accountId: a.id, date: '2026-12-02', payee: 'x', categoryId: c.id, amount: -2000 });
+  const t2 = addTransaction(s, { accountId: a.id, date: '2026-12-03', payee: 'y', categoryId: c.id, amount: -3000 });
+  assert.equal('cleared' in t1, false);
+  let r = M.reconcileInfo(s, a.id, '2026-12-10');
+  assert.deepEqual([r.cleared, r.open, r.openCount], [0, 95000, 3]);
+  M.setCleared(s, [t1.id], true);
+  assert.equal(M.reconcileInfo(s, a.id, '2026-12-10').cleared, -2000);
+  updateTransaction(s, t2.id, { cleared: true });
+  assert.equal(t2.cleared, true);
+  updateTransaction(s, t2.id, { cleared: false });
+  assert.equal('cleared' in t2, false);
+  applyTxImport(s, [{ key: 'k', accountId: a.id, date: '2026-12-04', payee: 'b', categoryId: c.id, amount: -500, memo: '' }], ['k'], { cleared: true });
+  assert.equal(s.transactions.at(-1).cleared, true);
+  const m = migrate(JSON.parse(JSON.stringify(s)));
+  assert.equal(m.transactions.filter((t) => t.cleared).length, 2);   // Feld überlebt Migration
+});

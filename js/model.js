@@ -389,7 +389,7 @@ function checkTxnBasics(s, { accountId, date, amount }) {
 }
 
 /** Normale Buchung (Ausgabe negativ, Einnahme positiv). Auf Budget-Konten ist eine Kategorie Pflicht (oder Split). */
-export function addTransaction(s, { accountId, date, payee = '', categoryId = null, memo = '', amount, splits = null, kind = 'normal' }) {
+export function addTransaction(s, { accountId, date, payee = '', categoryId = null, memo = '', amount, splits = null, kind = 'normal', cleared = false }) {
   const account = checkTxnBasics(s, { accountId, date, amount });
   const sp = checkSplits(s, account, amount, splits);
   if (account.onBudget && !sp) {
@@ -402,6 +402,7 @@ export function addTransaction(s, { accountId, date, payee = '', categoryId = nu
     memo: String(memo || '').trim(), amount, splits: sp,
     transferAccountId: null, transferTxnId: null, kind
   };
+  if (cleared) t.cleared = true;   // nur gesetzt, wenn abgeglichen: ältere Stände bleiben unverändert
   s.transactions.push(t);
   return t;
 }
@@ -480,7 +481,23 @@ export function updateTransaction(s, id, patch) {
   t.categoryId = account.onBudget && !sp ? next.categoryId : null;
   if ('payee' in patch) t.payee = String(patch.payee || '').trim();
   if ('memo' in patch) t.memo = String(patch.memo || '').trim();
+  if ('cleared' in patch) { if (patch.cleared) t.cleared = true; else delete t.cleared; }
   return t;
+}
+
+/** «Abgeglichen» (stimmt mit dem Kontoauszug): Haken pro Buchung. */
+export function setCleared(s, ids, value) {
+  const set = new Set(ids);
+  for (const t of s.transactions) if (set.has(t.id)) { if (value) t.cleared = true; else delete t.cleared; }
+}
+/** Summe der abgeglichenen Buchungen eines Kontos (nur bis heute) und Anzahl und Summe der noch offenen. */
+export function reconcileInfo(s, accountId, today) {
+  let cleared = 0, open = 0, openCount = 0;
+  for (const t of s.transactions) {
+    if (t.accountId !== accountId || t.date > today) continue;
+    if (t.cleared) cleared += t.amount; else { open += t.amount; openCount++; }
+  }
+  return { cleared, open, openCount, total: cleared + open };
 }
 
 /** Löscht die Buchung (bei Überweisungen beide Seiten). */
