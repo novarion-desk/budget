@@ -567,3 +567,32 @@ test('Prognose: Tempo, fixe Kategorien, offene Termine', async () => {
   assert.equal(f2.overall.balance, 300000 - 20000 - 150000);
   assert.equal(f2.overall.ok, f2.overall.reserve >= 0);
 });
+
+test('Bank-Import: CSV (Lastschrift/Gutschrift), CSV mit Betrag, camt.053', async () => {
+  const b = await import('../js/bankimport.js');
+  const s = emptyState();
+  const acc = addAccount(s, { name: 'Privat', onBudget: true }); const g = addGroup(s, 'Essen'); const c = addCategory(s, g.id, 'Lebensmittel');
+  addTransaction(s, { accountId: acc.id, date: '2026-11-03', payee: 'Migros', categoryId: c.id, amount: -1000 });
+  // PostFinance-Stil mit Metazeilen davor
+  const pf = 'Buchungsart:;Alle\nKonto:;CH12\n\nBuchungsdatum;Avisierungstext;Gutschrift in CHF;Lastschrift in CHF;Valuta;Saldo in CHF\n2026-12-01;"MIGROS ZUERICH 4382";;23.40;2026-12-01;100.00\n2026-12-02;Lohn Dezember;5000.00;;2026-12-02;5100.00\n2026-12-03;Zahlung Coop;;"1\'234.50";2026-12-03;3000.00\nTotal;;;;;\n';
+  const r = b.readBankFile('x.csv', new TextEncoder().encode(pf));
+  assert.equal(r.kind, 'csv'); assert.equal(r.rows.length, 3);
+  assert.deepEqual(r.rows.map((x) => x.amount), [-2340, 500000, -123450]);
+  const items = b.bankItems(s, r.rows, acc.id);
+  assert.equal(items[0].categoryId, c.id);        // Migros gelernt
+  assert.equal(items[1].categoryId, INCOME);
+  // Bank mit Betragsspalte und Datum TT.MM.JJJJ, Semikolon
+  const z = 'Datum;Buchungstext;Betrag\n05.12.2026;SBB Billett;-45.60\n06.12.2026;Rückerstattung;12.00\n';
+  const r2 = b.readBankFile('z.csv', new TextEncoder().encode(z));
+  assert.deepEqual(r2.rows.map((x) => [x.date, x.amount]), [['2026-12-05', -4560], ['2026-12-06', 1200]]);
+  // camt.053
+  const xml = '<?xml version="1.0"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.04"><BkToCstmrStmt><Stmt><Ntry><Amt Ccy="CHF">23.40</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-12-01</Dt></BookgDt><NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Migros AG</Nm></Cdtr></RltdPties><RmtInf><Ustrd>Einkauf &amp; mehr</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry><Ntry><Amt Ccy="CHF">5000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><BookgDt><Dt>2026-12-02</Dt></BookgDt><NtryDtls><TxDtls><RltdPties><Dbtr><Nm>Arbeitgeber AG</Nm></Dbtr></RltdPties></TxDtls></NtryDtls></Ntry></Stmt></BkToCstmrStmt></Document>';
+  const r3 = b.readBankFile('a.xml', new TextEncoder().encode(xml));
+  assert.equal(r3.kind, 'camt'); assert.deepEqual(r3.rows.map((x) => [x.date, x.amount, x.text]), [['2026-12-01', -2340, 'Migros AG'], ['2026-12-02', 500000, 'Arbeitgeber AG']]);
+  assert.equal(r3.rows[0].memo, 'Einkauf & mehr');
+  // Doppelte erkennen
+  addTransaction(s, { accountId: acc.id, date: '2026-12-05', payee: 'SBB Billett', categoryId: c.id, amount: -4560 });
+  assert.equal(b.bankItems(s, r2.rows, acc.id)[0].duplicate, true);
+  assert.throws(() => b.readBankFile('k.csv', new TextEncoder().encode('Hallo;Welt\n1;2\n')), /Datum und Betrag/);
+  assert.throws(() => b.readBankFile('k.xml', new TextEncoder().encode('<a></a>')), /camt/);
+});
