@@ -3,7 +3,7 @@ import { esc, modal, toast, choiceDialog, promptDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
 import { addCategory, monthView, setAssigned, setAssignedScoped, applyRecurring, recurringPending, moveMoney, getCategory, previousMonthRows, applyPreviousMonth, addGroup } from './model.js';
 import { formatMonth, addMonths, currentMonth, parseAmount, amountToInput, lastDayOfMonth } from './format.js';
-import { actions, money, moneyCls, categoryOptions, emptyHint, focusNext, rerender, nav, pageHead, icon } from './ui-common.js';
+import { actions, money, moneyCls, categoryOptions, reconcileReminderHtml, emptyHint, focusNext, rerender, nav, pageHead, icon } from './ui-common.js';
 import { ageOfMoney } from './reports.js';
 import { filter, txListHtml, openTxDialog } from './ui-tx.js';
 import { goalStatus, goalSummary } from './goals.js';
@@ -104,7 +104,7 @@ export function renderBudget(root) {
       ${due.length ? `<button class="banner" data-act="open-due">${due.length === 1 ? '1 geplante Buchung ist' : due.length + ' geplante Buchungen sind'} fällig. Jetzt prüfen</button>` : ''}
       ${rtaBox(v)}
       ${ageChip(s, m)}
-      ${forecastHtml(s, m)}
+      ${reconcileReminderHtml(s)}${forecastHtml(s, m)}
       ${goalSummaryHtml(gsum, m)}
       ${sel ? `<div class="selbar card"><b>${esc(sel.name)}</b><span class="tools">
         <button class="btn small" data-act="c-rename" data-id="${sel.id}">Umbenennen</button>

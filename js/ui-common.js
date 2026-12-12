@@ -1,8 +1,8 @@
 // Gemeinsame Bausteine der Oberfläche.
 import { esc } from './dom.js';
 import { canUndo, canRedo } from './store.js';
-import { INCOME, PAYCHECK, ACCOUNT_TYPES } from './model.js';
-import { formatAmount } from './format.js';
+import { INCOME, PAYCHECK, ACCOUNT_TYPES, reconcileDue } from './model.js';
+import { formatAmount, todayISO, formatDate } from './format.js';
 
 export const actions = {};            // data-act -> Funktion(el, event)
 export const rerender = { fn: () => {} };   // von app.js gesetzt
@@ -58,4 +58,14 @@ export const typeLabel = (t) => ACCOUNT_TYPES[t] || t;
 /** Meldung, wenn noch nichts eingerichtet ist. */
 export function emptyHint(title, text, btnLabel, act) {
   return `<div class="empty"><h2>${esc(title)}</h2><p>${esc(text)}</p>${btnLabel ? `<button class="btn primary" data-act="${act}">${esc(btnLabel)}</button>` : ''}</div>`;
+}
+
+/** Erinnerung «Zeit, die Konten abzugleichen» (Budget- und Konten-Seite). Leer, wenn nichts fällig oder zurückgestellt. */
+export function reconcileReminderHtml(s) {
+  const today = todayISO();
+  if (s.settings.reconcileSnooze && s.settings.reconcileSnooze > today) return '';
+  const due = reconcileDue(s, today);
+  if (!due.length) return '';
+  return `<div class="card fc bad"><b>Zeit, die Konten abzugleichen</b><p class="muted">Seit dem letzten Abgleich ist einige Zeit vergangen. Vergessene Buchungen kannst du mit «Kontostand korrigieren» auf einmal ausgleichen.</p>
+    <div class="actions wrap">${due.slice(0, 4).map((d) => `<button class="btn" data-act="reconcile" data-id="${d.account.id}">${esc(d.account.name)} <small class="muted">(seit ${esc(formatDate(d.since))})</small></button>`).join('')}<button class="btn" data-act="reconcile-snooze">In 2 Wochen erinnern</button></div></div>`;
 }

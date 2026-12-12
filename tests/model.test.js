@@ -841,3 +841,32 @@ test('Depot-Import: Zahlen, Tabelle ohne KI, Währung pro Position', async () =>
   const pr = D.mapPrices({ kurse: [{ id: 'a', kurs: 10, waehrung: 'EUR', sicher: true }] }, [{ id: 'a', name: 'A', qty: 2, value: 1, currency: 'USD' }], { EUR: 0.9 });
   assert.equal(pr[0].sure, false); assert.match(pr[0].warning, /Währung prüfen/);
 });
+
+test('Kontostand korrigieren: Differenz als Korrekturbuchung, Rückgängig, Erinnerung', async () => {
+  const M = await import('../js/model.js');
+  const s = emptyState();
+  const a = addAccount(s, { name: 'Gemeinsam', type: 'checking', onBudget: true });
+  addStartBalance(s, a.id, 100000, '2026-01-01');
+  const g = addGroup(s, 'G'); const c = addCategory(s, g.id, 'Essen');
+  addTransaction(s, { accountId: a.id, date: '2026-02-01', payee: 'x', categoryId: c.id, amount: -20000 });
+  assert.equal(M.accountBalance(s, a.id, '2026-12-12'), 80000);
+  // Erinnerung: nie abgeglichen, erste Buchung 2026-01-01, 6 Monate → fällig
+  assert.equal(M.reconcileDue(s, '2026-12-12').length, 1);
+  assert.equal(M.reconcileDue(s, '2026-05-01').length, 0);
+  s.settings.reconcileMonths = 0; assert.equal(M.reconcileDue(s, '2026-12-12').length, 0); s.settings.reconcileMonths = 6;
+  // echter Stand 75000 → Ausgabe 5000 auf «Nicht erfasst»
+  const t = M.correctBalance(s, a.id, 75000, '2026-12-12');
+  assert.equal(t.amount, -5000); assert.equal(M.accountBalance(s, a.id, '2026-12-12'), 75000);
+  assert.equal(s.categories.find((x) => x.id === t.categoryId).name, 'Nicht erfasst'); assert.ok(t.cleared);
+  assert.equal(M.reconcileDue(s, '2026-12-12').length, 0);   // gerade abgeglichen
+  assert.equal(M.reconcileDue(s, '2027-06-13').length, 1);   // 6 Monate später wieder
+  // zweite Korrektur nutzt dieselbe Kategorie; mehr Geld als gebucht = Einnahme
+  const t2 = M.correctBalance(s, a.id, 76000, '2026-12-12');
+  assert.equal(t2.amount, 1000); assert.equal(t2.categoryId, t.categoryId);
+  assert.equal(s.categories.filter((x) => x.name === 'Nicht erfasst').length, 1);
+  assert.throws(() => M.correctBalance(s, a.id, 76000, '2026-12-12'), /stimmt schon/);
+  // Konto ausserhalb des Budgets braucht keine Kategorie
+  const b = addAccount(s, { name: 'Sparen', type: 'savings', onBudget: false });
+  addStartBalance(s, b.id, 5000, '2026-01-01');
+  assert.equal(M.correctBalance(s, b.id, 6000, '2026-12-12').categoryId, null);
+});
