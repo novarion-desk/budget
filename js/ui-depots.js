@@ -4,7 +4,7 @@ import { esc, modal, toast, confirmDialog } from './dom.js';
 import * as store from './store.js';
 import { todayISO, parseAmount, amountToInput, formatDate } from './format.js';
 import { actions, money, moneyCls, rerender, listRow, pageHead } from './ui-common.js';
-import { addDepot, updateDepot, deleteDepot, setDepotValue, setDepotPositions, applyPrices, getDepot, overview, depotPrompt, depotTextPrompt, DEPOT_SCHEMA, mapDepotResult, parseTable, groupPositions, NO_GROUP, pricePrompt, mapPrices, validIsin } from './depots.js';
+import { addDepot, updateDepot, deleteDepot, setDepotValue, setDepotPositions, applyPrices, getDepot, overview, depotPrompt, depotTextPrompt, DEPOT_SCHEMA, mapDepotResult, parseTable, groupPositions, NO_GROUP, pricePrompt, mapPrices, validIsin, repairPositionIds, dupPositionIds } from './depots.js';
 import { extractJson } from './aiimport.js';
 import { fetchFx } from './fx.js';
 import { uid } from './model.js';
@@ -35,6 +35,7 @@ actions['open-depot'] = (el) => openDepotDialog(el.dataset.id);
 actions['dep-by'] = (el) => { ov.by = el.dataset.by; rerender.fn(); };
 actions['dep-only'] = (el) => { ov.only = el.dataset.g === 'none' ? NO_GROUP : el.dataset.g === 'all' ? '' : el.dataset.g; rerender.fn(); };
 actions['dep-prices-all'] = () => {
+  if (dupPositionIds(store.get())) store.mutate((st) => repairPositionIds(st));   // zwei Positionen mit derselben ID bekommen verschiedene IDs
   const s = store.get();
   const pos = [];
   for (const d of (s.depots || []).filter((x) => !x.closed)) for (const p of d.positions) pos.push({ ...p, depotId: d.id, depotName: d.name });
@@ -119,7 +120,7 @@ export async function openPriceReview(positions, onApply) {
 }
 
 const OK_EOD = 'budget.eodhd.consent1';
-/** Kurse über EODHD (ISIN → Kurs), höchstens 15 Positionen pro Lauf, die ältesten zuerst. Immer erst Vorschlag. */
+/** Kurse über EODHD (ISIN oder per Namenssuche bestätigter Ticker → Kurs), die ältesten zuerst, so viele wie das Tageslimit erlaubt. Immer erst Vorschlag. */
 async function openEodReview(list, onApply) {
   if (!localStorage.getItem(OK_EOD)) {
     if (!await confirmDialog('Die ISIN deiner Positionen und dein EODHD-Schlüssel gehen an eodhd.com, um Kurse zu holen. Anzahl und Werte gehen nicht mit. Für die Umrechnung in CHF holt die App EZB-Wechselkurse bei frankfurter.dev (nur Währungscodes). Du bekommst nur einen Vorschlag und bestätigst selbst. Weiter?', 'Weiter')) return;
@@ -131,7 +132,36 @@ async function openEodReview(list, onApply) {
     const fail = (m) => { wait.innerHTML = `<p class="err">${esc(m)}</p><p class="muted">Du kannst die Werte auch von Hand eintragen, oder den EODHD-Schlüssel unter Einstellungen entfernen, dann nutzt die App wieder die KI-Suche.</p>`; };
     let u; try { u = await eod.usage(); } catch (ex) { fail(ex.message); return; }
     if (u.remaining < 1) { fail(`Das Tageslimit ist aufgebraucht (${u.used} von ${u.limit}). Morgen geht es weiter.`); return; }
-    const maxCalls = Math.min(15, u.remaining);
+    // Positionen ohne ISIN: zuerst über den Namen suchen und den Treffer bestätigen lassen (erst dann wird gesucht und gespeichert)
+    let searchCalls = 0;
+    const unm = list.filter((p) => !p.isin && !p.eodTicker);
+    if (unm.length) {
+      const found = [];
+      let stop = '';
+      for (const p of unm) {
+        if (searchCalls >= u.remaining - 1) { stop = 'Tageslimit'; break; }
+        wait.querySelector('p').textContent = `Suche nach Namen … ${found.length + 1} von ${unm.length}`;
+        searchCalls++;
+        try { found.push({ p, ...(await eod.searchByName(p.name, p.currency)) }); }
+        catch (ex) { if (ex.notFound) found.push({ p, hits: [], sure: false }); else if (ex.limit) { stop = ex.message; break; } else { fail(ex.message); return; } }
+      }
+      const label = (h) => `${h.ticker} · ${h.name}${h.cur ? ' · ' + h.cur : ''}${h.type ? ' · ' + h.type : ''}`;
+      wait.hidden = true; res.hidden = false;
+      res.innerHTML = `<div class="card fc"><b>${unm.length} Positionen ohne ISIN</b><p class="muted">Die App hat über den Namen gesucht (SIX bevorzugt). Wähle pro Position den passenden Treffer, oder lass ihn weg und trage die ISIN selbst ein. Erst nach «Weiter» werden Kurse geholt und Symbol/ISIN bei «Übernehmen» an der Position gespeichert. ${searchCalls} Abrufe benutzt.${stop ? ' Gestoppt: ' + esc(stop) + '.' : ''}</p></div>
+        <div class="avl">${found.map((f, i) => `<div class="avr" data-i="${i}"><label class="avn"><input type="checkbox" class="pick" ${f.sure && f.hits.length ? 'checked' : ''} ${f.hits.length ? '' : 'disabled'} aria-label="Zuordnen"> <b>${esc(f.p.name)}</b><small class="muted">${esc(f.p.depotName || '')}${f.p.currency ? ' · ' + esc(f.p.currency) : ''}${f.hits.length ? (f.sure ? '' : ' · unsicher, bitte prüfen') : ' · kein Treffer, ISIN von Hand eintragen'}</small></label>${f.hits.length ? `<select name="h" aria-label="Treffer">${f.hits.map((h, k) => `<option value="${k}">${esc(label(h))}</option>`).join('')}</select>` : ''}</div>`).join('')}</div>
+        ${unm.length > found.length ? `<p class="muted">${unm.length - found.length} Positionen kommen beim nächsten Mal dran (Tageslimit).</p>` : ''}
+        <div class="actions"><span class="grow"></span><button type="button" class="btn primary" id="mt-go">Weiter mit Kursen</button></div>`;
+      await new Promise((resolve) => res.querySelector('#mt-go').addEventListener('click', () => {
+        for (const row of res.querySelectorAll('.avr')) {
+          if (!row.querySelector('input.pick')?.checked) continue;
+          const f = found[+row.dataset.i], h = f.hits[+row.querySelector('[name=h]').value];
+          if (h) { f.p.eodTicker = h.ticker; f.p.matchCur = h.cur; f.p.matchIsin = validIsin(h.isin) ? h.isin : ''; }
+        }
+        res.hidden = true; wait.hidden = false; wait.querySelector('p').textContent = 'Kurse werden geholt …'; resolve();
+      }));
+    }
+    const maxCalls = Math.min(300, u.remaining - searchCalls);
+    if (maxCalls < 1) { fail('Das Tageslimit ist aufgebraucht. Morgen geht es weiter.'); return; }
     let r;
     try { r = await eod.fetchPrices(list, { maxCalls, today: todayISO() }); } catch (ex) { fail(ex.message); return; }
     let fx = {}, fxErr = '';
@@ -140,11 +170,11 @@ async function openEodReview(list, onApply) {
     wait.hidden = true; res.hidden = false;
     const name = (id) => (list.find((x) => x.id === id) || {}).name || '';
     const left = r.skipped.length, noIsin = r.noIsin.length;
-    res.innerHTML = `<div class="card fc"><b>Kurse von EODHD</b><p class="muted">Letzter Schlusskurs, nicht immer von heute. ${r.calls} Abrufe benutzt, heute noch ${Math.max(0, u.remaining - r.calls)} übrig.${fxErr ? ' ' + esc(fxErr) : ''}</p></div>
+    res.innerHTML = `<div class="card fc"><b>Kurse von EODHD</b><p class="muted">Letzter Schlusskurs, nicht immer von heute. ${r.calls + searchCalls} Abrufe benutzt, heute noch ${Math.max(0, u.remaining - r.calls - searchCalls)} übrig.${fxErr ? ' ' + esc(fxErr) : ''}</p></div>
       <div class="avl">${ups.map((x) => { const p = list.find((q) => q.id === x.posId); return `<div class="avr" data-id="${esc(x.posId)}"><label class="avn"><input type="checkbox" class="pick" ${x.none || !x.sure ? '' : 'checked'} ${x.none ? 'disabled' : ''} aria-label="Übernehmen"> <b>${esc(p.name)}</b><small class="muted"> ${esc(x.source)}${x.date ? ' · ' + esc(formatDate(x.date)) : ''}</small></label>${x.none ? '' : `<input name="v" inputmode="decimal" value="${esc(amountToInput(x.value))}" aria-label="Neuer Wert">`}<small class="${x.warning ? 'err' : 'muted'}">${esc(x.warning || '')}</small></div>`; }).join('') || '<p class="muted">Nichts gefunden.</p>'}</div>
       ${Object.keys(r.notes).length ? `<ul class="warnl">${Object.entries(r.notes).map(([id, t]) => `<li>${esc(name(id))}: ${esc(t)}</li>`).join('')}</ul>` : ''}
       ${left ? `<p class="muted">${left} Positionen sind heute nicht mehr dran${r.stopped ? ' (' + esc(r.stopped) + ')' : ' (Tageslimit)'}. Morgen nochmals «Kurse aktualisieren», dann kommen die ältesten zuerst.</p>` : ''}
-      ${noIsin ? `<p class="muted">${noIsin} Positionen ohne ISIN wurden übersprungen. Trage die ISIN ein, dann klappt es.</p>` : ''}
+      ${noIsin ? `<p class="muted">${noIsin} Positionen ohne ISIN oder Treffer wurden übersprungen. Trage die ISIN ein, dann klappt es.</p>` : ''}
       <p class="err" id="pr-err" hidden></p><div class="actions"><span class="grow"></span><button type="button" class="btn primary" id="pr-go">Übernehmen</button></div>`;
     res.querySelector('#pr-go').addEventListener('click', () => {
       const out = [];
@@ -152,7 +182,7 @@ async function openEodReview(list, onApply) {
         if (!row.querySelector('input.pick')?.checked) continue;
         const x = ups.find((y) => y.posId === row.dataset.id), v = parseAmount(row.querySelector('[name=v]').value);
         if (v == null || v < 0) { const e = res.querySelector('#pr-err'); e.textContent = 'Ungültiger Wert bei einer Position.'; e.hidden = false; return; }
-        out.push({ posId: x.posId, price: x.price, value: v, date: x.date, source: x.source, native: x.native, cur: x.cur, ticker: x.ticker });
+        out.push({ posId: x.posId, price: x.price, value: v, date: x.date, source: x.source, native: x.native, cur: x.cur, ticker: x.ticker, isin: x.isin });
       }
       // Ticker auch bei nicht übernommenen merken wäre Datenänderung ohne Bestätigung: nur bei Übernahme.
       if (!out.length) { toast('Nichts gewählt.', 'err'); return; }
@@ -199,7 +229,7 @@ export function openDepotDialog(id) {
     <input type="file" id="d-file" accept="image/*" hidden>
     <div class="aibar" id="d-bar" hidden role="status"><span></span><i></i></div>
     <p class="err" id="d-err" role="alert" hidden></p><p class="hint" id="d-warn" hidden></p>
-    <div id="d-pos" class="poslist">${d ? d.positions.map(posRow).join('') : ''}</div>
+    <div id="d-pos" class="poslist">${d ? d.positions.map((p, i, a) => posRow(a.findIndex((x) => x.id === p.id) < i ? { ...p, id: uid() } : p)).join('') : ''}</div>
     <div class="row2"><label class="f"><span>Gesamtwert (CHF)</span><input name="value" inputmode="decimal" value="${d && d.value ? esc(amountToInput(d.value)) : ''}" placeholder="0.00"></label>
     <label class="f"><span>Stand per</span><input type="date" name="date" value="${todayISO()}"></label></div>
     <p class="muted" id="d-note">Mit Positionen ist der Gesamtwert ihre Summe, sonst trägst du ihn von Hand ein (z. B. einmal im Monat). Gruppe und Notiz pro Position sind frei, die Gruppe dient der Übersicht (z. B. «Kinder»).</p>
@@ -230,7 +260,7 @@ export function openDepotDialog(id) {
         for (const u of ups) {
           const row = tb.querySelector(`.pos[data-id="${CSS.escape(u.posId)}"]`); if (!row) continue;
           row.querySelector('[name=pval]').value = amountToInput(u.value);
-          row.dataset.price = u.price; row.dataset.pdate = u.date || ''; row.dataset.psrc = u.source || ''; if (u.ticker) row.dataset.etk = u.ticker; row.dataset.pnat = u.native && u.cur && u.cur !== 'CHF' ? u.native : ''; row.dataset.pcurx = u.native && u.cur && u.cur !== 'CHF' ? u.cur : '';
+          row.dataset.price = u.price; row.dataset.pdate = u.date || ''; row.dataset.psrc = u.source || ''; if (u.ticker) row.dataset.etk = u.ticker; if (u.isin) { const ii = row.querySelector('[name=pisin]'); if (ii && !ii.value.trim()) ii.value = u.isin; } row.dataset.pnat = u.native && u.cur && u.cur !== 'CHF' ? u.native : ''; row.dataset.pcurx = u.native && u.cur && u.cur !== 'CHF' ? u.cur : '';
         }
         sync();
         const w = dlg.querySelector('#d-warn'); w.textContent = ups.length + ' Kurse eingetragen (KI-Schätzung). Gespeichert wird erst mit «Speichern».'; w.hidden = false;
@@ -239,7 +269,8 @@ export function openDepotDialog(id) {
 
     const applyImported = (list, name) => {
       const old = readPos();
-      tb.innerHTML = list.map((p) => { const o = old.find((x) => (p.isin && x.isin && x.isin.toUpperCase() === p.isin.toUpperCase()) || x.name.toLowerCase() === p.name.toLowerCase()); return posRow({ ...p, ...(o ? { id: o.id, group: o.group, note: o.note } : {}) }); }).join('');
+      const usedIds = new Set();
+      tb.innerHTML = list.map((p) => { const o = old.find((x) => !usedIds.has(x.id) && ((p.isin && x.isin && x.isin.toUpperCase() === p.isin.toUpperCase()) || x.name.toLowerCase() === p.name.toLowerCase())); if (o) usedIds.add(o.id); return posRow({ ...p, ...(o ? { id: o.id, group: o.group, note: o.note } : {}) }); }).join('');
       if (name && !f.elements.name.value.trim()) f.elements.name.value = name;
       sync();
       const w = dlg.querySelector('#d-warn'); w.textContent = list.length + ' Positionen übernommen. Gruppe und Notiz bleiben bei gleichen Positionen erhalten. Gespeichert wird erst mit «Speichern».'; w.hidden = false;

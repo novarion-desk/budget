@@ -67,3 +67,52 @@ test('App: Worker-Adresse speichern, prüfen und Abruf darüber leiten', async (
   await eod.usage('2026-12-12');
   assert.ok(seen[1].url.startsWith('https://eodhd.com/api/user?') && seen[1].url.includes('api_token=abcdef123456'));
 });
+
+test('Worker: Namenssuche mit Leerzeichen (%20) ist erlaubt, Schrägstrich nicht', async () => {
+  const log = [];
+  const r = await handle(mk('/search/Nestle%20N?limit=15'), {}, okFetch(log));
+  assert.equal(r.status, 200);
+  assert.ok(log[0].startsWith('https://eodhd.com/api/search/Nestle%20N?'));
+  assert.equal((await handle(mk('/search/a/b'), {}, okFetch([]))).status, 404);
+  assert.equal((await handle(mk('/search/' + 'x'.repeat(130)), {}, okFetch([]))).status, 404);
+});
+
+test('Namenssuche: Suchbegriff bereinigen, SIX bevorzugen, unsichere Treffer erkennen', async () => {
+  const eod = await import('../js/eodhd.js');
+  assert.equal(eod.cleanQuery('World (Vanguard FTSE All-World Dis)'), 'Vanguard FTSE All-World');
+  assert.equal(eod.cleanQuery('Nestlé N'), 'Nestlé N');
+  const res = [
+    { Code: 'NSRGY', Exchange: 'US', Name: 'Nestle SA ADR', Type: 'Common Stock', Currency: 'USD', ISIN: 'US6410694060' },
+    { Code: 'NESN', Exchange: 'SW', Name: 'Nestle SA', Type: 'Common Stock', Currency: 'CHF', ISIN: 'CH0038863350', isPrimary: true },
+    { Code: 'NESNX', Exchange: 'INDX', Name: 'Nestle Index', Type: 'Index', Currency: 'CHF' }
+  ];
+  const r = eod.rankHits(res, 'Nestlé N', 'CHF');
+  assert.equal(r.hits[0].ticker, 'NESN.SW'); assert.equal(r.hits.length, 2); assert.ok(r.sure);
+  const u = eod.rankHits([{ Code: 'GLB', Exchange: 'US', Name: 'Something Else', Type: 'ETF', Currency: 'USD' }], 'Global Stocks', '');
+  assert.equal(u.sure, false);
+  assert.deepEqual(eod.rankHits([], 'x').hits, []);
+});
+
+test('Namenssuche über den Worker und Kurse für bestätigten Ticker ohne ISIN', async () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  const eod = await import('../js/eodhd.js');
+  eod.setWorker('https://w.example.workers.dev'); eod.setKey('abcdef123456');
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    seen.push(url);
+    if (url.includes('/search/')) return new Response(JSON.stringify([{ Code: 'NESN', Exchange: 'SW', Name: 'Nestle SA', Type: 'Common Stock', Currency: 'CHF', ISIN: 'CH0038863350', isPrimary: true }]), { status: 200 });
+    return new Response(JSON.stringify([{ date: '2026-12-11', close: 80.5 }]), { status: 200 });
+  };
+  const m = await eod.searchByName('Nestle N', 'CHF');
+  assert.equal(m.hits[0].ticker, 'NESN.SW');
+  assert.ok(seen[0].startsWith('https://w.example.workers.dev/search/Nestle%20N?'));
+  const p = { id: 'p1', name: 'Nestle N', qty: 10, currency: 'CHF', eodTicker: m.hits[0].ticker, matchCur: m.hits[0].cur, matchIsin: m.hits[0].isin };
+  const r = await eod.fetchPrices([p, { id: 'p2', name: 'Global Stocks', qty: 1 }], { today: '2026-12-12' });
+  assert.equal(r.json.kurse.length, 1); assert.equal(r.json.kurse[0].ticker, 'NESN.SW'); assert.equal(r.json.kurse[0].isin, 'CH0038863350');
+  assert.deepEqual(r.noIsin, ['p2']);
+  assert.equal(r.calls, 1);   // gemerkter Ticker: nur der Kursabruf
+  // veralteter Worker: klare Meldung
+  globalThis.fetch = async () => new Response('Pfad nicht erlaubt.', { status: 404 });
+  await assert.rejects(() => eod.searchByName('Roche Holding', ''), /veraltet/);
+});

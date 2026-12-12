@@ -1,9 +1,9 @@
 // Cloudflare-Worker: Vermittler zwischen der Budget-App und eodhd.com (Browser dürfen eodhd.com nicht direkt abfragen: CORS).
-// - Leitet nur GET-Anfragen auf drei erlaubte Pfade weiter (Suche per ISIN, Tageskurse, Verbrauch).
+// - Leitet nur GET-Anfragen auf drei erlaubte Pfade weiter (Suche per ISIN oder Name, Tageskurse, Verbrauch).
 // - Der API-Schlüssel kommt von der App im Header «x-eod-key», wird nur für diese eine Anfrage an eodhd.com gehängt und nirgends gespeichert oder protokolliert.
 // - Antwortet nur der erlaubten Herkunft (Variable ALLOWED_ORIGIN, z. B. https://novarion-desk.github.io).
 const UPSTREAM = 'https://eodhd.com/api';
-const PATHS = [/^\/search\/[A-Za-z0-9._-]{1,40}$/, /^\/eod\/[A-Za-z0-9._-]{1,40}$/, /^\/user$/];
+const PATHS = [/^\/search\/[A-Za-z0-9._%+-]{1,120}$/, /^\/eod\/[A-Za-z0-9._-]{1,40}$/, /^\/user$/];
 const PARAMS = new Set(['limit', 'from', 'to', 'order', 'period', 'fmt']);
 
 const cors = (origin) => ({

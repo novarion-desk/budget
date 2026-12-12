@@ -96,6 +96,7 @@ export function applyPrices(s, depotId, updates, date) {
     if (!p || !Number.isFinite(u.value) || u.value < 0) continue;
     p.value = Math.round(u.value);
     if (u.ticker) p.eodTicker = clean(u.ticker).slice(0, 30);
+    if (u.isin && !p.isin && validIsin(u.isin)) p.isin = clean(u.isin).replace(/\s+/g, '').toUpperCase();
     if (u.price) { p.price = Math.round(u.price); p.priceDate = u.date || date; if (u.source) p.priceSource = clean(u.source).slice(0, 120); if (u.native && u.cur && u.cur !== 'CHF') { p.priceNative = Number(u.native); p.priceCur = u.cur; } else { delete p.priceNative; delete p.priceCur; } }
     n++;
   }
@@ -134,16 +135,28 @@ export function mapPrices(r, positions, fx = {}) {
     if (curCheck) warning = (curCheck + ' ' + warning).trim();
     if (p.qty == null || !(p.qty > 0)) { none(p, k, 'Anzahl fehlt, der Wert kann nicht berechnet werden.'); continue; }
     const chf = native * rate;
-    out.push({ posId: p.id, ticker: clean(k.ticker), price: Math.round(chf * 100), value: Math.round(chf * p.qty * 100), native, cur, date: /^\d{4}-\d{2}-\d{2}$/.test(clean(k.datum)) ? clean(k.datum) : '', source: clean(k.quelle), sure: k.sicher !== false && !curCheck, warning });
+    out.push({ posId: p.id, ticker: clean(k.ticker), isin: clean(k.isin), price: Math.round(chf * 100), value: Math.round(chf * p.qty * 100), native, cur, date: /^\d{4}-\d{2}-\d{2}$/.test(clean(k.datum)) ? clean(k.datum) : '', source: clean(k.quelle), sure: k.sicher !== false && !curCheck, warning });
   }
   return out;
 }
 
+/** Doppelte Positions-IDs (zwei Positionen mit derselben ID) zählen beziehungsweise reparieren: die zweite bekommt eine neue ID. */
+export function dupPositionIds(s) {
+  let n = 0;
+  for (const d of s.depots || []) { const seen = new Set(); for (const p of d.positions) { if (seen.has(p.id)) n++; seen.add(p.id); } }
+  return n;
+}
+export function repairPositionIds(s) {
+  let n = 0;
+  for (const d of s.depots || []) { const seen = new Set(); for (const p of d.positions) { if (seen.has(p.id)) { p.id = uid(); n++; } seen.add(p.id); } }
+  return n;
+}
 /** Positionen ersetzen. Der Gesamtwert ist die Summe der Positionen. */
 export function setDepotPositions(s, id, positions, date) {
   const d = need(s, id);
   if (!DATE_RE.test(date || '')) throw new Error('Ungültiges Datum.');
   const list = positions.map(normPos).filter((p) => p.name || p.value);
+  const seen = new Set(); for (const p of list) { if (seen.has(p.id)) p.id = uid(); seen.add(p.id); }   // nie zwei Positionen mit derselben ID
   d.positions = list;
   d.value = list.reduce((n, p) => n + p.value, 0);
   note(d, date, d.value);
