@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.20.0 – Untere Leiste wie im Design «Himmel» (2026-12-12)
+
+- **Untere Leiste auf dem Handy** wie im Design: Budget und Konten links, grosser runder blauer **«+»** in der Mitte (ragt über die Leiste), Berichte und Mehr rechts. Aktiver Punkt blau und fett. Der alte «+»-Knopf unten rechts entfällt. «Buchungen» steckt unter Konten («Alle Buchungen») und unter Mehr. Am Laptop bleibt die Seitenleiste. Cache `budget-v28`.
+
 ## 3.19.0 – KI-Erfassung schneller (2026-12-12)
 
 - **«Mit KI ausfüllen» ist deutlich schneller**: Die App stellt das lange Nachdenken des Modells ab (je nach Modell `thinkingLevel minimal` oder `thinkingBudget 0`, sonst wie bisher), begrenzt die Antwortlänge, und Fotos werden auf 1024 px verkleinert (vorher 1600 px). Das gilt auch für die KI-Suche.
