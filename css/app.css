@@ -324,3 +324,5 @@ pre.sent{white-space:pre-wrap;max-height:200px;overflow:auto;font-size:.7rem}
 .nav-plus .ic{width:30px;height:30px}
 .nav-plus:active{transform:scale(.96)}
 @media (min-width:900px){.nav-plus{display:none}}
+
+.aitbl input:not([type=checkbox]),.aitbl select{width:100%;min-width:70px;font:inherit}.aitbl td{vertical-align:top}.tblwrap{overflow-x:auto}tr.bad td{background:var(--badbg)}.mono{font-family:ui-monospace,monospace;font-size:.75rem;width:100%}.warnl{margin:0;padding-left:var(--s4)}
