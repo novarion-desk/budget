@@ -100,11 +100,11 @@ export async function remoteWrite(doc) {
   return res;
 }
 /** Eigene Sicherungsdatei mit Zeitstempel im Namen neu anlegen (die Abgleich-Datei bleibt unberührt). */
-export async function writeBackup(doc) {
+export async function writeBackup(doc, kind = 'manual') {
   const f = await ensureFolder();
   const d = new Date(), p = (n) => String(n).padStart(2, '0');
-  const name = `budget-sicherung-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
-  const meta = { name, parents: [f], appProperties: { updatedAt: doc.updatedAt, kind: 'manual' } };
+  const name = `budget-${kind === 'auto' ? 'auto' : 'sicherung'}-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+  const meta = { name, parents: [f], appProperties: { updatedAt: doc.updatedAt, kind } };
   const boundary = 'bud' + Math.random().toString(36).slice(2);
   const multipart = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) +
     '\r\n--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' + JSON.stringify(doc) + '\r\n--' + boundary + '--';

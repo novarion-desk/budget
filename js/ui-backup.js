@@ -5,6 +5,7 @@ import * as drive from './drive.js';
 import { diffStates, applyDiff } from './backup.js';
 import { actions, rerender } from './ui-common.js';
 import { todayISO } from './format.js';
+import { isOn, setOn, remindDays, setRemindDays, lastAuto, lastError, lastAny, markBackup } from './autobackup.js';
 
 const fmtTime = (iso) => { if (!iso) return '–'; const d = new Date(iso); return d.toLocaleDateString('de-CH') + ' ' + d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }); };
 const OP = { restore: 'wiederherstellen', remove: 'entfernen', change: 'zurücksetzen' };
@@ -19,10 +20,13 @@ export function backupCardHtml() {
         <button class="btn" data-act="bk-drive-restore">Aus Google Drive wiederherstellen</button>
         <button class="btn" data-act="bk-file-save">JSON herunterladen</button>
         <button class="btn" data-act="bk-file-restore">JSON hochladen und wiederherstellen</button>
-      </div>${on ? '' : '<p class="muted">Drive-Knöpfe fragen bei Bedarf nach der Google-Anmeldung.</p>'}</div>`;
+      </div>${on ? '' : '<p class="muted">Drive-Knöpfe fragen bei Bedarf nach der Google-Anmeldung.</p>'}
+      <label class="toggle"><span>Täglich automatisch in Drive sichern<br><small class="muted">Nach einer Änderung höchstens einmal pro Tag, als eigene Datei im Ordner «${esc(drive.folderName)}». Nur wenn Drive verbunden ist, nur auf diesem Gerät eingestellt.</small></span><input type="checkbox" id="bk-auto"${isOn() ? ' checked' : ''}></label>
+      <p class="muted">Letzte automatische Sicherung: ${lastAuto() ? esc(fmtTime(lastAuto())) : 'noch keine'} · letzte Sicherung überhaupt: ${lastAny() ? esc(fmtTime(lastAny())) : 'noch keine'}${lastError() ? ' · <span class="bad">Fehler: ' + esc(lastError()) + '</span>' : ''}</p>
+      <label class="toggle"><span>Erinnerung, wenn die letzte Sicherung zu alt ist</span><select id="bk-remind" aria-label="Erinnerung Sicherung">${[[7, 'nach 7 Tagen'], [14, 'nach 14 Tagen'], [30, 'nach 30 Tagen'], [0, 'aus']].map(([v, l]) => `<option value="${v}"${remindDays() === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
 }
 
-actions['bk-file-save'] = () => { download('budget-' + todayISO() + '.json', JSON.stringify(store.makeDocument(), null, 1)); toast('Heruntergeladen.'); };
+actions['bk-file-save'] = () => { markBackup(); download('budget-' + todayISO() + '.json', JSON.stringify(store.makeDocument(), null, 1)); toast('Heruntergeladen.'); rerender.fn(); };
 actions['bk-file-restore'] = async () => {
   const f = await pickTextFile(); if (!f) return;
   const { doc, error } = store.parseDocument(f.text);
@@ -31,7 +35,7 @@ actions['bk-file-restore'] = async () => {
 };
 actions['bk-drive-save'] = async (el) => {
   el.disabled = true;
-  try { const r = await drive.writeBackup(store.makeDocument()); toast('In Drive gesichert: ' + r.name); }
+  try { const r = await drive.writeBackup(store.makeDocument()); markBackup(); toast('In Drive gesichert: ' + r.name); rerender.fn(); }
   catch (e) { toast(e.message, 'err'); }
   el.disabled = false;
 };
@@ -84,4 +88,11 @@ export async function openRestore(doc, source) {
   }
   rerender.fn();
   return true;
+}
+
+/** Schalter und Auswahl im Sicherungs-Bereich (von der Einstellungsseite nach dem Zeichnen aufgerufen). */
+export function bindBackupCard(root) {
+  const a = root.querySelector('#bk-auto'), r = root.querySelector('#bk-remind');
+  if (a) a.addEventListener('change', () => setOn(a.checked));
+  if (r) r.addEventListener('change', () => setRemindDays(+r.value));
 }

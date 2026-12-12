@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.41.0 – Automatische Sicherung und Erinnerung (2026-12-12)
+
+- **Täglich automatisch in Google Drive sichern** (Einstellungen → Sicherung, vorgeschaltet an): Nach einer Änderung höchstens eine Sicherung pro Kalendertag, als eigene Datei «budget-auto-…json» im Ordner «Budget Backups». Nur wenn Drive verbunden und ohne Anmeldefenster möglich ist; sonst wird nichts gesendet. Die Datei kannst du wie jede Sicherung wiederherstellen. Die Abgleich-Datei bleibt wie bisher.
+- **Erinnerung «Zeit für eine Sicherung»** auf der Budget-Seite, wenn die letzte Sicherung (Drive, Abgleich oder JSON-Datei) älter ist als eingestellt (7, 14 oder 30 Tage, Vorgabe 14, oder aus). Mit Knöpfen «In Google Drive sichern» und «JSON herunterladen».
+- Die Einstellungen gelten pro Gerät. Alte automatische Dateien werden nicht gelöscht. Cache `budget-v51`.
+
 ## 3.40.0 – Hausrechner: Nebenkosten und Tragbarkeit (2026-12-12)
 
 - **Kaufnebenkosten** (Vorgabe 4 %, einstellbar): werden aus Eigenmitteln bezahlt, der mögliche Kaufpreis ist (Eigenmittel + Hypothek) geteilt durch (1 + Nebenkosten). «Maximal (80 %)» rechnet die Nebenkosten mit ein.

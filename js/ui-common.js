@@ -3,6 +3,7 @@ import { esc } from './dom.js';
 import { canUndo, canRedo } from './store.js';
 import { INCOME, PAYCHECK, ACCOUNT_TYPES, reconcileDue } from './model.js';
 import { formatAmount, todayISO, formatDate } from './format.js';
+import { reminderNow, lastAny } from './autobackup.js';
 
 export const actions = {};            // data-act -> Funktion(el, event)
 export const rerender = { fn: () => {} };   // von app.js gesetzt
@@ -68,4 +69,13 @@ export function reconcileReminderHtml(s) {
   if (!due.length) return '';
   return `<div class="card fc bad"><b>Zeit, die Konten abzugleichen</b><p class="muted">Seit dem letzten Abgleich ist einige Zeit vergangen. Vergessene Buchungen kannst du mit «Kontostand korrigieren» auf einmal ausgleichen.</p>
     <div class="actions wrap">${due.slice(0, 4).map((d) => `<button class="btn" data-act="reconcile" data-id="${d.account.id}">${esc(d.account.name)} <small class="muted">(seit ${esc(formatDate(d.since))})</small></button>`).join('')}<button class="btn" data-act="reconcile-snooze">In 2 Wochen erinnern</button></div></div>`;
+}
+
+/** Erinnerung «Sicherung ist zu alt» (Budget-Seite). Leer, wenn nichts fällig. */
+export function backupReminderHtml(s) {
+  const age = reminderNow((s.transactions || []).length > 0);
+  if (age == null) return '';
+  const when = age === Infinity ? 'Du hast auf diesem Gerät noch nie gesichert.' : 'Die letzte Sicherung ist ' + age + ' Tage alt (' + formatDate(lastAny().slice(0, 10)) + ').';
+  return `<div class="card fc bad"><b>Zeit für eine Sicherung</b><p class="muted">${when} Eine Sicherung schützt vor Verlust, falls das Gerät kaputtgeht.</p>
+    <div class="actions wrap"><button class="btn primary" data-act="bk-drive-save">In Google Drive sichern</button><button class="btn" data-act="bk-file-save">JSON herunterladen</button></div></div>`;
 }
