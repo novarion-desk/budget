@@ -891,3 +891,20 @@ test('Hausrechner: Hypothek vom Hauswert abziehen', async () => {
   assert.equal(W.houseCalc({ sources: [{ use: true, amount: 100000000, deduct: false, debt: 60000000 }] }).own, 100000000);
   assert.equal(W.houseCalc({ sources: [{ use: true, amount: 50000000, deduct: true, debt: 60000000 }] }).own, 0);
 });
+
+test('Hausrechner: Kaufnebenkosten und Tragbarkeit', async () => {
+  const W = await import('../js/wealth.js');
+  // Eigenmittel 200'000 + Hypothek 800'000 = 1'000'000, Nebenkosten 4 %: Preis 961'538
+  const r = W.houseCalc({ sources: [{ use: true, amount: 20000000 }], mortgage: 80000000, costPct: 4, income: 25000000 });
+  assert.equal(r.price, 96153846); assert.equal(r.costs, 3846154);
+  // Maximal 80 %: P = E / (0.2 + n)
+  const mx = W.houseCalc({ sources: [{ use: true, amount: 24000000 }], costPct: 4 });
+  assert.equal(mx.maxMortgage80, 80000000);
+  const chk = W.houseCalc({ sources: [{ use: true, amount: 24000000 }], mortgage: mx.maxMortgage80, costPct: 4 });
+  assert.ok(Math.abs(chk.ltv - 80) < 0.01);
+  // Tragbarkeit: 800'000 × 5 % + 1 % von 1'000'000 + Amortisation (800'000 − 666'667) / 15
+  const t = W.houseCalc({ sources: [{ use: true, amount: 20000000 }], mortgage: 80000000, costPct: 0, income: 15000000 });
+  assert.equal(t.afford.interest, 4000000); assert.equal(t.afford.upkeep, 1000000); assert.equal(t.afford.amort, 888889);
+  assert.ok(t.afford.ratio > 33 && !t.afford.ok); assert.ok(t.warnings.some((w) => /Tragbarkeit/.test(w)));
+  assert.equal(W.houseCalc({ sources: [{ use: true, amount: 20000000 }], mortgage: 80000000 }).afford, null);   // ohne Einkommen keine Tragbarkeit
+});
