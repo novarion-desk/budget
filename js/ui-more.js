@@ -36,6 +36,7 @@ export function renderMore(root) {
   const due = dueScheduled(s, todayISO());
   root.innerHTML = `<div class="page">${pageHead({ title: 'Mehr', desc: 'Kategorien, Konten, Geplantes und Import' })}
     <div class="card list">
+      ${listRow({ icon: 'buchungen', tone: 'buchungen', title: 'Alle Buchungen', desc: 'Liste, Suche und Filter', act: 'goto-tx' })}
       ${listRow({ icon: 'folder', tone: 'budget', title: 'Kategorien', desc: 'Gruppen, Kategorien und Sparziele verwalten', act: 'goto-categories' })}
       ${listRow({ icon: 'konten', tone: 'konten', title: 'Konten', desc: 'Konten verwalten und Überweisungen', act: 'goto-accounts' })}
       ${listRow({ icon: 'calendar', tone: 'buchungen', title: 'Geplante Buchungen', desc: s.scheduled.length ? s.scheduled.length + ' Vorlagen' : 'Miete, Abos, Daueraufträge', value: due.length ? `<span class="badge">${due.length} fällig</span>` : '', act: 'goto-scheduled' })}
@@ -45,7 +46,7 @@ export function renderMore(root) {
     <h2 class="sec">Von YNAB umsteigen</h2>
     <div class="card"><p class="muted">Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.</p>
       <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
-    <p class="muted center">Budget · Version 3.19 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.20 · ${s.transactions.length} Buchungen</p></div>`;
 }
 
 function changeLogHtml() {
@@ -82,12 +83,13 @@ export function renderSettings(root) {
     </div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 3.19 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.20 · ${s.transactions.length} Buchungen</p></div>`;
   root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
   root.querySelector('#showage').addEventListener('change', (e) => store.mutate((st) => { st.settings.showAge = e.target.checked; }));
   store.getSnapshot().then((p) => { const b = root.querySelector('#restore-btn'); if (b && p) { b.hidden = false; b.title = 'Stand vom ' + fmtTime(p.savedAt) + ' (' + p.reason + ')'; } });}
 
 actions['goto-categories'] = () => nav.go('#kategorien');
+actions['goto-tx'] = () => nav.go('#buchungen');
 actions['goto-settings'] = () => nav.go('#einstellungen');
 actions['ynab-import'] = async () => { const { openYnabImport } = await import('./ui-import.js'); if (await openYnabImport()) rerender.fn(); };
 actions['c-goal'] = (el) => openGoalDialog(el.dataset.id);
