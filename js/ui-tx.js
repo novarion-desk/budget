@@ -8,18 +8,21 @@ import { addMonthsToDate, monthDiff, currentMonth, addMonths } from './format.js
 import { actions, money, moneyCls, categoryOptions, accountOptions, listRow } from './ui-common.js';
 
 // ---------------------------------------------------------------- Liste
-export const filter = { q: '', month: '', categoryId: '', accountId: '', type: '', limit: 100 };
+export const filter = { q: '', month: '', categoryId: '', accountId: '', type: '', limit: 100, from: '', to: '', ids: null, label: '' };
 
 export function filterTxns(s, f) {
   const q = (f.q || '').trim().toLowerCase();
   const list = s.transactions.filter((t) => {
     if (f.accountId && t.accountId !== f.accountId) return false;
     if (f.month && monthOf(t.date) !== f.month) return false;
+    if (f.from && t.date < f.from) return false;
+    if (f.to && t.date > f.to) return false;
     if (f.type === 'out' && !(t.amount < 0 && !t.transferTxnId)) return false;
     if (f.type === 'in' && !(t.amount > 0 && !t.transferTxnId)) return false;
     if (f.type === 'transfer' && !t.transferTxnId) return false;
     if (f.type === 'pending' && !(f.today && t.date > f.today)) return false;
     if (f.categoryId && !(t.categoryId === f.categoryId || (t.splits || []).some((p) => p.categoryId === f.categoryId))) return false;
+    if (f.ids && f.ids.length && !(f.ids.includes(t.categoryId) || (t.splits || []).some((p) => f.ids.includes(p.categoryId)))) return false;
     if (q) {
       const cats = (t.splits || []).map((p) => categoryName(s, p.categoryId)).join(' ');
       const hay = (t.payee + ' ' + t.memo + ' ' + categoryName(s, t.categoryId) + ' ' + cats + ' ' + getAccount(s, t.accountId)?.name + ' ' + amountToInput(Math.abs(t.amount)) + ' ' + formatDate(t.date)).toLowerCase();
@@ -69,17 +72,17 @@ export function bindTxBrowser(root, { fixedAccount = '' } = {}) {
   const upd = () => {
     const f = { ...filter, accountId: fixedAccount || filter.accountId, today: todayISO() }, s = store.get();
     $('#txlist', root).innerHTML = txListHtml(s, f, { showAccount: !fixedAccount });
-    const active = filter.q || filter.month || filter.categoryId || filter.type || (!fixedAccount && filter.accountId);
+    const active = filter.q || filter.month || filter.categoryId || filter.type || filter.from || filter.to || (filter.ids && filter.ids.length) || (!fixedAccount && filter.accountId);
     const list = active ? filterTxns(s, f) : [];
     const sum = list.reduce((n, t) => n + (t.transferTxnId ? 0 : t.amount), 0);
     const el = $('#fsum', root);
-    if (el) el.innerHTML = active ? `${list.length} Treffer · Summe CHF ${money(sum)} <button class="btn small" id="f-reset">Filter zurücksetzen</button>` : '';
+    if (el) el.innerHTML = active ? `${filter.label ? esc(filter.label) + ' · ' : ''}${list.length} Treffer · Summe CHF ${money(sum)} <button class="btn small" id="f-reset">Filter zurücksetzen</button>` : '';
   };
   const on = (id, key, ev = 'input') => { const el = $(id, root); if (el) el.addEventListener(ev, () => { filter[key] = el.value; filter.limit = 100; upd(); }); };
-  on('#f-q', 'q'); on('#f-month', 'month', 'change'); on('#f-cat', 'categoryId', 'change'); on('#f-acc', 'accountId', 'change'); on('#f-type', 'type', 'change');
+  on('#f-q', 'q'); on('#f-month', 'month', 'change'); on('#f-cat', 'categoryId', 'change'); $('#f-cat', root)?.addEventListener('change', () => { filter.ids = null; filter.label = ''; }); on('#f-acc', 'accountId', 'change'); on('#f-type', 'type', 'change');
   root.addEventListener('click', (e) => {
     if (e.target.id !== 'f-reset') return;
-    Object.assign(filter, { q: '', month: '', categoryId: '', accountId: '', type: '', limit: 100 });
+    Object.assign(filter, { q: '', month: '', categoryId: '', accountId: '', type: '', limit: 100, from: '', to: '', ids: null, label: '' });
     ['#f-q', '#f-month', '#f-cat', '#f-acc', '#f-type'].forEach((id) => { const x = $(id, root); if (x) x.value = ''; });
     upd();
   });

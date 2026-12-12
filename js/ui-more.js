@@ -1,4 +1,5 @@
 // «Mehr»: Sicherung, Export/Import, Kategorienverwaltung, Demo-Daten.
+import { filter } from './ui-tx.js';
 import { esc, modal, toast, confirmDialog, choiceDialog, promptDialog, download, pickTextFile } from './dom.js';
 import * as store from './store.js';
 import * as sync from './sync.js';
@@ -97,7 +98,7 @@ export function renderSettings(root) {
 actions['lang-de'] = () => setLang('de');
 actions['lang-en'] = () => setLang('en');
 actions['goto-categories'] = () => nav.go('#kategorien');
-actions['goto-tx'] = () => nav.go('#buchungen');
+actions['goto-tx'] = () => { Object.assign(filter, { from: '', to: '', ids: null, label: '' }); nav.go('#buchungen'); };
 actions['goto-settings'] = () => nav.go('#einstellungen');
 actions['ynab-import'] = async () => { const { openYnabImport } = await import('./ui-import.js'); if (await openYnabImport()) rerender.fn(); };
 actions['c-goal'] = (el) => openGoalDialog(el.dataset.id);

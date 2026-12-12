@@ -4,9 +4,10 @@ import { esc } from './dom.js';
 import * as store from './store.js';
 import { PERIODS, periodMonths, trendMonths, spendingByCategory, topWithRest, incomeVsExpenses, netWorthSeries, periodTotals, ageOfMoney } from './reports.js';
 import { totalSeries } from './depots.js';
+import { filter } from './ui-tx.js';
 import { barsH, groupedBars, lineChart } from './charts.js';
 import { formatMonth, addMonths, currentMonth, todayISO, lastDayOfMonth } from './format.js';
-import { actions, money, moneyCls, rerender, pageHead, listRow, icon, emptyHint } from './ui-common.js';
+import { actions, money, moneyCls, rerender, pageHead, listRow, icon, emptyHint, nav } from './ui-common.js';
 
 export const rep = { period: 'quarter', end: currentMonth() };
 const SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
@@ -20,6 +21,7 @@ export function periodLabel(months) {
   return `${shortMonth(a)} ${a.slice(0, 4)} – ${shortMonth(b)} ${b.slice(0, 4)}`;
 }
 
+let shown = null;      // Daten des Kategorie-Diagramms für «Buchungen anzeigen»
 let current = {};      // id -> { svg(width), detail(i), sel }
 let ro = null, lastW = 0;
 
@@ -48,8 +50,9 @@ export function renderReports(root) {
   else {
     current.cat = {
       svg: (w) => barsH(items.map((i) => ({ label: i.name, value: i.amount })), { width: w }),
-      detail: (i) => `<b>${esc(items[i].name)}</b>&nbsp;· CHF ${money(items[i].amount)} · ${Math.round((items[i].amount / spend.total) * 100)} % der Ausgaben${items[i].groupName ? ' · ' + esc(items[i].groupName) : ''}`
+      detail: (i) => `<b>${esc(items[i].name)}</b>&nbsp;· CHF ${money(items[i].amount)} · ${Math.round((items[i].amount / spend.total) * 100)} % der Ausgaben${items[i].groupName ? ' · ' + esc(items[i].groupName) : ''} <button class="btn small" data-act="rep-show" data-i="${i}">Buchungen anzeigen</button>`
     };
+    shown = { items, spendItems: spend.items, from: months[0] + '-01', to: lastDayOfMonth(months[months.length - 1]), label };
     cat = chartBox('cat') + tableHtml(['Kategorie', 'CHF', 'Anteil'], items.map((i) => [esc(i.name), money(i.amount), Math.round((i.amount / spend.total) * 100) + ' %']));
   }
 
@@ -137,3 +140,12 @@ const step = () => PERIODS[rep.period].months;
 actions['rep-prev'] = () => { rep.end = addMonths(rep.end, -step()); rerender.fn(); };
 actions['rep-next'] = () => { rep.end = addMonths(rep.end, step()); rerender.fn(); };
 actions['rep-today'] = () => { rep.end = currentMonth(); rerender.fn(); };
+
+actions['rep-show'] = (el) => {
+  if (!shown) return;
+  const it = shown.items[+el.dataset.i];
+  if (!it) return;
+  const ids = it.rest ? shown.spendItems.filter((x) => !shown.items.some((y) => y.categoryId === x.categoryId)).map((x) => x.categoryId) : [it.categoryId];
+  Object.assign(filter, { q: '', month: '', accountId: '', type: '', categoryId: '', limit: 100, from: shown.from, to: shown.to, ids, label: it.name + ', ' + shown.label });
+  nav.go('#buchungen');
+};

@@ -87,7 +87,7 @@ export function renderAllTx(root) {
 // ---- Aktionen
 actions['open-account'] = (el) => nav.go('#konto/' + el.dataset.id);
 actions['goto-accounts'] = () => nav.go('#konten');
-actions['goto-all'] = () => { filter.accountId = ''; nav.go('#buchungen'); };
+actions['goto-all'] = () => { filter.accountId = ''; Object.assign(filter, { from: '', to: '', ids: null, label: '' }); nav.go('#buchungen'); };
 actions['new-tx'] = (el) => openTxDialog({ accountId: el.dataset.acc, type: 'out' });
 actions['new-transfer'] = (el) => openTxDialog({ accountId: el.dataset.acc, type: 'transfer' });
 actions['add-account'] = () => openAccountDialog();
