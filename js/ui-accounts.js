@@ -1,8 +1,8 @@
 // Konten: Übersicht, Kontoansicht mit Buchungen, Alle Buchungen, Konto anlegen/bearbeiten.
 import { esc, modal, toast, confirmDialog } from './dom.js';
 import * as store from './store.js';
-import { addAccount, updateAccount, addStartBalance, accountBalance, pendingTotal, mainAccount, setMainAccount, getAccount, ACCOUNT_TYPES } from './model.js';
-import { parseAmount, todayISO } from './format.js';
+import { addAccount, updateAccount, addStartBalance, accountBalance, pendingTotal, mainAccount, setMainAccount, getAccount, ACCOUNT_TYPES, setCategoryAccount, accountPlan } from './model.js';
+import { parseAmount, todayISO, currentMonth } from './format.js';
 import { actions, money, moneyCls, emptyHint, typeLabel, nav, rerender, pageHead, listRow } from './ui-common.js';
 import { filter, txBrowserHtml, bindTxBrowser, openTxDialog } from './ui-tx.js';
 
@@ -12,6 +12,42 @@ function accRow(s, a) {
   const isMain = !a.closed && mainAccount(s)?.id === a.id;
   return listRow({ icon: ACC_ICON[a.type] || 'konten', tone: 'konten', title: esc(a.name) + (isMain ? ' <span class="badge-main">★ Hauptkonto</span>' : ''), desc: typeLabel(a.type) + (a.closed ? ' · geschlossen' : '') + (pend ? ' · vorgemerkt ' + money(pend) : ''), value: money(bal), valueCls: moneyCls(bal), act: 'open-account', id: a.id });
 }
+
+/** Abgleich: pro Budget-Konto «ist drauf» gegen «sollte drauf sein». Nur sinnvoll bei mehreren Budget-Konten. */
+function planCardHtml(s) {
+  const open = s.accounts.filter((a) => a.onBudget && !a.closed);
+  if (open.length < 2) return '';
+  const rows = accountPlan(s, currentMonth(), todayISO());
+  const main = mainAccount(s);
+  const body = rows.map((r) => {
+    const a = getAccount(s, r.accountId);
+    const note = Math.abs(r.diff) < 1 ? '<small class="muted">stimmt</small>' : r.diff < 0 ? '<small class="bad">es fehlen CHF ' + money(-r.diff) + '</small>' : '<small class="muted">CHF ' + money(r.diff) + ' mehr als nötig</small>';
+    return `<tr><td>${esc(a.name)}${main && main.id === a.id ? ' <small class="muted">Hauptkonto</small>' : ''}</td><td class="num">${money(r.is)}</td><td class="num">${money(r.should)}</td><td class="num ${moneyCls(r.diff)}">${money(r.diff)}<br>${note}</td></tr>`;
+  }).join('');
+  return `<h2 class="sec">Abgleich der Konten</h2><div class="card"><table class="tbl pm"><thead><tr><th></th><th class="num">Ist drauf</th><th class="num">Sollte drauf sein</th><th class="num">Differenz</th></tr></thead><tbody>${body}</tbody></table>
+    <p class="muted">«Sollte drauf sein» ist die Summe von «Verfügbar» der Kategorien, die von diesem Konto abgehen (plus «Zu verteilen» beim Hauptkonto). Das Standard-Konto stellst du bei jeder Kategorie ein.</p></div>`;
+}
+
+/** Dialog: von welchem Konto gehen Ausgaben dieser Kategorie normalerweise ab? */
+export function openCategoryAccountDialog(catId) {
+  const s = store.get();
+  const c = s.categories.find((x) => x.id === catId);
+  if (!c) return;
+  const open = s.accounts.filter((a) => a.onBudget && !a.closed);
+  const main = mainAccount(s);
+  const html = `<form id="caf" data-autosave novalidate>
+    <label class="f"><span>Konto für «${esc(c.name)}»</span><select name="acc"><option value="">Hauptkonto${main ? ' (' + esc(main.name) + ')' : ''}</option>${open.map((a) => `<option value="${a.id}"${c.accountId === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+    <p class="muted">Wählst du beim Erfassen diese Kategorie, springt das Konto darauf. Beim Abgleich auf der Konten-Seite zählt das Geld dieser Kategorie zu diesem Konto.</p>
+    <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Speichern</button></div></form>`;
+  return modal('Konto der Kategorie', html, (d, close) => {
+    d.querySelector('#caf').addEventListener('submit', (e) => {
+      e.preventDefault();
+      try { store.mutate((st) => setCategoryAccount(st, catId, d.querySelector('[name=acc]').value)); toast('Gespeichert.'); close(true); rerender.fn(); }
+      catch (ex) { toast(ex.message, 'err'); }
+    });
+  });
+}
+actions['c-account'] = (el) => openCategoryAccountDialog(el.dataset.id);
 
 export function renderAccounts(root) {
   const s = store.get();
@@ -24,6 +60,7 @@ export function renderAccounts(root) {
     ${on.length ? `<h2 class="sec">Im Budget <span>CHF ${money(sum(on))}</span></h2><div class="card list">${on.map((a) => accRow(s, a)).join('')}</div>` : ''}
     ${off.length ? `<h2 class="sec">Ausserhalb des Budgets <span>CHF ${money(sum(off))}</span></h2><div class="card list">${off.map((a) => accRow(s, a)).join('')}</div>` : ''}
     ${closed.length ? `<h2 class="sec">Geschlossen</h2><div class="card list">${closed.map((a) => accRow(s, a)).join('')}</div>` : ''}
+    ${planCardHtml(s)}
     ${s.accounts.length ? '<p><button class="btn" data-act="goto-all">Alle Buchungen</button> <button class="btn" data-act="new-transfer">Überweisung erfassen</button></p>' : ''}</div>`;
 }
 
