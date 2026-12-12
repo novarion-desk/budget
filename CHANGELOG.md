@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.23.0 – Prognose «Reicht es bis Monatsende?» (2026-12-12)
+
+- **Budget-Seite (laufender Monat):** Karte «Reicht es bis Monatsende?» mit Ja/Knapp und der erwarteten Reserve auf den Budget-Konten. Pro Kategorie: Verfügbar gegen erwartete Ausgaben bis Monatsende, bei knappen Kategorien «reicht bis ca. 17.12.».
+- Erwartet = noch geplante Buchungen + bei variablen Kategorien das bisherige Tempo. Kategorien mit monatlicher Vorlage oder nur einer Ausgabe im Monat (z. B. Miete) werden nicht hochgerechnet. Tempo wird erst ab dem 5. Tag geschätzt. Cache `budget-v31`.
+
 ## 3.22.0 – KI-Import (2026-12-12)
 
 - **Einstellungen → «Mit KI importieren»** mit zwei Fenstern, ohne Schlüssel (wie im SEK Planer): «Prompt kopieren», in eine KI deiner Wahl einfügen (mit deinen Zahlen), die JSON-Antwort ins Feld einfügen, «Prüfen».

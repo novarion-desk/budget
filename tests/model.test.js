@@ -540,3 +540,30 @@ test('KI-Import: Buchungen prüfen, Duplikate, Übernehmen', async () => {
   assert.equal(s.transactions.length, 3);
   assert.throws(() => m.parseTxImport('{"buchungen": []}', s), /leer/);
 });
+
+test('Prognose: Tempo, fixe Kategorien, offene Termine', async () => {
+  const { forecastMonth } = await import('../js/forecast.js');
+  const { addScheduled } = await import('../js/scheduled.js');
+  const s = emptyState();
+  const acc = addAccount(s, { name: 'Privat', onBudget: true }); const g = addGroup(s, 'Alltag');
+  const essen = addCategory(s, g.id, 'Essen'), miete = addCategory(s, g.id, 'Miete');
+  addStartBalance(s, acc.id, 300000, '2026-12-01');
+  setAssigned(s, '2026-12', essen.id, 30000); setAssigned(s, '2026-12', miete.id, 150000);
+  addTransaction(s, { accountId: acc.id, date: '2026-12-02', payee: 'Migros', categoryId: essen.id, amount: -12000 });
+  addTransaction(s, { accountId: acc.id, date: '2026-12-06', payee: 'Coop', categoryId: essen.id, amount: -8000 });
+  addTransaction(s, { accountId: acc.id, date: '2026-12-01', payee: 'Vermieter', categoryId: miete.id, amount: -150000 });
+  // heute 10.12.: Essen 200 in 10 Tagen -> 20/Tag, 21 Tage übrig = 420 erwartet, verfügbar 100 -> reicht nicht
+  const f = forecastMonth(s, '2026-12-10');
+  const e = f.categories.find((c) => c.id === essen.id);
+  assert.equal(e.available, 10000); assert.equal(e.pace, 42000); assert.equal(e.projectedEnd, 10000 - 42000);
+  assert.equal(e.runOutDay, 15);  // 100 verfügbar bei 20 pro Tag: 5 Tage
+  assert.ok(f.atRisk.some((c) => c.id === essen.id));
+  assert.equal(f.categories.find((c) => c.id === miete.id).pace, 0);   // nur eine Ausgabe im Monat: gilt als fix, keine Hochrechnung
+  // Vorlage für Miete: fix, offener Termin am 28.
+  addScheduled(s, { accountId: acc.id, payee: 'Vermieter', categoryId: miete.id, amount: -150000, frequency: 'monthly', nextDate: '2026-12-28' });
+  const f2 = forecastMonth(s, '2026-12-10');
+  const m2 = f2.categories.find((c) => c.id === miete.id);
+  assert.equal(m2.fixed, true); assert.equal(m2.scheduledLeft, 150000); assert.equal(m2.pace, 0);
+  assert.equal(f2.overall.balance, 300000 - 20000 - 150000);
+  assert.equal(f2.overall.ok, f2.overall.reserve >= 0);
+});
