@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.18.0 – Favoriten-Button, Änderungstexte, Änderungsliste (2026-12-12)
+
+- **Favoriten** sind eigene, gut sichtbare Knöpfe: Betrag eintippen, auf den Favoriten tippen, sofort gespeichert. Ohne Betrag sagt die App, dass zuerst der Betrag nötig ist.
+- **↶ / ↷** zeigen kurz, was zurückgenommen oder wiederholt wurde («Rückgängig: Buchung «Migros» (-23.40) hinzugefügt»).
+- **Einstellungen → Letzte Änderungen**: Liste der letzten Änderungen, jede einzeln rückgängig machbar, ohne die späteren zu verlieren. Die Liste gilt, bis die App neu geladen wird. Cache `budget-v26`.
+
 ## 3.17.0 – Kategorie lernen (2026-12-11)
 
 - **Die App lernt die Kategorie zum Empfänger** aus deinen Buchungen und geplanten Buchungen: gleicher Empfänger (auch «MIGROS ZUERICH 4382» ≈ «Migros»), gleiches Anfangswort («Migros Basel»), die häufigste Kategorie gewinnt, bei Gleichstand die jüngste. Gilt für Ausgaben und für Einnahmen (auch «Lohn»). Unter der Kategorie steht «Vorschlag aus 3 früheren Buchungen». Wählst du selbst eine Kategorie, bleibt sie. Cache `budget-v25`.

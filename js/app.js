@@ -71,8 +71,8 @@ document.addEventListener('click', (e) => {
 window.addEventListener('hashchange', render);
 bindBudgetInputs(view);
 bindSwipe(view);
-actions.undo = () => { if (store.undo()) toast('Rückgängig gemacht.'); else toast('Nichts zum Rückgängigmachen.'); };
-actions.redo = () => { if (store.redo()) toast('Wiederholt.'); else toast('Nichts zu wiederholen.'); };
+actions.undo = () => { const r = store.undo(); if (r) toast('Rückgängig: ' + r); else toast('Nichts zum Rückgängigmachen.'); };
+actions.redo = () => { const r = store.redo(); if (r) toast('Wiederholt: ' + r); else toast('Nichts zu wiederholen.'); };
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z')) && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); actions.redo(); return; }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); actions.undo(); }
