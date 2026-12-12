@@ -332,3 +332,5 @@ pre.sent{white-space:pre-wrap;max-height:200px;overflow:auto;font-size:.7rem}
 @media (min-width:900px){.langsw{left:auto;right:12px}}
 
 @media (max-width:899px){main{padding-top:calc(var(--s3) + 20px)}.langsw{top:max(4px,env(safe-area-inset-top));height:22px}}
+
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}

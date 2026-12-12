@@ -128,6 +128,9 @@ export const EN = {
   'Ja. Nach den erwarteten Ausgaben bleiben auf den Budget-Konten ca.': 'Yes. Expected reserve on the budget accounts: approx.', 'Knapp. Bis Monatsende fehlen ca.': 'Tight. Short by approx.',
   'vorgemerkt': 'pending', '⏳ vorgemerkt': '⏳ pending', 'Überweisung: ': 'Transfer: ', 'Startsaldo': 'Starting balance', 'Bargeld abgehoben': 'Cash withdrawn', 'Restaurant Rössli': 'Restaurant Rössli',
   'Mit ↑ ↓': 'With ↑ ↓', 'Standardkategorien': 'Default categories',
+  'Gesamtübersicht': 'Overview', 'Gesamtvermögen': 'Total assets', 'Depots und Portfolios': 'Portfolios', '+ Depot': '+ Portfolio', 'Depot hinzufügen': 'Add portfolio', 'Depot bearbeiten': 'Edit portfolio',
+  'Bank / Anbieter': 'Bank / provider', '📷 Screenshot mit KI einlesen': '📷 Read screenshot with AI', '+ Position': '+ Position', 'Position': 'Position', 'Anzahl': 'Quantity', 'Wert (CHF)': 'Value (CHF)', 'Gesamtwert (CHF)': 'Total value (CHF)', 'Stand per': 'As of', 'Verlauf': 'History',
+  'Gesamtvermögen (Konten + Depots)': 'Total assets (accounts + portfolios)', 'Depots': 'Portfolios',
   'Mobilität': 'Mobility', 'Wohnen': 'Housing', 'Versicherungen': 'Insurance', 'Steuern': 'Taxes', 'Miete': 'Rent', 'Nebenkosten': 'Utilities', 'Strom': 'Electricity', 'Krankenkasse': 'Health insurance', 'Haftpflicht': 'Liability insurance', 'Hausrat': 'Household insurance',
   'Essen': 'Food', 'Freizeit': 'Leisure', 'Ferien': 'Holidays', 'Auto': 'Car', 'Benzin': 'Fuel', 'Parkplatz': 'Parking', 'ÖV / Auto': 'Public transport / car', 'Kino & Bar': 'Cinema & bar', 'Arzt / Apotheke': 'Doctor / pharmacy', 'Sparen': 'Savings', 'Privat': 'Private'
 };

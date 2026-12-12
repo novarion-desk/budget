@@ -20,6 +20,7 @@ export function diffStates(cur, bak) {
   simple('account', (x) => 'Konto «' + x.name + '»')(cur.accounts, bak.accounts);
   simple('group', (x) => 'Gruppe «' + x.name + '»')(cur.groups, bak.groups);
   simple('category', (x) => 'Kategorie «' + x.name + '»')(cur.categories, bak.categories);
+  simple('depot', (x) => 'Depot «' + x.name + '»')(cur.depots, bak.depots);
   const c = byId(cur.transactions || []), b = byId(bak.transactions || []);
   const txLabel = (s, t) => ({ label: t.date + ' · ' + (t.payee || '(ohne Empfänger)'), detail: (t.amount / 100).toFixed(2) + ' · ' + (acctName(s, t.accountId)) + (t.categoryId ? ' · ' + catName(s, t.categoryId) : '') });
   for (const [id, t] of b) {
@@ -73,6 +74,12 @@ export function applyDiff(cur, bak, keys) {
       } else put(cur[arr], d.id, (bak[arr] || []).find((x) => x.id === d.id));
       n++;
     }
+  }
+  for (const d of items.filter((x) => x.kind === 'depot')) {
+    cur.depots = cur.depots || [];
+    if (d.op === 'remove') cur.depots = cur.depots.filter((x) => x.id !== d.id);
+    else put(cur.depots, d.id, (bak.depots || []).find((x) => x.id === d.id));
+    n++;
   }
   for (const d of items.filter((x) => x.kind === 'tx')) {
     if (d.op === 'remove') {

@@ -4,6 +4,7 @@ import * as store from './store.js';
 import { addAccount, updateAccount, addStartBalance, accountBalance, pendingTotal, mainAccount, setMainAccount, getAccount, ACCOUNT_TYPES, setCategoryAccount, accountPlan } from './model.js';
 import { parseAmount, todayISO, currentMonth } from './format.js';
 import { actions, money, moneyCls, emptyHint, typeLabel, nav, rerender, pageHead, listRow } from './ui-common.js';
+import { depotsCardHtml } from './ui-depots.js';
 import { filter, txBrowserHtml, bindTxBrowser, openTxDialog } from './ui-tx.js';
 
 const ACC_ICON = { checking: 'konten', savings: 'trend', cash: 'wallet' };
@@ -61,6 +62,7 @@ export function renderAccounts(root) {
     ${off.length ? `<h2 class="sec">Ausserhalb des Budgets <span>CHF ${money(sum(off))}</span></h2><div class="card list">${off.map((a) => accRow(s, a)).join('')}</div>` : ''}
     ${closed.length ? `<h2 class="sec">Geschlossen</h2><div class="card list">${closed.map((a) => accRow(s, a)).join('')}</div>` : ''}
     ${planCardHtml(s)}
+    ${s.accounts.length || (s.depots || []).length ? depotsCardHtml(s) : ''}
     ${s.accounts.length ? '<p><button class="btn" data-act="goto-all">Alle Buchungen</button> <button class="btn" data-act="new-transfer">Überweisung erfassen</button> <button class="btn" data-act="bank-import">Kontoauszug importieren</button></p>' : ''}</div>`;
 }
 

@@ -27,6 +27,7 @@ export function emptyState() {
     transactions: [],        // {id, accountId, date, payee, categoryId, memo, amount, splits, transferAccountId, transferTxnId, kind}
     budgets: {},             // {'YYYY-MM': {categoryId: Rappen zugewiesen}}
     scheduled: [],           // geplante Buchungen, siehe scheduled.js
+    depots: [],              // Depots/Portfolios ausserhalb des Budgets, siehe depots.js
     settings: { wizardDone: false, showAge: true, favorites: [], mainAccountId: null }
   };
 }
@@ -37,6 +38,7 @@ export function migrate(doc) {
   s.settings = Object.assign({ wizardDone: false, showAge: true, favorites: [], mainAccountId: null }, s.settings || {});
   if (!Array.isArray(s.settings.favorites)) s.settings.favorites = [];
   s.scheduled = s.scheduled || [];
+  s.depots = Array.isArray(s.depots) ? s.depots : [];
   s.budgets = s.budgets || {};
   s.categories.forEach((c) => { if (!validGoal(c.goal)) c.goal = null; if (!('accountId' in c)) c.accountId = null; });
   s.scheduled = s.scheduled.filter((x) => x && x.id && x.frequency && /^\d{4}-\d{2}-\d{2}$/.test(x.nextDate || ''));

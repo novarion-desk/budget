@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.26.0 – Depots und Gesamtübersicht (2026-12-12)
+
+- **Depots / Portfolios** (Konten-Seite → «+ Depot»): Name, Bank, Positionen (Name, Anzahl, Wert) oder nur ein Gesamtwert von Hand («Stand per» Datum). Jeder gespeicherte Stand wird im Verlauf festgehalten. Depots liegen ausserhalb des Budgets, Wertänderungen verändern «Zu verteilen» nicht.
+- **Screenshot mit KI einlesen**: Bild des Depots wählen, die KI liest Positionen, Anzahl und Wert. Du siehst die Liste zuerst, kannst jede Zeile ändern, gespeichert wird erst mit «Speichern». Zustimmungsfenster vor dem ersten Senden, der Screenshot wird nicht gespeichert.
+- **Gesamtübersicht** auf der Konten-Seite (Konten + Depots) und Bericht **Gesamtvermögen** mit Verlauf pro Monatsende.
+- Daten: neues Feld `depots` im Stand (additiv, Schema bleibt 2). Sicherung, Abgleich und Wiederherstellung kennen Depots. Cache `budget-v35`.
+
 ## 3.25.0 – Englisch (2026-12-12)
 
 - **Sprache DE/EN**: kleiner Schalter oben (links, am Laptop rechts) und unter Einstellungen → Darstellung. Deutsch bleibt Standard, die Wahl wird pro Gerät gespeichert.
