@@ -436,3 +436,20 @@ test('KI Teil 2: Zusammenfassung ohne Empfänger, Filter-Abbildung', () => {
   const f = mapFilter(s, { art: 'ausgaben', kategorie: 'auto', konto: 'Giro', monat: '2026-10', suche: ' x ' });
   assert.deepEqual(f, { q: 'x', month: '2026-10', categoryId: c.id, accountId: acc.id, type: 'out' });
 });
+
+import { suggestCategory, payeeKey } from '../js/model.js';
+test('Kategorie lernen: Empfänger-Schlüssel, Häufigkeit, Wortanfang, Einnahmen', () => {
+  const s = emptyState();
+  const acc = addAccount(s, { name: 'Giro', type: 'checking', onBudget: true });
+  const g = addGroup(s, 'G'); const food = addCategory(s, g.id, 'Lebensmittel'), fun = addCategory(s, g.id, 'Freizeit');
+  const tx = (payee, cat, amount, date) => addTransaction(s, { accountId: acc.id, date, payee, categoryId: cat, amount });
+  tx('Migros', food.id, -1000, '2026-11-01'); tx('MIGROS ZUERICH 4382', food.id, -2000, '2026-11-05'); tx('Migros', fun.id, -500, '2026-11-09');
+  tx('Arbeitgeber AG', PAYCHECK, 600000, '2026-11-25');
+  assert.equal(payeeKey('MIGROS ZÜRICH 4382'), 'migros zurich');
+  const a = suggestCategory(s, 'migros');
+  assert.equal(a.categoryId, food.id);                       // zwei gegen eine, trotz jüngerem Freizeit-Eintrag
+  assert.equal(suggestCategory(s, 'Migros Basel').categoryId, food.id);   // Anfangswort
+  assert.equal(suggestCategory(s, 'Coop'), null);
+  assert.equal(suggestCategory(s, 'Arbeitgeber AG', { type: 'in' }).categoryId, PAYCHECK);
+  assert.equal(suggestCategory(s, 'Arbeitgeber AG', { type: 'out' }), null);
+});

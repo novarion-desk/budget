@@ -567,3 +567,47 @@ export function validateDocument(doc) {
 }
 
 export { addMonths };
+
+// ---------------------------------------------------------------- Kategorie zum Empfänger lernen
+/** Empfänger vergleichbar machen: klein, ohne Akzente, ohne Ziffern und Satzzeichen («MIGROS ZUERICH 4382» ≈ «Migros Zürich»). */
+export const payeeKey = (p) => String(p || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[0-9#*.,;:/\\()_+-]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Kategorie-Vorschlag aus den eigenen Buchungen und Vorlagen. type 'out' (Ausgabe) oder 'in' (Einnahme).
+ * Gleicher Empfänger zählt 3, gleiches Anfangswort (ab 4 Zeichen) oder Wortanfang 2/1. Gewinnt die Kategorie mit der höchsten Summe, bei Gleichstand die jüngste.
+ * Gibt {categoryId, count, exact} oder null zurück.
+ */
+export function suggestCategory(s, payee, { type = 'out' } = {}) {
+  const key = payeeKey(payee);
+  if (key.length < 2) return null;
+  const first = key.split(' ')[0];
+  const score = new Map();
+  let count = 0, exact = false;
+  const rows = [];
+  for (const t of s.transactions) {
+    if (t.transferTxnId || t.splits || !t.categoryId || !t.payee) continue;
+    if (type === 'out' ? !(t.amount < 0 && !isIncome(t.categoryId)) : !(t.amount > 0 && isIncome(t.categoryId))) continue;
+    rows.push({ payee: t.payee, categoryId: t.categoryId, date: t.date });
+  }
+  for (const x of s.scheduled) {
+    if (x.toAccountId || !x.categoryId || !x.payee) continue;
+    if ((type === 'out') === isIncome(x.categoryId)) continue;
+    rows.push({ payee: x.payee, categoryId: x.categoryId, date: x.nextDate || '' });
+  }
+  for (const r of rows) {
+    const k = payeeKey(r.payee); if (!k) continue;
+    let w = 0;
+    if (k === key) w = 3;
+    else if (Math.min(k.length, key.length) >= 3 && (k.startsWith(key + ' ') || key.startsWith(k + ' '))) w = 2;
+    else if (first.length >= 4 && k.split(' ')[0] === first) w = 1;
+    if (!w) continue;
+    if (w === 3) exact = true;
+    count++;
+    const e = score.get(r.categoryId) || { sum: 0, last: '' };
+    e.sum += w; if (r.date > e.last) e.last = r.date;
+    score.set(r.categoryId, e);
+  }
+  let best = null;
+  for (const [id, e] of score) if (!best || e.sum > best.sum || (e.sum === best.sum && e.last > best.last)) best = { id, ...e };
+  return best ? { categoryId: best.id, count, exact } : null;
+}
