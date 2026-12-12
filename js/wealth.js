@@ -105,11 +105,13 @@ export function mapItemResult(r) {
 
 /**
  * Rechner «Was kann ich mir leisten?»: Eigenmittel (abgehakte Posten mit ihrem Betrag) plus Hypothek = möglicher Kaufpreis. Reine Rechnung.
- * sources: [{use, amount (Rappen), pension (Vorsorgegeld: PK, 3. Säule)}], mortgage (Rappen).
+ * sources: [{use, amount (Rappen), pension (Vorsorgegeld: PK, 3. Säule), deduct?, debt? (bestehende Hypothek, wird bei deduct abgezogen)}], mortgage (neue Hypothek, Rappen).
  * Gibt {own, hardOwn (ohne Vorsorgegelder), mortgage, price, ltv (% Belehnung), maxMortgage80, warnings}. Faustregeln der Banken: Hypothek höchstens 80 %, mindestens 10 % hartes Eigenkapital.
  */
 export function houseCalc({ sources = [], mortgage = 0 } = {}) {
-  const used = sources.filter((x) => x.use && x.amount > 0);
+  // Haus: mit «Hypothek abziehen» zählt Wert minus bestehende Hypothek (nicht unter 0)
+  const net = (x) => Math.max(0, (x.amount || 0) - (x.deduct ? (x.debt || 0) : 0));
+  const used = sources.filter((x) => x.use).map((x) => ({ ...x, amount: net(x) })).filter((x) => x.amount > 0);
   const own = used.reduce((n, x) => n + x.amount, 0);
   const hardOwn = used.filter((x) => !x.pension).reduce((n, x) => n + x.amount, 0);
   const m = Math.max(0, Math.round(mortgage || 0));

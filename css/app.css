@@ -352,3 +352,4 @@ pre.sent{white-space:pre-wrap;max-height:200px;overflow:auto;font-size:.7rem}
 
 .hcres{display:flex;flex-direction:column;gap:var(--s3)}.hcp{margin:0;display:flex;flex-direction:column}.hcp b{font-size:1.6rem}
 #hc-rows .avr input[name=v]{width:8.5em}
+#hc-rows .avr{flex-wrap:wrap}#hc-rows .hcd{flex-basis:100%;order:5}#hc-rows .avr [name=d]{order:6;width:8.5em}#hc-rows .hcn{order:7;flex:1}

@@ -883,3 +883,11 @@ test('Hausrechner: Eigenmittel plus Hypothek, Belehnung, Warnungen', async () =>
   assert.ok(h.warnings.some((x) => /10 %/.test(x)));
   assert.equal(W.houseCalc({}).price, 0);
 });
+
+test('Hausrechner: Hypothek vom Hauswert abziehen', async () => {
+  const W = await import('../js/wealth.js');
+  const r = W.houseCalc({ sources: [{ use: true, amount: 100000000, deduct: true, debt: 60000000 }], mortgage: 0 });
+  assert.equal(r.own, 40000000);
+  assert.equal(W.houseCalc({ sources: [{ use: true, amount: 100000000, deduct: false, debt: 60000000 }] }).own, 100000000);
+  assert.equal(W.houseCalc({ sources: [{ use: true, amount: 50000000, deduct: true, debt: 60000000 }] }).own, 0);
+});
