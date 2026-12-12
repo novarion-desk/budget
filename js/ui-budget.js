@@ -1,7 +1,7 @@
 // Budget-Ansicht: Zu verteilen, Monatstabelle (Zugewiesen / Aktivität / Verfügbar), Geld verschieben.
 import { esc, modal, toast, choiceDialog, promptDialog, $, $$ } from './dom.js';
 import * as store from './store.js';
-import { addCategory, monthView, setAssigned, setAssignedScoped, applyRecurring, recurringPending, moveMoney, getCategory, previousMonthRows, applyPreviousMonth, addGroup } from './model.js';
+import { addCategory, monthView, setAssigned, setAssignedScoped, applyRecurring, recurringPending, moveMoney, previewSetAvailable, setAvailable, getCategory, previousMonthRows, applyPreviousMonth, addGroup } from './model.js';
 import { formatMonth, addMonths, currentMonth, parseAmount, amountToInput, lastDayOfMonth } from './format.js';
 import { actions, money, moneyCls, categoryOptions, reconcileReminderHtml, backupReminderHtml, emptyHint, focusNext, rerender, nav, pageHead, icon } from './ui-common.js';
 import { ageOfMoney } from './reports.js';
@@ -21,12 +21,12 @@ function forecastHtml(s, m) {
   const f = forecastMonth(s, todayISO());
   if (!f.categories.length) return '';
   const o = f.overall, d = (n) => String(n).padStart(2, '0');
-  const verdict = o.ok ? `Ja. Nach den erwarteten Ausgaben bleiben auf den Budget-Konten ca. <b>CHF ${money(o.reserve)}</b>.` : `Knapp. Bis Monatsende fehlen ca. <b>CHF ${money(-o.reserve)}</b>.`;
+  const verdict = o.ok ? `Ja, es bleiben ca. CHF ${money(o.reserve)}` : `Knapp, es fehlen ca. CHF ${money(-o.reserve)}`;
   const risk = f.atRisk.slice(0, 5).map((c) => `<li><b>${esc(c.name)}</b>: ${c.runOutDay ? `reicht bis ca. ${d(c.runOutDay)}.${m.slice(5, 7)}.` : 'Termine übersteigen das Budget'}, am Monatsende CHF ${money(c.projectedEnd)}</li>`).join('');
   const rows = f.categories.map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${money(c.available)}</td><td class="num">${money(c.expected)}</td><td class="num ${moneyCls(c.projectedEnd)}">${money(c.projectedEnd)}</td></tr>`).join('');
-  return `<div class="card fc ${o.ok ? 'ok' : 'bad'}"><b>Reicht es bis Monatsende?</b><p>${verdict}</p>${risk ? `<ul class="fcl">${risk}</ul>` : ''}
-    <details><summary class="muted">Alle Kategorien (${f.daysLeft} Tage übrig)</summary><table class="tbl pm"><thead><tr><th></th><th class="num">Verfügbar</th><th class="num">Erwartet</th><th class="num">Am Ende</th></tr></thead><tbody>${rows}</tbody></table></details>
-    <small class="muted">Schätzung: bisheriges Tempo bei variablen Kategorien plus noch geplante Buchungen.</small></div>`;
+  return `<details class="fc fc1 ${o.ok ? 'ok' : 'bad'}"><summary><b>Reicht es bis Monatsende?</b> ${verdict}</summary>${risk ? `<ul class="fcl">${risk}</ul>` : ''}
+    <p class="muted">${f.daysLeft} Tage übrig</p><table class="tbl pm"><thead><tr><th></th><th class="num">Verfügbar</th><th class="num">Erwartet</th><th class="num">Am Ende</th></tr></thead><tbody>${rows}</tbody></table>
+    <small class="muted">Schätzung: bisheriges Tempo bei variablen Kategorien plus noch geplante Buchungen.</small></details>`;
 }
 
 function rtaBox(v) {
@@ -67,7 +67,7 @@ export function renderBudget(root) {
         <button class="cname" data-act="sel-cat" data-id="${c.id}" title="Buchungen dieser Kategorie anzeigen">${esc(c.name)}${c.hidden ? ' <small>(ausgeblendet)</small>' : ''}${ac ? `<span class="mact">Aktivität ${money(ac)}</span>` : ''}</button>
         <input class="amt" inputmode="decimal" data-fk="${pre}a-${c.id}" data-cat="${c.id}" aria-label="Zugewiesen ${esc(c.name)}" value="${a ? esc(amountToInput(a)) : ''}" placeholder="0.00">
         <span class="act ${moneyCls(ac)}" data-label="Aktivität">${ac ? money(ac) : '–'}</span>
-        <button class="avail ${over ? 'neg' : av > 0 ? 'pos' : 'zero'}" data-act="move" data-id="${c.id}" data-label="Verfügbar" aria-label="Geld verschieben ${esc(c.name)}">${money(av)}</button>
+        <button class="avail ${over ? 'neg' : av > 0 ? 'pos' : 'zero'}" data-act="move" data-id="${c.id}" data-label="Verfügbar" aria-label="Verfügbar ändern ${esc(c.name)}">${money(av)}</button>
         ${c.goal && !c.hidden ? goalRowHtml({ ...goalStatus(s, m, c.id, v), category: c }) : ''}</div>`;
   };
   const favs = (s.settings.favorites || []).map((id) => getCategory(s, id)).filter((c) => c && !c.hidden);
@@ -85,7 +85,7 @@ export function renderBudget(root) {
         <button class="cname" data-act="sel-cat" data-id="${c.id}" title="Buchungen dieser Kategorie anzeigen">${esc(c.name)}${c.hidden ? ' <small>(ausgeblendet)</small>' : ''}${ac ? `<span class="mact">Aktivität ${money(ac)}</span>` : ''}</button>
         <input class="amt" inputmode="decimal" data-fk="a-${c.id}" data-cat="${c.id}" aria-label="Zugewiesen ${esc(c.name)}" value="${a ? esc(amountToInput(a)) : ''}" placeholder="0.00">
         <span class="act ${moneyCls(ac)}" data-label="Aktivität">${ac ? money(ac) : '–'}</span>
-        <button class="avail ${over ? 'neg' : av > 0 ? 'pos' : 'zero'}" data-act="move" data-id="${c.id}" data-label="Verfügbar" aria-label="Geld verschieben ${esc(c.name)}">${money(av)}</button>
+        <button class="avail ${over ? 'neg' : av > 0 ? 'pos' : 'zero'}" data-act="move" data-id="${c.id}" data-label="Verfügbar" aria-label="Verfügbar ändern ${esc(c.name)}">${money(av)}</button>
         ${c.goal && !c.hidden ? goalRowHtml({ ...goalStatus(s, m, c.id, v), category: c }) : ''}</div>`;
     }).join('');
     tAsg += ga; tAct += gc; tAv += gv;
@@ -104,7 +104,7 @@ export function renderBudget(root) {
       ${due.length ? `<button class="banner" data-act="open-due">${due.length === 1 ? '1 geplante Buchung ist' : due.length + ' geplante Buchungen sind'} fällig. Jetzt prüfen</button>` : ''}
       ${rtaBox(v)}
       ${ageChip(s, m)}
-      ${backupReminderHtml(s)}${reconcileReminderHtml(s)}${forecastHtml(s, m)}
+      ${backupReminderHtml(s)}${reconcileReminderHtml(s)}
       ${goalSummaryHtml(gsum, m)}
       ${sel ? `<div class="selbar card"><b>${esc(sel.name)}</b><span class="tools">
         <button class="btn small" data-act="c-rename" data-id="${sel.id}">Umbenennen</button>
@@ -118,9 +118,10 @@ export function renderBudget(root) {
         ${rows || '<div class="empty small"><p>Keine Kategorien. Unter Mehr → Kategorien anlegen.</p></div>'}
         <div class="tfoot" role="row"><b>Total</b><span>${money(tAsg)}</span><span>${money(tAct)}</span><span>${money(tAv)}</span></div>
       </div>
+      ${forecastHtml(s, m)}
       <p><button class="btn small" data-act="add-group-budget">+ Gruppe hinzufügen</button> <button class="btn small" data-act="add-cat-budget">+ Kategorie hinzufügen</button> <button class="btn small" data-act="goto-categories">Alle Kategorien verwalten</button></p>
       <button class="btn mobile-only" data-act="to-list">Buchungen ${formatMonth(m)} anzeigen</button>
-      <p class="hint">Tipp: In «Zugewiesen» tippen und den Betrag eingeben. Mit ↑ ↓ oder Enter springst du zur nächsten Zeile. Ein Tipp auf «Verfügbar» verschiebt Geld zwischen Kategorien. Ein Minus bleibt im Folgemonat bestehen. Sparziele setzt du unter Mehr → Kategorien (🎯) oder mit einem Tipp auf den Balken.</p>
+      <p class="hint">Tipp: In «Zugewiesen» tippen und den Betrag eingeben. Mit ↑ ↓ oder Enter springst du zur nächsten Zeile. Ein Tipp auf «Verfügbar» ändert den Betrag (die Zuteilung dieses Monats passt sich an) oder verschiebt Geld zwischen Kategorien. Ein Minus bleibt im Folgemonat bestehen. Sparziele setzt du unter Mehr → Kategorien (🎯) oder mit einem Tipp auf den Balken.</p>
     </section>
     <aside class="pane txs"><div class="pane-h"><h2>Buchungen ${formatMonth(m)}${sel ? ' · ' + esc(sel.name) : ''}</h2>${sel ? '<button class="btn small" data-act="sel-cat" data-id="">Alle</button>' : ''}</div>${txs}</aside>
   </div>`;
@@ -203,7 +204,40 @@ actions['avg-budget'] = async () => {
   }, { wide: true });
 };
 actions.wizard = () => import('./wizard.js').then((w) => w.openWizard());
-actions.move = (el) => openMoveDialog(el.dataset.id);
+actions.move = (el) => openAvailDialog(el.dataset.id);
+
+/** Tipp auf «Verfügbar»: neuen Betrag eintippen. Die Zuteilung des Monats ändert sich um die Differenz, keine Buchung. */
+export async function openAvailDialog(catId) {
+  const s = store.get(), m = view.month, c = getCategory(s, catId);
+  const av = monthView(s, m).available[catId] || 0;
+  const html = `<form id="av1" data-autosave novalidate>
+    <p class="muted">Aktuell verfügbar: CHF ${money(av)}. Die App passt die Zuteilung im ${formatMonth(m)} um die Differenz an. «Zu verteilen» ändert sich um denselben Betrag. Kontostände bleiben gleich, es entsteht keine Buchung.</p>
+    <label class="f"><span>Neu verfügbar (CHF)</span><input name="v" inputmode="decimal" autofocus value="${esc(amountToInput(av))}"></label>
+    <p class="err" id="av1err" hidden></p>
+    <p class="hint">Stimmt das Gesamtgeld nicht mit der Bank überein? Dann nicht hier, sondern beim Konto «Kontostand korrigieren». <a href="#konten" data-close>Zu den Konten</a></p>
+    <div class="actions"><button type="button" class="btn" id="av1mv">Geld verschieben</button><span class="grow"></span><button class="btn primary" type="submit">Speichern</button></div></form>`;
+  const r = await modal(c.name + ': Verfügbar ändern', html, (d, close) => {
+    const f = d.querySelector('#av1');
+    d.querySelector('#av1mv').addEventListener('click', () => close('move'));
+    d.querySelector('[data-close]').addEventListener('click', () => close('konten'));
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const n = parseAmount(f.elements.v.value);
+      if (n == null) { const p = d.querySelector('#av1err'); p.textContent = 'Ungültiger Betrag. Beispiel: 250 oder 1\'234.50'; p.hidden = false; return; }
+      close({ n });
+    });
+  });
+  if (r === 'move') return openMoveDialog(catId);
+  if (r === 'konten') return nav.go('#konten');
+  if (!r || r.n == null) return;
+  const pv = previewSetAvailable(store.get(), m, catId, r.n);
+  if (!pv.diff) return;
+  if (pv.toAssignAfter < 0) {
+    const go = await choiceDialog('Zu wenig zum Verteilen', `«Zu verteilen» reicht nicht: Es würde auf CHF ${money(pv.toAssignAfter)} sinken (Minus). Trotzdem ändern?`, [{ value: 'ok', label: 'Trotzdem ändern', kind: 'danger' }, { value: '', label: 'Abbrechen', kind: 'primary' }]);
+    if (go !== 'ok') return;
+  }
+  try { store.mutate((st) => setAvailable(st, m, catId, r.n)); toast(`${c.name}: verfügbar CHF ${money(r.n)}.`, '', { label: 'Rückgängig', fn: () => store.undo() }); } catch (e) { toast(e.message, 'err'); }
+}
 
 /** Nach der Eingabe eines Betrags: nur dieser Monat oder für alle kommenden Monate? */
 async function chooseScope(catId, cents, inp) {

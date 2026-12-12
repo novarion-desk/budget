@@ -354,3 +354,5 @@ pre.sent{white-space:pre-wrap;max-height:200px;overflow:auto;font-size:.7rem}
 #hc-rows .avr input[name=v]{width:8.5em}
 #hc-rows .avr{flex-wrap:wrap}#hc-rows .hcd{flex-basis:100%;order:5}#hc-rows .avr [name=d]{order:6;width:8.5em}#hc-rows .hcn{order:7;flex:1}
 .aitbl select.mode{min-width:10em;width:100%;margin-top:4px}.aitbl td:first-child{min-width:11em}
+
+.fc1{border-left:4px solid var(--ok);padding:var(--s2) var(--s3);margin:var(--s3) 0;font-size:var(--fs-s);background:var(--card);border-radius:var(--r-card)}.fc1.bad{border-left-color:var(--bad)}.fc1 summary{cursor:pointer;line-height:1.4}.fc1 summary b{font-weight:600}.fc1[open]{padding-bottom:var(--s3)}

@@ -52,7 +52,7 @@ export function renderMore(root) {
     <h2 class="sec">Von YNAB umsteigen</h2>
     <div class="card"><p class="muted">Einmaliger Import aus «Export Plan» (Plan- und Register-Datei). Mit Vorschau und Kontrolle, nichts wird still überschrieben.</p>
       <div class="actions wrap"><button class="btn" data-act="ynab-import">YNAB-Import …</button></div></div>
-    <p class="muted center">Budget · Version 3.43 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.44 · ${s.transactions.length} Buchungen</p></div>`;
 }
 
 function changeLogHtml() {
@@ -97,7 +97,7 @@ export function renderSettings(root) {
     </div>
     <h2 class="sec">Daten</h2>
     <div class="card"><div class="actions wrap"><button class="btn" data-act="demo">Demo-Daten laden</button><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
-    <p class="muted center">Budget · Version 3.43 · ${s.transactions.length} Buchungen</p></div>`;
+    <p class="muted center">Budget · Version 3.44 · ${s.transactions.length} Buchungen</p></div>`;
   root.querySelectorAll('input[name=theme]').forEach((i) => i.addEventListener('change', () => setTheme(i.value)));
   root.querySelector('#rcmonths').addEventListener('change', (e) => store.mutate((st) => { st.settings.reconcileMonths = +e.target.value; st.settings.reconcileSnooze = ''; }));
   bindBackupCard(root);
