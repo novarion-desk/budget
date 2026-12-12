@@ -16,11 +16,30 @@ export function setKey(key, model) {
 }
 
 /** Anfrage an Gemini. parts: [{text}] oder [{inline_data:{mime_type,data}}]. Mit schema kommt geparstes JSON zurück, sonst Text. */
-export async function generate(parts, { schema = null, system = '', signal } = {}) {
+// Schnelle Aufgaben (Buchung auslesen, Suche) brauchen kein langes Nachdenken. Je nach Modell heisst die Einstellung anders:
+// zuerst thinkingLevel «minimal» (Gemini 3), dann thinkingBudget 0 (Gemini 2.5), sonst ohne. Die erste, die geht, wird gemerkt.
+const THINK_VARIANTS = [{ thinkingLevel: 'minimal' }, { thinkingBudget: 0 }, null];
+let thinkIdx = 0;
+export const _resetThink = () => { thinkIdx = 0; };
+
+export async function generate(parts, opts = {}) {
+  if (!opts.fast) return generateOnce(parts, opts, null);
+  for (;;) {
+    try { return await generateOnce(parts, opts, THINK_VARIANTS[thinkIdx]); }
+    catch (e) {
+      if (e.thinking && thinkIdx < THINK_VARIANTS.length - 1) { thinkIdx++; continue; }
+      throw e;
+    }
+  }
+}
+
+async function generateOnce(parts, { schema = null, system = '', signal, maxTokens = 0 } = {}, think = null) {
   const key = getKey();
   if (!key) throw new Error('Kein KI-Schlüssel gespeichert. Bitte unter Mehr → KI-Assistent eingeben.');
   const body = { contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.2 } };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
+  if (think) body.generationConfig.thinkingConfig = think;
+  if (maxTokens && think) body.generationConfig.maxOutputTokens = maxTokens;
   if (schema) { body.generationConfig.responseMimeType = 'application/json'; body.generationConfig.responseSchema = schema; }
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 60000);
@@ -34,6 +53,7 @@ export async function generate(parts, { schema = null, system = '', signal } = {
   if (!r.ok) {
     let msg = '';
     try { msg = (await r.json()).error?.message || ''; } catch {}
+    if (think && r.status === 400 && /think/i.test(msg)) { const er = new Error('thinking'); er.thinking = true; throw er; }
     if (r.status === 400 && /api key/i.test(msg)) throw new Error('Der KI-Schlüssel wird nicht akzeptiert. Bitte prüfen.');
     if (r.status === 403) throw new Error('Der KI-Schlüssel hat keine Berechtigung (' + (msg || '403') + ').');
     if (r.status === 404) throw new Error('Das KI-Modell «' + getModel() + '» gibt es nicht. Unter Mehr → KI-Assistent ein anderes Modell eintragen.');
@@ -97,7 +117,7 @@ export function mapResult(s, r, today) {
 export async function parseTransaction(s, { text = '', image = null, today }) {
   const parts = [{ text: (text ? 'Text: ' + text : 'Siehe Bild.') }];
   if (image) parts.push({ inline_data: { mime_type: image.mime, data: image.data } });
-  const r = await generate(parts, { schema: TX_SCHEMA, system: buildPrompt(s, today) });
+  const r = await generate(parts, { schema: TX_SCHEMA, system: buildPrompt(s, today), fast: true, maxTokens: 400 });
   const m = mapResult(s, r, today);
   if (!m.amount) throw new Error('Die KI hat keinen Betrag gefunden. Bitte Text oder Foto prüfen.');
   return m;
@@ -167,6 +187,6 @@ export function mapFilter(s, r) {
   return { q: String(r.suche || '').trim(), month: /^\d{4}-\d{2}$/.test(r.monat || '') ? r.monat : '', categoryId: cat ? cat.id : '', accountId: acc ? acc.id : '', type };
 }
 export async function parseFilter(s, text, today) {
-  const r = await generate([{ text }], { schema: FILTER_SCHEMA, system: filterPrompt(s, today) });
+  const r = await generate([{ text }], { schema: FILTER_SCHEMA, system: filterPrompt(s, today), fast: true, maxTokens: 500 });
   return mapFilter(s, r);
 }

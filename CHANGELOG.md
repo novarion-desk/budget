@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.19.0 – KI-Erfassung schneller (2026-12-12)
+
+- **«Mit KI ausfüllen» ist deutlich schneller**: Die App stellt das lange Nachdenken des Modells ab (je nach Modell `thinkingLevel minimal` oder `thinkingBudget 0`, sonst wie bisher), begrenzt die Antwortlänge, und Fotos werden auf 1024 px verkleinert (vorher 1600 px). Das gilt auch für die KI-Suche.
+- Beim Auslesen läuft ein Balken mit Sekundenzähler, danach steht «Erkannt in x.x s». Cache `budget-v27`.
+
 ## 3.18.0 – Favoriten-Button, Änderungstexte, Änderungsliste (2026-12-12)
 
 - **Favoriten** sind eigene, gut sichtbare Knöpfe: Betrag eintippen, auf den Favoriten tippen, sofort gespeichert. Ohne Betrag sagt die App, dass zuerst der Betrag nötig ist.
