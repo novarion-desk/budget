@@ -10,13 +10,24 @@ export const hasKey = () => !!getKey();
 export function setKey(k) { const l = ls(); if (!l) return; if (k && k.trim()) l.setItem(K_KEY, k.trim()); else l.removeItem(K_KEY); }
 
 /** Adresse des Vermittlers (Cloudflare-Worker, siehe worker/). Leer = direkt zu eodhd.com (der Browser blockiert das meist: CORS). */
-export const getWorker = () => (ls() && ls().getItem(K_WORKER)) || '';
-export function setWorker(u) {
-  const l = ls(); if (!l) return;
+let workerFromState = () => '';
+/** Die Worker-Adresse liegt auch im Haushalt-Stand (settings.eodWorker), damit sie auf allen Geräten gilt. Der Schlüssel nie. */
+export const useWorkerProvider = (fn) => { workerFromState = typeof fn === 'function' ? fn : () => ''; };
+export const getWorker = () => String(workerFromState() || '').trim() || (ls() && ls().getItem(K_WORKER)) || '';
+const normWorker = (u) => {
   const v = String(u || '').trim().replace(/\/+$/, '');
-  if (!v) { l.removeItem(K_WORKER); return; }
-  if (!/^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._~\/-]*)?$/.test(v)) throw new Error('Die Worker-Adresse muss mit https:// beginnen.');
-  l.setItem(K_WORKER, v);
+  if (v && !/^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._~\/-]*)?$/.test(v)) throw new Error('Die Worker-Adresse muss mit https:// beginnen.');
+  return v;
+};
+export function setWorker(u) {
+  const v = normWorker(u);
+  const l = ls(); if (!l) return;
+  if (!v) l.removeItem(K_WORKER); else l.setItem(K_WORKER, v);
+}
+/** Adresse (nie den Schlüssel) in den Haushalt-Stand schreiben, damit sie mit synchronisiert wird. `store` hat mutate(fn). */
+export function saveSharedWorker(u, store) {
+  const v = normWorker(u);
+  store.mutate((st) => { st.settings = st.settings || {}; if (v) st.settings.eodWorker = v; else delete st.settings.eodWorker; });
 }
 
 async function call(path, params = {}) {

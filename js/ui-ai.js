@@ -5,6 +5,7 @@ import { todayISO, addMonths, formatMonth } from './format.js';
 import * as store from './store.js';
 import * as ai from './ai.js';
 import * as eod from './eodhd.js';
+eod.useWorkerProvider(() => (store.get().settings || {}).eodWorker || '');
 
 const OK = 'budget.ai.consent';
 
@@ -33,7 +34,7 @@ actions['eod-key'] = async () => {
     <div class="actions"><span class="grow"></span><button class="btn primary" type="submit">Speichern</button></div></form>`,
     (d, close) => d.querySelector('#eodk').addEventListener('submit', (e) => {
       e.preventDefault();
-      try { eod.setWorker(e.target.w.value); } catch (x) { const p = d.querySelector('#eodkerr'); p.textContent = x.message; p.hidden = false; return; }
+      try { eod.setWorker(e.target.w.value); eod.saveSharedWorker(e.target.w.value, store); } catch (x) { const p = d.querySelector('#eodkerr'); p.textContent = x.message; p.hidden = false; return; }
       close({ k: e.target.k.value.trim() });
     }));
   if (!r) return;

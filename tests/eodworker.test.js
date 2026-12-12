@@ -116,3 +116,22 @@ test('Namenssuche über den Worker und Kurse für bestätigten Ticker ohne ISIN'
   globalThis.fetch = async () => new Response('Pfad nicht erlaubt.', { status: 404 });
   await assert.rejects(() => eod.searchByName('Roche Holding', ''), /veraltet/);
 });
+
+test('Worker-Adresse im Haushalt-Stand: gilt auf allen Geräten, der Schlüssel nie', async () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  const eod = await import('../js/eodhd.js');
+  eod.setWorker(''); eod.setKey('geheimerschluessel1');
+  const state = { settings: {} };
+  eod.useWorkerProvider(() => state.settings.eodWorker || '');
+  assert.equal(eod.getWorker(), '');
+  eod.saveSharedWorker(' https://eodhd-proxy.me.workers.dev/ ', { mutate: (fn) => fn(state) });
+  assert.equal(state.settings.eodWorker, 'https://eodhd-proxy.me.workers.dev');
+  assert.equal(eod.getWorker(), 'https://eodhd-proxy.me.workers.dev');          // z. B. auf dem Handy, ohne lokale Eingabe
+  assert.ok(!JSON.stringify(state).includes('geheimerschluessel1'));              // Schlüssel nie im Stand (Sync, Sicherung, Export)
+  assert.throws(() => eod.saveSharedWorker('http://unsicher.example', { mutate: (fn) => fn(state) }), /https/);
+  assert.equal(state.settings.eodWorker, 'https://eodhd-proxy.me.workers.dev');   // ungültig ändert nichts
+  eod.saveSharedWorker('', { mutate: (fn) => fn(state) });
+  assert.equal('eodWorker' in state.settings, false);
+  eod.useWorkerProvider(null);
+});
