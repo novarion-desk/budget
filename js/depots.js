@@ -40,6 +40,11 @@ export function setDepotValue(s, id, value, date) {
   d.value = value; note(d, date, value);
   return d;
 }
+/** Wert einer Position in Rappen = Anzahl × Kurs pro Stück (Rappen). null, wenn Anzahl oder Kurs fehlen. */
+export function posValue(qty, price) {
+  const q = Number(qty), p = Number(price);
+  return q > 0 && p > 0 ? Math.round(q * p) : null;
+}
 const clean = (x) => String(x == null ? '' : x).trim();
 /** Anlageklassen (optionales Feld position.assetClass; ohne Eintrag schlägt die App aus dem Namen eine vor). */
 export const CLASSES = { stock: 'Aktien', bond: 'Obligationen', fund: 'Fonds / ETF', realestate: 'Immobilien', gold: 'Gold / Rohstoffe', cash: 'Liquidität', other: 'Andere' };
