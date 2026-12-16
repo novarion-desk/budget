@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.52
+- Fix Depot: Bei einer Position gab man den Kurs pro Stück (z. B. 280.-) ins Feld «Wert» ein, und die App rechnete nie mit der Anzahl. Neu hat jede Position ein Feld «Kurs CHF / Stk.»: Anzahl × Kurs ergibt den Wert automatisch (12 × 280.- = 3360.-). Gibt man den Gesamtwert ein, zeigt die App den Kurs pro Stück. Rechenhilfe `posValue` in `js/depots.js`.
+- «Was kann ich mir leisten?»: bei den Eigenmitteln gibt es eine freie Zeile «Eigener Betrag» zum Selbstausfüllen und ein Feld «Zielbetrag». Die App zeigt, was noch nötig ist oder wie weit du schon darüber bist (`targetGap` in `js/wealth.js`). Cache `budget-v62`.
+
 ## 3.51
 - Seite «Vermögen»: neuer Abschnitt «Zusammensetzung» mit Umschalter Kreis, Balken und Liste. Konten (auch ausserhalb des Budgets), Depots, Haus, Pensionskasse, 3. Säule und weiteres Vermögen; Hypothek und Schulden stehen als Hinweis darunter, mit Nettovermögen. Ein Stück oder eine Zeile antippen zeigt die Posten dahinter.
 - Umschalter «Depots»: Aufteilung der Depotpositionen nach Anlageklasse, Währung, Depot oder Gruppe (z. B. Kinder). Die Wahl wird auf dem Gerät gemerkt.

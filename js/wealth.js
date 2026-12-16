@@ -136,3 +136,11 @@ export function houseCalc({ sources = [], mortgage = 0, costPct = 0, income = 0,
   }
   return { own, hardOwn, mortgage: m, price, costs, total, ltv, maxMortgage80: Math.round(own * 0.8 / (0.2 + n)), afford, warnings };
 }
+
+/** Zielbetrag gegen vorhandene Eigenmittel (beides Rappen): {missing: noch nötig, over: schon darüber, state: 'none'|'short'|'reached'|'over'}. Ohne Ziel (0) gibt es keine Aussage. */
+export function targetGap(own, target) {
+  const o = Math.max(0, Math.round(own || 0)), t = Math.max(0, Math.round(target || 0));
+  if (!t) return { missing: 0, over: 0, state: 'none' };
+  if (o < t) return { missing: t - o, over: 0, state: 'short' };
+  return { missing: 0, over: o - t, state: o === t ? 'reached' : 'over' };
+}
