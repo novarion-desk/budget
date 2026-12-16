@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.53
+- Hausrechner: das Feld «Zielbetrag» heisst jetzt «Hauspreis». Dazu ein «Eigenmittel-Anteil» (Standard 20 %, änderbar): nötige Eigenmittel = Hauspreis × Anteil. Die App zeigt «Noch nötig» oder «Schon darüber» und, umgekehrt, den möglichen Hauspreis aus deinen Eigenmitteln (Eigenmittel / Anteil). `requiredOwn` und `priceFromOwn` in `js/wealth.js`. Cache `budget-v63`.
+
 ## 3.52
 - Fix Depot: Bei einer Position gab man den Kurs pro Stück (z. B. 280.-) ins Feld «Wert» ein, und die App rechnete nie mit der Anzahl. Neu hat jede Position ein Feld «Kurs CHF / Stk.»: Anzahl × Kurs ergibt den Wert automatisch (12 × 280.- = 3360.-). Gibt man den Gesamtwert ein, zeigt die App den Kurs pro Stück. Rechenhilfe `posValue` in `js/depots.js`.
 - «Was kann ich mir leisten?»: bei den Eigenmitteln gibt es eine freie Zeile «Eigener Betrag» zum Selbstausfüllen und ein Feld «Zielbetrag». Die App zeigt, was noch nötig ist oder wie weit du schon darüber bist (`targetGap` in `js/wealth.js`). Cache `budget-v62`.
