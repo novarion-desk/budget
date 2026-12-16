@@ -24,3 +24,13 @@ test('targetGap: noch nötig, genau erreicht, darüber, ohne Ziel', () => {
   assert.deepEqual(targetGap(170000, 150000), { missing: 0, over: 20000, state: 'over' });
   assert.equal(targetGap(100000, 0).state, 'none');
 });
+
+import { requiredOwn, priceFromOwn } from '../js/wealth.js';
+test('Hauspreis: nötige Eigenmittel und möglicher Preis', () => {
+  assert.equal(requiredOwn(100000000, 20), 20000000);
+  assert.equal(priceFromOwn(20000000, 20), 100000000);
+  assert.equal(priceFromOwn(5000000, 0), 0);
+  const need = requiredOwn(100000000, 20);
+  assert.deepEqual(targetGap(15000000, need), { missing: 5000000, over: 0, state: 'short' });
+  assert.equal(targetGap(25000000, need).over, 5000000);
+});
