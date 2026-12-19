@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.53
+- «Was kann ich mir leisten?»: Bei Pensionskasse und 3. Säule zieht die App automatisch die Kapitalsteuer ab (Näherung für Mettmenstetten ZH, Zivilstand wählbar, beide Bezüge zusammengerechnet, Satz pro Zeile überschreibbar; `capitalTaxRate` in `js/wealth.js`). Neu: Verkaufskosten fürs Haus (2 % vom Hauswert), Notar 5'000, Umzug 10'000, Übergangsfinanzierung, Renovation und Handänderungssteuer in %. Alles wird von den Eigenmitteln abgezogen; ohne Grundstückgewinnsteuer (Ersatzbeschaffung). Cache `budget-v63`.
+
 ## 3.52
 - Fix Depot: Bei einer Position gab man den Kurs pro Stück (z. B. 280.-) ins Feld «Wert» ein, und die App rechnete nie mit der Anzahl. Neu hat jede Position ein Feld «Kurs CHF / Stk.»: Anzahl × Kurs ergibt den Wert automatisch (12 × 280.- = 3360.-). Gibt man den Gesamtwert ein, zeigt die App den Kurs pro Stück. Rechenhilfe `posValue` in `js/depots.js`.
 - «Was kann ich mir leisten?»: bei den Eigenmitteln gibt es eine freie Zeile «Eigener Betrag» zum Selbstausfüllen und ein Feld «Zielbetrag». Die App zeigt, was noch nötig ist oder wie weit du schon darüber bist (`targetGap` in `js/wealth.js`). Cache `budget-v62`.
