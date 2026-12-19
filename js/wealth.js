@@ -118,11 +118,11 @@ export function capitalTaxRate(amountRappen, civil = 'single') {
 
 /**
  * Rechner «Was kann ich mir leisten?»: Eigenmittel (abgehakte Posten mit ihrem Betrag) plus Hypothek = möglicher Kaufpreis. Reine Rechnung.
- * Abgezogen werden von den Eigenmitteln: Kapitalsteuer auf Vorsorgegelder, Verkaufskosten und Notar (nur wenn das Haus eingesetzt wird), Umzug, Übergangsfinanzierung, Renovation. transferPct (Handänderungssteuer) kommt zu den Kaufnebenkosten dazu.
+ * Abgezogen werden von den Eigenmitteln: Kapitalsteuer auf Vorsorgegelder, Verkaufskosten und Notar Verkauf (nur wenn das Haus eingesetzt wird), Notar Kauf (immer), Umzug, Übergangsfinanzierung, Renovation. transferPct (Handänderungssteuer, % vom Preis) wird zusätzlich aus Eigenmitteln bezahlt.
  * sources: [{use, house?, taxPct? (überschreibt Kapitalsteuersatz), amount (Rappen), pension (Vorsorgegeld: PK, 3. Säule), deduct?, debt? (bestehende Hypothek, wird bei deduct abgezogen)}], mortgage (neue Hypothek, Rappen).
  * Gibt {own, hardOwn (ohne Vorsorgegelder), mortgage, price, ltv (% Belehnung), maxMortgage80, warnings}. Faustregeln der Banken: Hypothek höchstens 80 %, mindestens 10 % hartes Eigenkapital.
  */
-export function houseCalc({ sources = [], mortgage = 0, costPct = 0, income = 0, rate = 5, upkeepPct = 1, amortYears = 15, civil = 'single', transferPct = 0, maxRatio = 33, autoMortgage = false, saleCostPct = 0, notary = 0, move = 0, bridge = 0, renovation = 0 } = {}) {
+export function houseCalc({ sources = [], mortgage = 0, income = 0, rate = 5, upkeepPct = 1, amortYears = 15, civil = 'single', transferPct = 0, maxRatio = 33, autoMortgage = false, saleCostPct = 0, notary = 0, notaryBuy = 0, move = 0, bridge = 0, renovation = 0 } = {}) {
   // Haus: mit «Hypothek abziehen» zählt Wert minus bestehende Hypothek (nicht unter 0)
   const net = (x) => Math.max(0, (x.amount || 0) - (x.deduct ? (x.debt || 0) : 0));
   const used = sources.filter((x) => x.use).map((x) => ({ ...x, gross: x.amount || 0, amount: net(x) })).filter((x) => x.amount > 0);
@@ -140,11 +140,12 @@ export function houseCalc({ sources = [], mortgage = 0, costPct = 0, income = 0,
   const houseValue = houseUsed.reduce((n, x) => n + x.gross, 0);
   const saleCosts = houseUsed.length ? Math.round(houseValue * Math.max(0, Number(saleCostPct) || 0) / 100) : 0;
   const notaryCost = houseUsed.length ? Math.max(0, Math.round(notary || 0)) : 0;
-  const extra = saleCosts + notaryCost + Math.max(0, Math.round(move || 0)) + Math.max(0, Math.round(bridge || 0)) + Math.max(0, Math.round(renovation || 0));
+  const notaryBuyCost = Math.max(0, Math.round(notaryBuy || 0));
+  const extra = saleCosts + notaryCost + notaryBuyCost + Math.max(0, Math.round(move || 0)) + Math.max(0, Math.round(bridge || 0)) + Math.max(0, Math.round(renovation || 0));
   const grossOwn = used.reduce((x, y) => x + y.amount, 0);
   const own = Math.max(0, grossOwn - taxes - extra);
   const hardOwn = Math.max(0, used.filter((x) => !x.pension).reduce((a, x) => a + x.amount, 0) - extra);
-  const n = (Math.max(0, Number(costPct) || 0) + Math.max(0, Number(transferPct) || 0)) / 100;
+  const n = Math.max(0, Number(transferPct) || 0) / 100;
   // Mögliche Hypothek aus dem Lohn: grösste Hypothek, bei der die Tragbarkeit (Zins, Unterhalt, Amortisation) die Grenze maxRatio % des Einkommens nicht übersteigt
   const burden = (hyp) => { const pr = (own + hyp) / (1 + n); return hyp * (Number(rate) || 0) / 100 + pr * (Number(upkeepPct) || 0) / 100 + Math.max(0, hyp - pr * 2 / 3) / Math.max(1, Number(amortYears) || 15); };
   let maxByIncome = null;
@@ -156,13 +157,13 @@ export function houseCalc({ sources = [], mortgage = 0, costPct = 0, income = 0,
     maxByIncome = hi === 0 ? 0 : Math.floor(lo / 100) * 100;
   }
   const m = Math.max(0, Math.round(autoMortgage && maxByIncome != null ? maxByIncome : (mortgage || 0)));
-  // Kaufnebenkosten (Notar, Grundbuch, Handänderungssteuer) zahlst du aus Eigenmitteln, sie werden nicht finanziert: Eigenmittel + Hypothek = Preis × (1 + n)
+  // Handänderungssteuer (% vom Preis) zahlst du aus Eigenmitteln, sie wird nicht finanziert: Eigenmittel + Hypothek = Preis × (1 + n). Notar Kauf ist schon bei den Eigenmitteln abgezogen.
   const total = own + m, price = Math.round(total / (1 + n)), costs = total - price;
   const ltv = price > 0 ? m / price * 100 : 0;
   const warnings = [];
   if (price > 0 && ltv > 80.0001) warnings.push('Die Belehnung liegt bei ' + ltv.toFixed(1) + ' %. Banken geben üblicherweise höchstens 80 % des Kaufpreises als Hypothek.');
   if (price > 0 && hardOwn - costs < price * 0.1 - 0.5) warnings.push('Mindestens 10 % des Kaufpreises sollten nicht aus Pensionskasse oder 3. Säule stammen (übliche Bankregel, nach Abzug der Nebenkosten). Hier sind es ' + (Math.max(0, hardOwn - costs) / price * 100).toFixed(1) + ' %.');
-  if (price > 0 && own - costs < 0) warnings.push('Die Eigenmittel decken die Kaufnebenkosten nicht.');
+  if (price > 0 && own - costs < 0) warnings.push('Die Eigenmittel decken die Handänderungssteuer nicht.');
   // Tragbarkeit (Faustregel der Banken): kalkulatorischer Zins auf die Hypothek, Unterhalt in % vom Preis, Amortisation auf 2/3 des Preises
   // in amortYears Jahren; die jährlichen Kosten sollen höchstens ein Drittel des Bruttoeinkommens sein.
   let afford = null;
@@ -174,7 +175,7 @@ export function houseCalc({ sources = [], mortgage = 0, costPct = 0, income = 0,
     afford = { interest: Math.round(interest), upkeep: Math.round(upkeep), amort: Math.round(amort), yearly, monthly: Math.round(yearly / 12), ratio, ok: ratio <= maxRatio + 0.34, neededIncome: Math.round(yearly * 3) };
     if (!afford.ok) warnings.push('Die Tragbarkeit liegt bei ' + ratio.toFixed(1) + ' % des Einkommens. Banken verlangen meist höchstens ' + maxRatio + ' %.');
   }
-  return { own, grossOwn, taxes, taxRate: autoRate, taxes_by: used.filter((x) => x.pension).map((x) => ({ amount: x.amount, rate: x.taxRate, tax: x.tax })), saleCosts, notary: notaryCost, extra, hardOwn, mortgage: m, price, costs, total, ltv, maxMortgage80: Math.round(own * 0.8 / (0.2 + n)), maxByIncome, afford, warnings };
+  return { own, grossOwn, taxes, taxRate: autoRate, taxes_by: used.filter((x) => x.pension).map((x) => ({ amount: x.amount, rate: x.taxRate, tax: x.tax })), saleCosts, notary: notaryCost, notaryBuy: notaryBuyCost, extra, hardOwn, mortgage: m, price, costs, total, ltv, maxMortgage80: Math.round(own * 0.8 / (0.2 + n)), maxByIncome, afford, warnings };
 }
 
 /** Zielbetrag gegen vorhandene Eigenmittel (beides Rappen): {missing: noch nötig, over: schon darüber, state: 'none'|'short'|'reached'|'over'}. Ohne Ziel (0) gibt es keine Aussage. */

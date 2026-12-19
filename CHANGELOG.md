@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.57
+- Hausrechner: «Notar» gibt es jetzt zweimal, «Notar Verkauf» und «Notar Kauf», je Standard CHF 2'500. Notar Kauf wird immer von den Eigenmitteln abgezogen. Die Anzeige «Möglicher Hauspreis aus den Eigenmitteln» ist weg. Das Feld «Kaufnebenkosten (%)» ist weg, denn Notar, Handänderungssteuer usw. werden schon einzeln erfasst. Alte gespeicherte Werte (auch «Kaufnebenkosten») werden ohne Fehler ignoriert. Cache `budget-v67`.
+
 ## 3.56
 - Hausrechner: das Feld «Zielbetrag» heisst jetzt «Hauspreis». Dazu ein «Eigenmittel-Anteil» (Standard 20 %, änderbar): nötige Eigenmittel = Hauspreis × Anteil. Die App zeigt «Noch nötig» oder «Schon darüber» (Eigenmittel nach Steuern und Abzügen) und, umgekehrt, den möglichen Hauspreis aus den Eigenmitteln (Eigenmittel / Anteil). `requiredOwn` und `priceFromOwn` in `js/wealth.js`. Cache `budget-v66`.
 
