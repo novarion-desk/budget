@@ -1,7 +1,10 @@
 # Changelog
 
+## 3.56
+- Hausrechner: das Feld «Zielbetrag» heisst jetzt «Hauspreis». Dazu ein «Eigenmittel-Anteil» (Standard 20 %, änderbar): nötige Eigenmittel = Hauspreis × Anteil. Die App zeigt «Noch nötig» oder «Schon darüber» (Eigenmittel nach Steuern und Abzügen) und, umgekehrt, den möglichen Hauspreis aus den Eigenmitteln (Eigenmittel / Anteil). `requiredOwn` und `priceFromOwn` in `js/wealth.js`. Cache `budget-v66`.
+
 ## 3.55
-- «Was kann ich mir leisten?»: Neues Feld «Jahreslohn». Daraus berechnet die App automatisch die mögliche Hypothek (Tragbarkeit höchstens 33 %, kalkulatorischer Zins 5 %, Unterhalt/Nebenkosten 1 % vom Kaufpreis, Amortisation auf 2/3 in 15 Jahren). Der Betrag steht im Feld Hypothek und lässt sich überschreiben; «Aus Jahreslohn berechnen» stellt ihn zurück. Die Tragbarkeit in % für die eingetragene Hypothek bleibt sichtbar. Zins, Grenze, Unterhalt und Jahre sind änderbar (`maxByIncome` in `houseCalc`). Cache `budget-v65`.
+- «Was kann ich mir leisten?»: Neues Feld «Jahreslohn». Daraus berechnet die App automatisch die mögliche Hypothek (Tragbarkeit höchstens 33 %, kalkulatorischer Zins 5 %, Unterhalt/Nebenkosten 1 % vom Kaufpreis, Amortisation auf 2/3 in 15 Jahren). Der Betrag steht im Feld Hypothek und lässt sich überschreiben; «Aus Jahreslohn berechnen» stellt ihn zurück. Die Tragbarkeit in % für die eingetragene Hypothek bleibt sichtbar. Zins, Grenze, Unterhalt und Jahre sind änderbar (`maxByIncome` in `houseCalc`). Cache `budget-v66`.
 
 ## 3.53
 - «Was kann ich mir leisten?»: Bei Pensionskasse und 3. Säule zieht die App automatisch die Kapitalsteuer ab (Näherung für Mettmenstetten ZH, Zivilstand wählbar, beide Bezüge zusammengerechnet, Satz pro Zeile überschreibbar; `capitalTaxRate` in `js/wealth.js`). Neu: Verkaufskosten fürs Haus (2 % vom Hauswert), Notar 5'000, Umzug 10'000, Übergangsfinanzierung, Renovation und Handänderungssteuer in %. Alles wird von den Eigenmitteln abgezogen; ohne Grundstückgewinnsteuer (Ersatzbeschaffung). Cache `budget-v63`.

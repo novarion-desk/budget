@@ -4,7 +4,7 @@ import * as store from './store.js';
 import { todayISO, currentMonth, addMonths, parseAmount, amountToInput, formatDate, formatMonth } from './format.js';
 import { accountBalance } from './model.js';
 import { actions, money, moneyCls, rerender, listRow, pageHead } from './ui-common.js';
-import { capitalTaxRate, KINDS, isDebt, getItem, addItem, updateItem, deleteItem, setItemValue, wealthOverview, wealthSeries, houseCalc, ITEM_SCHEMA, itemPrompt, mapItemResult, targetGap } from './wealth.js';
+import { capitalTaxRate, KINDS, isDebt, getItem, addItem, updateItem, deleteItem, setItemValue, wealthOverview, wealthSeries, houseCalc, ITEM_SCHEMA, itemPrompt, mapItemResult, targetGap, requiredOwn, priceFromOwn } from './wealth.js';
 import { lineChart, donut, barsH } from './charts.js';
 import { composition, depotMix, hasHistory } from './wealthmix.js';
 import * as ai from './ai.js';
@@ -210,8 +210,9 @@ export function renderHouse(root) {
       <label class="f"><span>Renovation / Umbau (CHF)</span><input id="hc-rn" inputmode="decimal" value="${esc(amountToInput(saved.renovation || 0))}"></label>
       <label class="f"><span>Handänderungssteuer (% vom Kaufpreis)</span><input id="hc-ht" inputmode="decimal" value="${esc(String(saved.transferPct || 0))}"></label>
       <p class="muted">Verkaufskosten und Notar zählen nur, wenn das Haus oben angehakt ist. Keine Grundstückgewinnsteuer, weil der Erlös gleich ins neue Haus geht. Alle Beträge werden von den Eigenmitteln abgezogen.</p></div>
-    <h2 class="sec">Zielbetrag</h2>
-    <div class="card"><label class="f"><span>Zielbetrag Eigenmittel (CHF)</span><input id="hc-t" inputmode="decimal" placeholder="optional" value="${saved.target ? esc(amountToInput(saved.target)) : ''}"></label><div id="hc-gap" aria-live="polite"></div></div>
+    <h2 class="sec">Hauspreis</h2>
+    <div class="card"><div class="row2"><label class="f"><span>Hauspreis (CHF)</span><input id="hc-t" inputmode="decimal" placeholder="optional" value="${saved.target ? esc(amountToInput(saved.target)) : ''}"></label>
+      <label class="f"><span>Eigenmittel-Anteil (%)</span><input id="hc-s" inputmode="decimal" value="${esc(String(saved.ownPct == null ? 20 : saved.ownPct))}"></label></div><div id="hc-gap" aria-live="polite"></div></div>
     <h2 class="sec">Hypothek</h2>
     <div class="card"><label class="f"><span>Hypothek (CHF)</span><input id="hc-m" inputmode="decimal" placeholder="0.00" value="${saved.mortgage ? esc(amountToInput(saved.mortgage)) : ''}"></label>
       <small class="muted" id="hc-ms"></small>
@@ -243,7 +244,7 @@ export function renderHouse(root) {
     const num = (id, d) => { const v = Number(String(root.querySelector(id).value).replace(',', '.')); return isFinite(v) && v >= 0 && root.querySelector(id).value.trim() !== '' ? v : d; };
     const iv = root.querySelector('#hc-i').value.trim() ? parseAmount(root.querySelector('#hc-i').value) : 0;
     const money0 = (id, d) => { const e = root.querySelector(id), v = e.value.trim() ? parseAmount(e.value) : d; return v == null || v < 0 ? 0 : v; };
-    return { civil: root.querySelector('#hc-civil').value, saleCostPct: num('#hc-sc', 0), notary: money0('#hc-no', 0), move: money0('#hc-mv', 0), bridge: money0('#hc-br', 0), renovation: money0('#hc-rn', 0), transferPct: num('#hc-ht', 0), src, list, mortgage: mv == null || mv < 0 ? 0 : mv, costPct: num('#hc-c', 0), income: iv == null || iv < 0 ? 0 : iv, rate: num('#hc-r', 5), maxRatio: num('#hc-g', 33), manual: manual, upkeepPct: num('#hc-u', 1), amortYears: num('#hc-y', 15), target: (() => { const t = root.querySelector('#hc-t').value.trim() ? parseAmount(root.querySelector('#hc-t').value) : 0; return t == null || t < 0 ? 0 : t; })() };
+    return { civil: root.querySelector('#hc-civil').value, saleCostPct: num('#hc-sc', 0), notary: money0('#hc-no', 0), move: money0('#hc-mv', 0), bridge: money0('#hc-br', 0), renovation: money0('#hc-rn', 0), transferPct: num('#hc-ht', 0), src, list, mortgage: mv == null || mv < 0 ? 0 : mv, costPct: num('#hc-c', 0), income: iv == null || iv < 0 ? 0 : iv, rate: num('#hc-r', 5), maxRatio: num('#hc-g', 33), manual: manual, upkeepPct: num('#hc-u', 1), amortYears: num('#hc-y', 15), ownPct: num('#hc-s', 20), target: (() => { const t = root.querySelector('#hc-t').value.trim() ? parseAmount(root.querySelector('#hc-t').value) : 0; return t == null || t < 0 ? 0 : t; })() };
   };
   const upd = () => {
     const st = read(), { src, list, mortgage } = st;
@@ -257,12 +258,13 @@ export function renderHouse(root) {
       <p class="hcp">Möglicher Kaufpreis<b class="${r.price ? 'pos' : 'zero'}">CHF ${money(r.price)}</b></p><small class="muted">Belehnung ${r.price ? r.ltv.toFixed(1) : '0'} % · Eigenmittel ${r.price ? (r.own / r.price * 100).toFixed(1) : '0'} % vom Preis${r.costs ? ' · Nebenkosten CHF ' + money(r.costs) + ' (aus Eigenmitteln)' : ''}</small>
       ${r.taxes || r.extra ? `<small class="muted">Vor Abzügen CHF ${money(r.grossOwn)}${r.taxes ? ' · Kapitalsteuer − CHF ' + money(r.taxes) : ''}${r.saleCosts ? ' · Verkaufskosten − CHF ' + money(r.saleCosts) : ''}${r.notary ? ' · Notar − CHF ' + money(r.notary) : ''}${st.move ? ' · Umzug − CHF ' + money(st.move) : ''}${st.bridge ? ' · Übergang − CHF ' + money(st.bridge) : ''}${st.renovation ? ' · Renovation − CHF ' + money(st.renovation) : ''}</small>` : ''}
       ${r.afford ? `<div class="hcp"><span>Tragbarkeit (Faustregel)</span><b class="${r.afford.ok ? 'pos' : 'neg'}">${r.afford.ratio.toFixed(1)} % vom Einkommen</b><small class="muted">Jährlich CHF ${money(r.afford.yearly)} (monatlich CHF ${money(r.afford.monthly)}): Zins ${money(r.afford.interest)}, Unterhalt ${money(r.afford.upkeep)}, Amortisation ${money(r.afford.amort)}. Ziel höchstens 33 %. Dafür braucht es ein Einkommen von ca. CHF ${money(r.afford.neededIncome)}.</small></div>` : '<small class="muted">Mit Bruttoeinkommen siehst du die Tragbarkeit.</small>'}`;
-    const gp = targetGap(r.own, st.target);
-    root.querySelector('#hc-gap').innerHTML = gp.state === 'none' ? '<small class="muted">Trage ein Ziel ein, dann siehst du, was noch fehlt (oder wie weit du darüber bist).</small>'
-      : gp.state === 'short' ? `<p class="hcp">Noch nötig<b class="neg">CHF ${money(gp.missing)}</b></p><small class="muted">Eigenmittel CHF ${money(r.own)} von Ziel CHF ${money(st.target)}</small>`
-      : `<p class="hcp">${gp.state === 'reached' ? 'Ziel genau erreicht' : 'Schon darüber'}<b class="pos">${gp.over ? '+ CHF ' + money(gp.over) : 'CHF 0.00'}</b></p><small class="muted">Eigenmittel CHF ${money(r.own)} von Ziel CHF ${money(st.target)}</small>`;
+    const need = requiredOwn(st.target, st.ownPct), gp = targetGap(r.own, need), maxPrice = priceFromOwn(r.own, st.ownPct);
+    const head = gp.state === 'none' ? '<small class="muted">Trage einen Hauspreis ein, dann siehst du, wie viele Eigenmittel nötig sind und was noch fehlt.</small>'
+      : gp.state === 'short' ? `<p class="hcp">Noch nötig<b class="neg">CHF ${money(gp.missing)}</b></p><small class="muted">Nötig bei ${st.ownPct} % von CHF ${money(st.target)}: CHF ${money(need)}. Vorhanden CHF ${money(r.own)}.</small>`
+      : `<p class="hcp">${gp.state === 'reached' ? 'Genau erreicht' : 'Schon darüber'}<b class="pos">${gp.over ? '+ CHF ' + money(gp.over) : 'CHF 0.00'}</b></p><small class="muted">Nötig bei ${st.ownPct} % von CHF ${money(st.target)}: CHF ${money(need)}. Vorhanden CHF ${money(r.own)}.</small>`;
+    root.querySelector('#hc-gap').innerHTML = head + (maxPrice ? `<p class="hcp">Möglicher Hauspreis aus den Eigenmitteln<b class="pos">CHF ${money(maxPrice)}</b></p><small class="muted">Eigenmittel CHF ${money(r.own)} bei ${st.ownPct} % Anteil.</small>` : '');
     root.querySelector('#hc-warn').innerHTML = r.warnings.map((w) => `<div class="card fc bad"><p>${esc(w)}</p></div>`).join('');
-    try { localStorage.setItem(K_HOUSE, JSON.stringify({ src, mortgage: r.mortgage, civil: st.civil, saleCostPct: st.saleCostPct, notary: st.notary, move: st.move, bridge: st.bridge, renovation: st.renovation, transferPct: st.transferPct, costPct: st.costPct, income: st.income, rate: st.rate, upkeepPct: st.upkeepPct, amortYears: st.amortYears, target: st.target })); } catch {}
+    try { localStorage.setItem(K_HOUSE, JSON.stringify({ src, mortgage: r.mortgage, civil: st.civil, saleCostPct: st.saleCostPct, notary: st.notary, move: st.move, bridge: st.bridge, renovation: st.renovation, transferPct: st.transferPct, costPct: st.costPct, income: st.income, rate: st.rate, upkeepPct: st.upkeepPct, amortYears: st.amortYears, target: st.target, ownPct: st.ownPct })); } catch {}
     return r;
   };
   upd();

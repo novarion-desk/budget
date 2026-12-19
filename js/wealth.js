@@ -184,3 +184,8 @@ export function targetGap(own, target) {
   if (o < t) return { missing: t - o, over: 0, state: 'short' };
   return { missing: 0, over: o - t, state: o === t ? 'reached' : 'over' };
 }
+
+/** Hauspreis und Eigenmittel-Anteil (%, Rappen): nötige Eigenmittel = Preis × Anteil. */
+export const requiredOwn = (price, sharePct) => Math.round(Math.max(0, price || 0) * Math.max(0, Number(sharePct) || 0) / 100);
+/** Möglicher Hauspreis aus den vorhandenen Eigenmitteln: Eigenmittel / Anteil. 0 ohne Anteil. */
+export const priceFromOwn = (own, sharePct) => { const x = Number(sharePct) || 0; return x > 0 ? Math.round(Math.max(0, own || 0) * 100 / x) : 0; };
