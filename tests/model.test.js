@@ -879,13 +879,13 @@ test('Kontostand korrigieren: Differenz als Korrekturbuchung, Rückgängig, Erin
 
 test('Hausrechner: Eigenmittel plus Hypothek, Belehnung, Warnungen', async () => {
   const W = await import('../js/wealth.js');
-  const r = W.houseCalc({ sources: [{ use: true, amount: 10000000 }, { use: true, amount: 5000000, pension: true }, { use: false, amount: 99900000 }], mortgage: 60000000 });
+  const r = W.houseCalc({ sources: [{ use: true, amount: 10000000 }, { use: true, amount: 5000000, pension: true, taxPct: 0 }, { use: false, amount: 99900000 }], mortgage: 60000000 });
   assert.equal(r.own, 15000000); assert.equal(r.hardOwn, 10000000); assert.equal(r.price, 75000000);
   assert.ok(Math.abs(r.ltv - 80) < 1e-9); assert.equal(r.warnings.length, 0);
   assert.equal(r.maxMortgage80, 60000000);
-  const w = W.houseCalc({ sources: [{ use: true, amount: 5000000 }, { use: true, amount: 3000000, pension: true }], mortgage: 50000000 });
+  const w = W.houseCalc({ sources: [{ use: true, amount: 5000000 }, { use: true, amount: 3000000, pension: true, taxPct: 0 }], mortgage: 50000000 });
   assert.ok(w.warnings.some((x) => /Belehnung/.test(x)));
-  const h = W.houseCalc({ sources: [{ use: true, amount: 2000000 }, { use: true, amount: 8000000, pension: true }], mortgage: 40000000 });
+  const h = W.houseCalc({ sources: [{ use: true, amount: 2000000 }, { use: true, amount: 8000000, pension: true, taxPct: 0 }], mortgage: 40000000 });
   assert.ok(h.warnings.some((x) => /10 %/.test(x)));
   assert.equal(W.houseCalc({}).price, 0);
 });
@@ -913,6 +913,29 @@ test('Hausrechner: Kaufnebenkosten und Tragbarkeit', async () => {
   assert.equal(t.afford.interest, 4000000); assert.equal(t.afford.upkeep, 1000000); assert.equal(t.afford.amort, 888889);
   assert.ok(t.afford.ratio > 33 && !t.afford.ok); assert.ok(t.warnings.some((w) => /Tragbarkeit/.test(w)));
   assert.equal(W.houseCalc({ sources: [{ use: true, amount: 20000000 }], mortgage: 80000000 }).afford, null);   // ohne Einkommen keine Tragbarkeit
+});
+
+test('Hausrechner: Kapitalsteuer, Hausverkauf und Ausgaben', async () => {
+  const W = await import('../js/wealth.js');
+  assert.equal(W.capitalTaxRate(20000000), 4); assert.equal(W.capitalTaxRate(50000000), 6.75); assert.equal(W.capitalTaxRate(100000000), 8.75);
+  assert.equal(W.capitalTaxRate(20000000, 'married'), 3.2); assert.equal(W.capitalTaxRate(0), 0);
+  // PK 300'000 + 3a 100'000 zusammen 400'000: Satz zwischen 4 % und 6,75 %, gleicher Satz für beide
+  const r = W.houseCalc({ sources: [{ use: true, pension: true, amount: 30000000 }, { use: true, pension: true, amount: 10000000 }] });
+  const rate = W.capitalTaxRate(40000000);
+  assert.ok(rate > 4 && rate < 6.75);
+  assert.equal(r.taxes, Math.round(30000000 * rate / 100) + Math.round(10000000 * rate / 100)); assert.equal(r.own, 40000000 - r.taxes);
+  // Satz überschreiben
+  const o = W.houseCalc({ sources: [{ use: true, pension: true, amount: 10000000, taxPct: 5 }] });
+  assert.equal(o.taxes, 500000); assert.equal(o.own, 9500000);
+  // Hausverkauf 1,6 Mio, Hypothek 800'000: 2 % = 32'000, Notar 5'000, Umzug 10'000
+  const h = W.houseCalc({ sources: [{ use: true, house: true, amount: 160000000, deduct: true, debt: 80000000 }], saleCostPct: 2, notary: 500000, move: 1000000 });
+  assert.equal(h.saleCosts, 3200000); assert.equal(h.notary, 500000); assert.equal(h.own, 80000000 - 3200000 - 500000 - 1000000);
+  // Haus nicht eingesetzt: keine Verkaufskosten, aber Umzug zählt
+  const n = W.houseCalc({ sources: [{ use: false, house: true, amount: 160000000 }, { use: true, amount: 5000000 }], saleCostPct: 2, notary: 500000, move: 1000000, bridge: 200000, renovation: 300000 });
+  assert.equal(n.saleCosts, 0); assert.equal(n.own, 5000000 - 1000000 - 200000 - 300000);
+  // Handänderungssteuer erhöht die Nebenkosten
+  const t = W.houseCalc({ sources: [{ use: true, amount: 20000000 }], mortgage: 80000000, transferPct: 1 });
+  assert.equal(t.price, Math.round(100000000 / 1.01));
 });
 
 test('Automatische Sicherung: höchstens einmal pro Tag, nur nach Änderung; Erinnerung', async () => {
