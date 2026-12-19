@@ -118,7 +118,7 @@ export function capitalTaxRate(amountRappen, civil = 'single') {
 
 /**
  * Rechner «Was kann ich mir leisten?»: Eigenmittel (abgehakte Posten mit ihrem Betrag) plus Hypothek = möglicher Kaufpreis. Reine Rechnung.
- * Abgezogen werden von den Eigenmitteln: Kapitalsteuer auf Vorsorgegelder, Verkaufskosten und Notar Verkauf (nur wenn das Haus eingesetzt wird), Notar Kauf (immer), Umzug, Übergangsfinanzierung, Renovation. transferPct (Handänderungssteuer, % vom Preis) wird zusätzlich aus Eigenmitteln bezahlt.
+ * Abgezogen werden von den Eigenmitteln: Kapitalsteuer auf Vorsorgegelder, Verkaufskosten und Notar Verkauf (nur wenn das Haus eingesetzt wird), Notar Kauf (immer), Umzug, Übergangsfinanzierung, Renovation. transferPct (Handänderung, % vom Preis) wird zusätzlich aus Eigenmitteln bezahlt.
  * sources: [{use, house?, taxPct? (überschreibt Kapitalsteuersatz), amount (Rappen), pension (Vorsorgegeld: PK, 3. Säule), deduct?, debt? (bestehende Hypothek, wird bei deduct abgezogen)}], mortgage (neue Hypothek, Rappen).
  * Gibt {own, hardOwn (ohne Vorsorgegelder), mortgage, price, ltv (% Belehnung), maxMortgage80, warnings}. Faustregeln der Banken: Hypothek höchstens 80 %, mindestens 10 % hartes Eigenkapital.
  */
@@ -157,13 +157,13 @@ export function houseCalc({ sources = [], mortgage = 0, income = 0, rate = 5, up
     maxByIncome = hi === 0 ? 0 : Math.floor(lo / 100) * 100;
   }
   const m = Math.max(0, Math.round(autoMortgage && maxByIncome != null ? maxByIncome : (mortgage || 0)));
-  // Handänderungssteuer (% vom Preis) zahlst du aus Eigenmitteln, sie wird nicht finanziert: Eigenmittel + Hypothek = Preis × (1 + n). Notar Kauf ist schon bei den Eigenmitteln abgezogen.
+  // Handänderung (% vom Preis) zahlst du aus Eigenmitteln, sie wird nicht finanziert: Eigenmittel + Hypothek = Preis × (1 + n). Notar Kauf ist schon bei den Eigenmitteln abgezogen.
   const total = own + m, price = Math.round(total / (1 + n)), costs = total - price;
   const ltv = price > 0 ? m / price * 100 : 0;
   const warnings = [];
   if (price > 0 && ltv > 80.0001) warnings.push('Die Belehnung liegt bei ' + ltv.toFixed(1) + ' %. Banken geben üblicherweise höchstens 80 % des Kaufpreises als Hypothek.');
-  if (price > 0 && hardOwn - costs < price * 0.1 - 0.5) warnings.push('Mindestens 10 % des Kaufpreises sollten nicht aus Pensionskasse oder 3. Säule stammen (übliche Bankregel, nach Abzug der Nebenkosten). Hier sind es ' + (Math.max(0, hardOwn - costs) / price * 100).toFixed(1) + ' %.');
-  if (price > 0 && own - costs < 0) warnings.push('Die Eigenmittel decken die Handänderungssteuer nicht.');
+  if (price > 0 && hardOwn - costs < price * 0.1 - 0.5) warnings.push('Mindestens 10 % des Kaufpreises sollten nicht aus Pensionskasse oder 3. Säule stammen (übliche Bankregel, nach Abzug der Handänderung). Hier sind es ' + (Math.max(0, hardOwn - costs) / price * 100).toFixed(1) + ' %.');
+  if (price > 0 && own - costs < 0) warnings.push('Die Eigenmittel decken die Handänderung nicht.');
   // Tragbarkeit (Faustregel der Banken): kalkulatorischer Zins auf die Hypothek, Unterhalt in % vom Preis, Amortisation auf 2/3 des Preises
   // in amortYears Jahren; die jährlichen Kosten sollen höchstens ein Drittel des Bruttoeinkommens sein.
   let afford = null;

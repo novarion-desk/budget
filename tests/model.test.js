@@ -898,7 +898,7 @@ test('Hausrechner: Hypothek vom Hauswert abziehen', async () => {
   assert.equal(W.houseCalc({ sources: [{ use: true, amount: 50000000, deduct: true, debt: 60000000 }] }).own, 0);
 });
 
-test('Hausrechner: Handänderungssteuer und Tragbarkeit', async () => {
+test('Hausrechner: Handänderung und Tragbarkeit', async () => {
   const W = await import('../js/wealth.js');
   // Eigenmittel 200'000 + Hypothek 800'000 = 1'000'000, Nebenkosten 4 %: Preis 961'538
   const r = W.houseCalc({ sources: [{ use: true, amount: 20000000 }], mortgage: 80000000, transferPct: 4, income: 25000000 });
@@ -933,9 +933,10 @@ test('Hausrechner: Kapitalsteuer, Hausverkauf und Ausgaben', async () => {
   // Haus nicht eingesetzt: keine Verkaufskosten, aber Umzug zählt
   const n = W.houseCalc({ sources: [{ use: false, house: true, amount: 160000000 }, { use: true, amount: 5000000 }], saleCostPct: 2, notary: 500000, move: 1000000, bridge: 200000, renovation: 300000 });
   assert.equal(n.saleCosts, 0); assert.equal(n.own, 5000000 - 1000000 - 200000 - 300000);
-  // Handänderungssteuer erhöht die Nebenkosten
+  // Handänderung wird aus Eigenmitteln bezahlt; bei 0 % ist sie 0
   const t = W.houseCalc({ sources: [{ use: true, amount: 20000000 }], mortgage: 80000000, transferPct: 1 });
   assert.equal(t.price, Math.round(100000000 / 1.01));
+  assert.equal(W.houseCalc({ sources: [{ use: true, amount: 20000000 }], mortgage: 80000000 }).costs, 0);
 });
 
 test('Automatische Sicherung: höchstens einmal pro Tag, nur nach Änderung; Erinnerung', async () => {
