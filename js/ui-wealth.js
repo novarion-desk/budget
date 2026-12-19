@@ -215,18 +215,21 @@ export function renderHouse(root) {
       <label class="f"><span>Eigenmittel-Anteil (%)</span><input id="hc-s" inputmode="decimal" value="${esc(String(saved.ownPct == null ? 20 : saved.ownPct))}"></label></div><div id="hc-gap" aria-live="polite"></div></div>
     <h2 class="sec">Hypothek</h2>
     <div class="card"><label class="f"><span>Hypothek (CHF)</span><input id="hc-m" inputmode="decimal" placeholder="0.00" value="${saved.mortgage ? esc(amountToInput(saved.mortgage)) : ''}"></label>
-      <div class="actions wrap"><button type="button" class="btn" id="hc-max">Maximal (80 % Belehnung)</button></div></div>
+      <small class="muted" id="hc-ms"></small>
+      <div class="actions wrap"><button type="button" class="btn" id="hc-auto">Aus Jahreslohn berechnen</button><button type="button" class="btn" id="hc-max">Maximal (80 % Belehnung)</button></div></div>
     <h2 class="sec">Nebenkosten und Tragbarkeit</h2>
     <div class="card"><div class="row2"><label class="f"><span>Kaufnebenkosten (%)</span><input id="hc-c" inputmode="decimal" value="${esc(String(saved.costPct == null ? 4 : saved.costPct))}"></label>
-      <label class="f"><span>Bruttoeinkommen pro Jahr (CHF)</span><input id="hc-i" inputmode="decimal" placeholder="optional" value="${saved.income ? esc(amountToInput(saved.income)) : ''}"></label></div>
+      <label class="f"><span>Jahreslohn brutto (CHF)</span><input id="hc-i" inputmode="decimal" placeholder="z. B. 270'000" value="${saved.income ? esc(amountToInput(saved.income)) : ''}"></label></div>
       <details><summary class="muted">Annahmen der Tragbarkeit</summary><div class="row2"><label class="f"><span>Kalkulatorischer Zins (%)</span><input id="hc-r" inputmode="decimal" value="${esc(String(saved.rate == null ? 5 : saved.rate))}"></label>
-      <label class="f"><span>Unterhalt (% vom Preis)</span><input id="hc-u" inputmode="decimal" value="${esc(String(saved.upkeepPct == null ? 1 : saved.upkeepPct))}"></label></div>
+      <label class="f"><span>Tragbarkeit höchstens (%)</span><input id="hc-g" inputmode="decimal" value="${esc(String(saved.maxRatio == null ? 33 : saved.maxRatio))}"></label>
+      <label class="f"><span>Unterhalt / Nebenkosten (% vom Preis)</span><input id="hc-u" inputmode="decimal" value="${esc(String(saved.upkeepPct == null ? 1 : saved.upkeepPct))}"></label></div>
       <label class="f"><span>Amortisation auf 2/3 in (Jahren)</span><input id="hc-y" inputmode="decimal" value="${esc(String(saved.amortYears == null ? 15 : saved.amortYears))}"></label></details>
       <p class="muted">Kaufnebenkosten (Notar, Grundbuch, Handänderungssteuer) sind je nach Kanton verschieden, oft 2 bis 5 %. Du zahlst sie aus Eigenmitteln.</p></div>
     <div class="card hcres" id="hc-res" aria-live="polite"></div>
     <div id="hc-warn"></div>
     <p class="hint">Faustregeln, keine Beratung: Banken verlangen meist mindestens 20 % Eigenmittel, davon mindestens 10 % nicht aus PK oder 3. Säule. Die Tragbarkeit rechnet mit einem kalkulatorischen Zins (meist 5 %), Unterhalt und Amortisation auf zwei Drittel des Preises, höchstens ein Drittel des Bruttoeinkommens. Das sind Faustregeln, keine Zusage: Bitte mit deiner Bank klären.</p></div>`;
   root.innerHTML = html;
+  let manual = !!saved.manual && !!saved.mortgage;
   const read = () => {
     const src = {}, list = [];
     for (const row of root.querySelectorAll('#hc-rows .avr')) {
@@ -241,12 +244,15 @@ export function renderHouse(root) {
     const num = (id, d) => { const v = Number(String(root.querySelector(id).value).replace(',', '.')); return isFinite(v) && v >= 0 && root.querySelector(id).value.trim() !== '' ? v : d; };
     const iv = root.querySelector('#hc-i').value.trim() ? parseAmount(root.querySelector('#hc-i').value) : 0;
     const money0 = (id, d) => { const e = root.querySelector(id), v = e.value.trim() ? parseAmount(e.value) : d; return v == null || v < 0 ? 0 : v; };
-    return { civil: root.querySelector('#hc-civil').value, saleCostPct: num('#hc-sc', 0), notary: money0('#hc-no', 0), move: money0('#hc-mv', 0), bridge: money0('#hc-br', 0), renovation: money0('#hc-rn', 0), transferPct: num('#hc-ht', 0), src, list, mortgage: mv == null || mv < 0 ? 0 : mv, costPct: num('#hc-c', 0), income: iv == null || iv < 0 ? 0 : iv, rate: num('#hc-r', 5), upkeepPct: num('#hc-u', 1), amortYears: num('#hc-y', 15), ownPct: num('#hc-s', 20), target: (() => { const t = root.querySelector('#hc-t').value.trim() ? parseAmount(root.querySelector('#hc-t').value) : 0; return t == null || t < 0 ? 0 : t; })() };
+    return { civil: root.querySelector('#hc-civil').value, saleCostPct: num('#hc-sc', 0), notary: money0('#hc-no', 0), move: money0('#hc-mv', 0), bridge: money0('#hc-br', 0), renovation: money0('#hc-rn', 0), transferPct: num('#hc-ht', 0), src, list, mortgage: mv == null || mv < 0 ? 0 : mv, costPct: num('#hc-c', 0), income: iv == null || iv < 0 ? 0 : iv, rate: num('#hc-r', 5), maxRatio: num('#hc-g', 33), manual: manual, upkeepPct: num('#hc-u', 1), amortYears: num('#hc-y', 15), ownPct: num('#hc-s', 20), target: (() => { const t = root.querySelector('#hc-t').value.trim() ? parseAmount(root.querySelector('#hc-t').value) : 0; return t == null || t < 0 ? 0 : t; })() };
   };
   const upd = () => {
     const st = read(), { src, list, mortgage } = st;
-    const r = houseCalc({ sources: list, mortgage, costPct: st.costPct, income: st.income, rate: st.rate, upkeepPct: st.upkeepPct, amortYears: st.amortYears, civil: st.civil, saleCostPct: st.saleCostPct, notary: st.notary, move: st.move, bridge: st.bridge, renovation: st.renovation, transferPct: st.transferPct });
+    const auto = !manual && st.income > 0;
+    const r = houseCalc({ sources: list, mortgage, autoMortgage: auto, maxRatio: st.maxRatio, costPct: st.costPct, income: st.income, maxRatio: st.maxRatio, manual, rate: st.rate, upkeepPct: st.upkeepPct, amortYears: st.amortYears, civil: st.civil, saleCostPct: st.saleCostPct, notary: st.notary, move: st.move, bridge: st.bridge, renovation: st.renovation, transferPct: st.transferPct });
     { const used = list.filter((x) => x.use && x.pension && x.amount > 0); for (const x of list) { const e = x.el.querySelector('.hcx'); if (!e) continue; const d = x.use ? r.taxes_by[used.indexOf(x)] : null; e.textContent = d ? 'Steuer ' + (d.rate) + ' % = CHF ' + money(d.tax) + (x.taxPct == null ? ' (automatisch)' : '') + ' · netto CHF ' + money(d.amount - d.tax) : ''; } }
+    { const mi = root.querySelector('#hc-m'); if (auto && document.activeElement !== mi) mi.value = amountToInput(r.mortgage);
+      root.querySelector('#hc-ms').textContent = st.income > 0 ? (auto ? 'Automatisch aus dem Jahreslohn (Tragbarkeit höchstens ' + st.maxRatio + ' %). Zum Ändern einfach überschreiben.' : 'Von Hand eingetragen. Aus dem Lohn wären es CHF ' + money(r.maxByIncome) + '.') : 'Trage den Jahreslohn ein, dann berechnet die App die mögliche Hypothek.'; }
     root.querySelector('#hc-scv').textContent = r.saleCosts ? 'Verkaufskosten CHF ' + money(r.saleCosts) : 'Haus nicht angehakt: keine Verkaufskosten';
     root.querySelector('#hc-res').innerHTML = `<div class="stats" style="display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)"><div class="stat"><small>Eigenmittel (nach Abzügen)</small><b>CHF ${money(r.own)}</b></div><div class="stat"><small>Hypothek</small><b>CHF ${money(r.mortgage)}</b></div></div>
       <p class="hcp">Möglicher Kaufpreis<b class="${r.price ? 'pos' : 'zero'}">CHF ${money(r.price)}</b></p><small class="muted">Belehnung ${r.price ? r.ltv.toFixed(1) : '0'} % · Eigenmittel ${r.price ? (r.own / r.price * 100).toFixed(1) : '0'} % vom Preis${r.costs ? ' · Nebenkosten CHF ' + money(r.costs) + ' (aus Eigenmitteln)' : ''}</small>
@@ -258,11 +264,13 @@ export function renderHouse(root) {
       : `<p class="hcp">${gp.state === 'reached' ? 'Genau erreicht' : 'Schon darüber'}<b class="pos">${gp.over ? '+ CHF ' + money(gp.over) : 'CHF 0.00'}</b></p><small class="muted">Nötig bei ${st.ownPct} % von CHF ${money(st.target)}: CHF ${money(need)}. Vorhanden CHF ${money(r.own)}.</small>`;
     root.querySelector('#hc-gap').innerHTML = head + (maxPrice ? `<p class="hcp">Möglicher Hauspreis aus den Eigenmitteln<b class="pos">CHF ${money(maxPrice)}</b></p><small class="muted">Eigenmittel CHF ${money(r.own)} bei ${st.ownPct} % Anteil.</small>` : '');
     root.querySelector('#hc-warn').innerHTML = r.warnings.map((w) => `<div class="card fc bad"><p>${esc(w)}</p></div>`).join('');
-    try { localStorage.setItem(K_HOUSE, JSON.stringify({ src, mortgage, civil: st.civil, saleCostPct: st.saleCostPct, notary: st.notary, move: st.move, bridge: st.bridge, renovation: st.renovation, transferPct: st.transferPct, costPct: st.costPct, income: st.income, rate: st.rate, upkeepPct: st.upkeepPct, amortYears: st.amortYears, target: st.target, ownPct: st.ownPct })); } catch {}
+    try { localStorage.setItem(K_HOUSE, JSON.stringify({ src, mortgage: r.mortgage, civil: st.civil, saleCostPct: st.saleCostPct, notary: st.notary, move: st.move, bridge: st.bridge, renovation: st.renovation, transferPct: st.transferPct, costPct: st.costPct, income: st.income, rate: st.rate, upkeepPct: st.upkeepPct, amortYears: st.amortYears, target: st.target, ownPct: st.ownPct })); } catch {}
     return r;
   };
   upd();
+  root.querySelector('#hc-m').addEventListener('input', () => { manual = true; });
+  root.querySelector('#hc-auto').addEventListener('click', () => { manual = false; upd(); });
   root.addEventListener('input', upd); root.addEventListener('change', upd);
   const max = root.querySelector('#hc-max');
-  if (max) max.addEventListener('click', () => { const st = read(), r = houseCalc({ sources: st.list, mortgage: 0, costPct: st.costPct }); root.querySelector('#hc-m').value = amountToInput(r.maxMortgage80); upd(); });
+  if (max) max.addEventListener('click', () => { const st = read(), r = houseCalc({ sources: st.list, mortgage: 0, costPct: st.costPct }); root.querySelector('#hc-m').value = amountToInput(r.maxMortgage80); manual = true; upd(); });
 }
